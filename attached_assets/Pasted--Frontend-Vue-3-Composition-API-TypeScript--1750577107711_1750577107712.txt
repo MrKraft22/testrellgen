@@ -1,0 +1,37 @@
+Предлагаемый стэк
+Зона	Технологии	Почему именно они
+Frontend	Vue 3 (+ Composition API) + TypeScript
+Vite (с Vue Plugin)
+Pinia (state-менеджер)
+Vue Router 4
+Tailwind CSS + DaisyUI (быстрый адаптивный UI)
+Heroicons / Tabler Icons	Лёгкая реактивность, удобная типизация, моментальная горячая перезагрузка; экосистема уже «заточена» под PWA
+Визуализация данных	Chart.js / ECharts (через vue-wrapper)	Простая интеграция с Vue, красивые графики для доходов/расходов
+Backend	Node.js 18-20 LTS
+Fastify (легковеснее Express, готовые плагины)
+TypeScript
+Prisma ORM	Высокая производительность Fastify, строгая типизация и автоген Prisma = меньше багов
+База данных	PostgreSQL 15	Денежные типы (numeric), надёжная работа с транзакциями
+Реaltime/Sync	Socket.io (в Fastify плагин)	Онлайн-синхронизация бюджета у пары без перезагрузки
+Auth & Security	JWT + argon2 хеширование
+OAuth (Telegram, Google)	Быстрый вход, сильная криптография
+Cloud-хранилище	Supabase Storage или S3-совместимое	Файлы чеков/квитанций, если понадобятся
+CI/CD	GitHub Actions → Docker Build →
+Fly.io (backend) + Vercel (frontend)	Простой pipeline, бесплатные тиры на старте
+Тесты	Vitest (frontend/unit)
+Supertest + Jest (API)
+Playwright (end-to-end)	Покрываем всю цепочку UI → API
+Документация API	OpenAPI 3 (Swagger-генерация из Fastify)	Чёткий контракт для мобилки/будущих интеграций
+Линтинг/формат	ESLint + Prettier
+Husky + lint-staged	Чистый код, авто-исправления перед коммитом
+DevOps	Docker Compose (Postgres + Mock SMTP)
+Traefik / Caddy для HTTPS	Быстрые локальные поднимаемые окружения
+
+Архитектурные заметки
+Монорепозиторий с Turborepo/PNPM — общий package-lock, кэш CI, единый линтинг.
+
+PWA-режим (Vite PWA Plugin) — офлайн-доступ к последним данным, push-уведомления о дедлайнах целей.
+
+Чистая доменная логика вынесена в отдельный layer (/core), чтобы при желании подключить мобильный клиент (Ionic Vue или Flutter) без переписывания кода.
+
+Feature flags через ConfigCat / LaunchDarkly — выпускать фичи порциями для А/Б-тестов между парами.
