@@ -1,0 +1,154 @@
+import {
+  partners,
+  goals,
+  goalItems,
+  type Partner,
+  type InsertPartner,
+  type UpdatePartner,
+  type Goal,
+  type InsertGoal,
+  type UpdateGoal,
+  type GoalItem,
+  type InsertGoalItem,
+  type UpdateGoalItem,
+  type GoalWithItems,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+
+export interface IStorage {
+  // Partner operations
+  getPartners(): Promise<Partner[]>;
+  getPartner(id: number): Promise<Partner | undefined>;
+  createPartner(partner: InsertPartner): Promise<Partner>;
+  updatePartner(id: number, partner: UpdatePartner): Promise<Partner>;
+  
+  // Goal operations
+  getGoals(): Promise<GoalWithItems[]>;
+  getGoal(id: number): Promise<GoalWithItems | undefined>;
+  createGoal(goal: InsertGoal): Promise<Goal>;
+  updateGoal(id: number, goal: UpdateGoal): Promise<Goal>;
+  deleteGoal(id: number): Promise<void>;
+  
+  // Goal item operations
+  getGoalItems(goalId: number): Promise<GoalItem[]>;
+  createGoalItem(goalItem: InsertGoalItem): Promise<GoalItem>;
+  updateGoalItem(id: number, goalItem: UpdateGoalItem): Promise<GoalItem>;
+  deleteGoalItem(id: number): Promise<void>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // Partner operations
+  async getPartners(): Promise<Partner[]> {
+    return await db.select().from(partners);
+  }
+
+  async getPartner(id: number): Promise<Partner | undefined> {
+    const [partner] = await db.select().from(partners).where(eq(partners.id, id));
+    return partner || undefined;
+  }
+
+  async createPartner(partnerData: InsertPartner): Promise<Partner> {
+    const [partner] = await db
+      .insert(partners)
+      .values({
+        ...partnerData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return partner;
+  }
+
+  async updatePartner(id: number, partnerData: UpdatePartner): Promise<Partner> {
+    const [partner] = await db
+      .update(partners)
+      .set({
+        ...partnerData,
+        updatedAt: new Date(),
+      })
+      .where(eq(partners.id, id))
+      .returning();
+    return partner;
+  }
+
+  // Goal operations
+  async getGoals(): Promise<GoalWithItems[]> {
+    const goalsData = await db.query.goals.findMany({
+      with: {
+        items: true,
+      },
+    });
+    return goalsData;
+  }
+
+  async getGoal(id: number): Promise<GoalWithItems | undefined> {
+    const goal = await db.query.goals.findFirst({
+      where: eq(goals.id, id),
+      with: {
+        items: true,
+      },
+    });
+    return goal || undefined;
+  }
+
+  async createGoal(goalData: InsertGoal): Promise<Goal> {
+    const [goal] = await db
+      .insert(goals)
+      .values({
+        ...goalData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return goal;
+  }
+
+  async updateGoal(id: number, goalData: UpdateGoal): Promise<Goal> {
+    const [goal] = await db
+      .update(goals)
+      .set({
+        ...goalData,
+        updatedAt: new Date(),
+      })
+      .where(eq(goals.id, id))
+      .returning();
+    return goal;
+  }
+
+  async deleteGoal(id: number): Promise<void> {
+    await db.delete(goals).where(eq(goals.id, id));
+  }
+
+  // Goal item operations
+  async getGoalItems(goalId: number): Promise<GoalItem[]> {
+    return await db.select().from(goalItems).where(eq(goalItems.goalId, goalId));
+  }
+
+  async createGoalItem(goalItemData: InsertGoalItem): Promise<GoalItem> {
+    const [goalItem] = await db
+      .insert(goalItems)
+      .values({
+        ...goalItemData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return goalItem;
+  }
+
+  async updateGoalItem(id: number, goalItemData: UpdateGoalItem): Promise<GoalItem> {
+    const [goalItem] = await db
+      .update(goalItems)
+      .set({
+        ...goalItemData,
+        updatedAt: new Date(),
+      })
+      .where(eq(goalItems.id, id))
+      .returning();
+    return goalItem;
+  }
+
+  async deleteGoalItem(id: number): Promise<void> {
+    await db.delete(goalItems).where(eq(goalItems.id, id));
+  }
+}
+
+export const storage = new DatabaseStorage();

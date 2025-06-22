@@ -1,0 +1,100 @@
+# TogetherBudget - Couples Financial Planning Application
+
+## Overview
+
+TogetherBudget is a web application designed for couples to manage their finances together. It allows partners to track individual budgets while planning shared financial goals. The application features a split-screen interface showing both partners' financial data side by side, with a shared goals section for collaborative planning.
+
+## System Architecture
+
+This is a full-stack web application built with a modern TypeScript-based architecture:
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Build Tool**: Vite for fast development and optimized builds
+- **Routing**: Wouter for lightweight client-side routing
+- **State Management**: TanStack Query for server state management
+- **UI Framework**: Tailwind CSS with Radix UI components (shadcn/ui)
+- **Form Handling**: React Hook Form with Zod validation
+
+### Backend Architecture
+- **Runtime**: Node.js with Express.js framework
+- **Language**: TypeScript with ES modules
+- **Database**: PostgreSQL with Drizzle ORM
+- **Database Provider**: Neon serverless PostgreSQL
+- **API Style**: RESTful API with JSON responses
+
+### Database Schema
+The application uses three main tables:
+- **Partners**: Individual partner financial data (income, expenses, investments)
+- **Goals**: Shared financial goals with target dates and budgets
+- **Goal Items**: Breakdown of expenses within each goal with partner contributions
+
+## Key Components
+
+### Partner Budget Management
+- Individual tracking of active income, passive income, and investment returns
+- Categorized expenses (basic, personal, investments)
+- Real-time calculation of free capital (income - expenses)
+- Color-coded interface (blue for Partner A, pink for Partner B)
+
+### Shared Goals System
+- Collaborative goal setting with target dates and budgets
+- Itemized expense breakdown for each goal
+- Individual contribution tracking per goal item
+- Progress visualization with completion percentages
+
+### UI Components
+- Responsive design with mobile-first approach
+- Consistent design system using Radix UI primitives
+- Interactive forms with validation
+- Progress bars and visual indicators for goal tracking
+
+## Data Flow
+
+1. **User Input**: Partners enter their individual financial data through forms
+2. **Real-time Calculations**: Free capital and savings rates are calculated automatically
+3. **Goal Creation**: Couples create shared goals with target budgets
+4. **Contribution Tracking**: Each partner can contribute to specific goal items
+5. **Progress Monitoring**: Visual feedback shows goal completion status
+
+## External Dependencies
+
+### Core Dependencies
+- **@neondatabase/serverless**: Serverless PostgreSQL database connection
+- **drizzle-orm**: Type-safe database ORM
+- **@tanstack/react-query**: Server state management
+- **@radix-ui/***: Accessible UI component primitives
+- **tailwindcss**: Utility-first CSS framework
+
+### Development Tools
+- **tsx**: TypeScript execution for development
+- **esbuild**: Fast JavaScript bundler for production
+- **vite**: Development server and build tool
+
+## Deployment Strategy
+
+The application is configured for deployment on Replit with autoscaling:
+
+### Development Environment
+- **Command**: `npm run dev` - starts development server with hot reload
+- **Port**: 5000 (internal), exposed on port 80
+- **Database**: PostgreSQL 16 module enabled
+
+### Production Build
+- **Build Command**: `npm run build` - creates optimized client and server bundles
+- **Start Command**: `npm run start` - runs production server
+- **Output**: Client files to `dist/public`, server bundle to `dist/index.js`
+
+### Database Management
+- **Migration Tool**: Drizzle Kit for schema management
+- **Push Command**: `npm run db:push` - applies schema changes to database
+- **Environment**: Requires `DATABASE_URL` environment variable
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## Changelog
+
+Changelog:
+- June 22, 2025. Initial setup
