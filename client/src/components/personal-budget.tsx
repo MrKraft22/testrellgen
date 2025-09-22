@@ -49,6 +49,27 @@ const formatDate = (dateStr: string) => {
   });
 };
 
+// Функция для получения дня недели
+const getDayOfWeek = (dateStr: string) => {
+  const date = new Date(dateStr);
+  const days = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+  return days[date.getDay()];
+};
+
+// Функция для проверки выходного дня
+const isWeekend = (dateStr: string) => {
+  const date = new Date(dateStr);
+  return date.getDay() === 0 || date.getDay() === 6; // 0 = воскресенье, 6 = суббота
+};
+
+// Функция для форматирования даты с днем недели
+const formatDateWithWeekday = (dateStr: string) => {
+  const date = new Date(dateStr);
+  const day = date.getDate().toString().padStart(2, '0');
+  const weekday = getDayOfWeek(dateStr);
+  return { day, weekday };
+};
+
 export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const today = new Date();
@@ -294,11 +315,18 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
             <TableHeader>
               <TableRow>
                 <TableHead className="sticky left-0 bg-background min-w-[100px]">Тип</TableHead>
-                {monthDates.slice(0, 15).map((date) => (
-                  <TableHead key={date} className="text-center min-w-[120px]">
-                    {formatDate(date)}
-                  </TableHead>
-                ))}
+                {monthDates.map((date) => {
+                  const { day, weekday } = formatDateWithWeekday(date);
+                  const weekend = isWeekend(date);
+                  return (
+                    <TableHead key={date} className={`text-center min-w-[120px] ${weekend ? 'bg-gray-100 dark:bg-gray-800' : ''}`}>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium">{day}</span>
+                        <span className={`text-xs ${weekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</span>
+                      </div>
+                    </TableHead>
+                  );
+                })}
                 <TableHead className="text-center min-w-[100px]">Итого</TableHead>
               </TableRow>
             </TableHeader>
@@ -308,11 +336,12 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
                 <TableCell className="sticky left-0 bg-background font-medium text-green-600">
                   Приходы
                 </TableCell>
-                {monthDates.slice(0, 15).map((date) => {
+                {monthDates.map((date) => {
                   const dayIncome = groupedTransactions[date]?.income || [];
                   const total = dayIncome.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
+                  const weekend = isWeekend(date);
                   return (
-                    <TableCell key={date} className="text-center">
+                    <TableCell key={date} className={`text-center ${weekend ? 'bg-gray-100 dark:bg-gray-800' : ''}`}>
                       {dayIncome.length > 0 && (
                         <div className="space-y-1">
                           <div className="font-medium text-green-600">
@@ -347,11 +376,12 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
                 <TableCell className="sticky left-0 bg-background font-medium text-red-600">
                   Расходы
                 </TableCell>
-                {monthDates.slice(0, 15).map((date) => {
+                {monthDates.map((date) => {
                   const dayExpenses = groupedTransactions[date]?.expense || [];
                   const total = dayExpenses.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
+                  const weekend = isWeekend(date);
                   return (
-                    <TableCell key={date} className="text-center">
+                    <TableCell key={date} className={`text-center ${weekend ? 'bg-gray-100 dark:bg-gray-800' : ''}`}>
                       {dayExpenses.length > 0 && (
                         <div className="space-y-1">
                           <div className="font-medium text-red-600">
@@ -386,13 +416,14 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
                 <TableCell className="sticky left-0 bg-background font-bold">
                   Баланс
                 </TableCell>
-                {monthDates.slice(0, 15).map((date) => {
+                {monthDates.map((date) => {
                   const dayTransactions = groupedTransactions[date] || { income: [], expense: [] };
                   const dayIncome = dayTransactions.income.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
                   const dayExpenses = dayTransactions.expense.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
                   const balance = dayIncome - dayExpenses;
+                  const weekend = isWeekend(date);
                   return (
-                    <TableCell key={date} className="text-center font-medium">
+                    <TableCell key={date} className={`text-center font-medium ${weekend ? 'bg-gray-100 dark:bg-gray-800' : ''}`}>
                       {balance !== 0 && (
                         <span className={balance > 0 ? "text-green-600" : "text-red-600"}>
                           {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')}
