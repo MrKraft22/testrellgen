@@ -51,9 +51,13 @@ export default function DayColumn({
   const weekday = getDayOfWeek(date);
 
   return (
-    <div className={`min-w-[160px] flex-shrink-0 ${isWeekend ? 'bg-gray-50 dark:bg-gray-900' : ''} ${isToday ? 'ring-2 ring-blue-500' : ''} p-2 border-r border-gray-200 dark:border-gray-700`}>
+    <div className={`min-w-[160px] flex-shrink-0 p-2 border-r border-gray-200 dark:border-gray-700 ${
+      isWeekend ? 'weekend-column' : ''
+    } ${
+      isToday ? 'today-column' : ''
+    }`}>
       {/* Заголовок дня */}
-      <div className="text-center mb-3 pb-2 border-b border-gray-200 dark:border-gray-700">
+      <div className="day-header text-center mb-3 pb-2 rounded-lg p-2">
         <div className="text-lg font-bold">{day}</div>
         <div className={`text-xs ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</div>
         {/* Суммы по дню */}
@@ -144,10 +148,8 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
 
   return (
     <Card 
-      className={`p-2 cursor-pointer transition-all duration-200 hover:shadow-md ${
-        color === 'green' 
-          ? 'bg-green-50 border-green-200 hover:bg-green-100 dark:bg-green-950 dark:border-green-800' 
-          : 'bg-red-50 border-red-200 hover:bg-red-100 dark:bg-red-950 dark:border-red-800'
+      className={`p-2 cursor-pointer transaction-card ${
+        color === 'green' ? 'income-card' : 'expense-card'
       }`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
@@ -158,34 +160,32 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
           <span className={`text-xs font-medium ${color === 'green' ? 'text-green-700' : 'text-red-700'}`}>
             {parseFloat(transaction.amount || "0").toLocaleString('ru-RU')}
           </span>
-          {showActions && (
-            <div className="flex gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-4 w-4 p-0"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit();
-                }}
-                data-testid={`button-edit-transaction-${transaction.id}`}
-              >
-                <Edit3 className="h-3 w-3" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-4 w-4 p-0 text-red-600 hover:text-red-800"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-                data-testid={`button-delete-transaction-${transaction.id}`}
-              >
-                <Trash2 className="h-3 w-3" />
-              </Button>
-            </div>
-          )}
+          <div className="action-buttons flex gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-4 w-4 p-0"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }}
+              data-testid={`button-edit-transaction-${transaction.id}`}
+            >
+              <Edit3 className="h-3 w-3" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-4 w-4 p-0 text-red-600 hover:text-red-800"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              data-testid={`button-delete-transaction-${transaction.id}`}
+            >
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </div>
         </div>
         <div className="text-xs text-gray-600 dark:text-gray-300 break-words">
           {transaction.description}

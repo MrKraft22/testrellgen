@@ -176,8 +176,7 @@ export default function CalendarTimeline({
       <CardContent>
         {/* Горизонтальный скролл с днями */}
         <div 
-          className="flex overflow-x-auto pb-4 gap-0"
-          style={{ scrollbarWidth: 'thin' }}
+          className="flex overflow-x-auto pb-4 gap-0 calendar-scroll"
           data-testid="calendar-timeline-scroll"
         >
           {monthDates.map((date) => (
