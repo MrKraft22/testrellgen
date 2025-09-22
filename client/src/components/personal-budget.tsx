@@ -91,7 +91,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions`] 
+        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       setIsDialogOpen(false);
       setFormData({
@@ -122,7 +122,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions`] 
+        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       toast({
         title: "Запись удалена",

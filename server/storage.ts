@@ -180,6 +180,7 @@ export class DatabaseStorage implements IStorage {
       .insert(dailyTransactions)
       .values({
         ...transactionData,
+        amount: transactionData.amount.toString(),
         updatedAt: new Date(),
       })
       .returning();
@@ -187,12 +188,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateDailyTransaction(id: number, transactionData: UpdateDailyTransaction): Promise<DailyTransaction> {
+    const updateData: any = {
+      ...transactionData,
+      updatedAt: new Date(),
+    };
+    
+    // Convert amount to string if it's provided
+    if (transactionData.amount !== undefined) {
+      updateData.amount = transactionData.amount.toString();
+    }
+    
     const [transaction] = await db
       .update(dailyTransactions)
-      .set({
-        ...transactionData,
-        updatedAt: new Date(),
-      })
+      .set(updateData)
       .where(eq(dailyTransactions.id, id))
       .returning();
     return transaction;

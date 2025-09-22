@@ -98,6 +98,8 @@ export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  amount: z.number().positive("Сумма должна быть положительной"),
 });
 
 // Update schemas
