@@ -56,95 +56,108 @@ export default function DayColumn({
     } ${
       isToday ? 'today-column' : ''
     }`} style={{boxSizing: 'border-box'}} data-testid={`day-column-${date}`}>
-      {/* Заголовок дня - фиксированная высота */}
-      <div className="calendar-day-header day-header text-center flex-shrink-0 p-3 border-b border-gray-100 dark:border-gray-800">
-        <div className="text-lg font-bold leading-tight">{day}</div>
-        <div className={`text-xs font-medium ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</div>
-        {/* Суммы по дню */}
-        <div className="mt-2 space-y-1">
-          <div className="text-xs flex items-center justify-center gap-1">
-            <span className="text-green-600">💰</span>
-            <span className="text-green-600 font-medium">{totalIncome > 0 ? totalIncome.toLocaleString('ru-RU') : '0'}</span>
+      
+      {/* ЕДИНАЯ скроллируемая область с sticky заголовком внутри */}
+      <div className="flex-1 overflow-y-auto min-h-0">
+        {/* Sticky заголовок дня ВНУТРИ скролла */}
+        <div className="calendar-day-header day-header sticky top-0 z-20 bg-background border-b border-gray-100 dark:border-gray-800 p-3">
+          {/* Новая структура заголовка: 2 строки в сетке */}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {/* Первая строка: Число + Доход */}
+            <div className="flex items-center gap-1">
+              <span className="text-lg font-bold leading-tight">{day}</span>
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              <span className="text-green-600">💰</span>
+              <span className="text-green-600 font-medium">{totalIncome > 0 ? totalIncome.toLocaleString('ru-RU') : '0'} ₽</span>
+            </div>
+            
+            {/* Вторая строка: День недели + Расход */}
+            <div className="flex items-center gap-1">
+              <span className={`text-xs font-medium ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</span>
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              <span className="text-red-600">💳</span>
+              <span className="text-red-600 font-medium">{totalExpense > 0 ? totalExpense.toLocaleString('ru-RU') : '0'} ₽</span>
+            </div>
           </div>
-          <div className="text-xs flex items-center justify-center gap-1">
-            <span className="text-red-600">💳</span>
-            <span className="text-red-600 font-medium">{totalExpense > 0 ? totalExpense.toLocaleString('ru-RU') : '0'}</span>
-          </div>
+          
+          {/* Баланс, если не ноль */}
           {balance !== 0 && (
-            <div className="text-xs font-medium">
+            <div className="text-xs font-medium text-center mt-2">
               <span className={balance > 0 ? "text-green-600" : "text-red-600"}>
-                {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')}
+                {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')} ₽
               </span>
             </div>
           )}
         </div>
-      </div>
 
-      {/* Область с транзакциями - скроллируемая */}
-      <div className="flex-1 overflow-y-auto px-3 py-2" style={{maxHeight: 'calc(100% - 140px)'}}>
-        {/* Секция доходов */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <h4 className="text-xs font-semibold text-green-600 flex items-center gap-1">
-              <span>💰</span>
-              <span>Приходы</span>
-            </h4>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 text-green-600 hover:bg-green-50 dark:hover:bg-green-950 transition-colors"
-              onClick={() => onAddTransaction(date, 'income')}
-              data-testid={`button-add-income-${date}`}
-            >
-              <Plus className="h-3 w-3" />
-            </Button>
+        {/* Контент с транзакциями */}
+        <div className="px-3 py-2">
+          {/* Секция доходов */}
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <h4 className="text-xs font-semibold text-green-600 flex items-center gap-1">
+                <span>💰</span>
+                <span>Приходы</span>
+              </h4>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-green-600 hover:bg-green-50 dark:hover:bg-green-950 transition-colors"
+                onClick={() => onAddTransaction(date, 'income')}
+                data-testid={`button-add-income-${date}`}
+              >
+                <Plus className="h-3 w-3" />
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {incomeTransactions.map((transaction) => (
+                <TransactionCard
+                  key={transaction.id}
+                  transaction={transaction}
+                  color="green"
+                  onEdit={() => onEditTransaction(transaction)}
+                  onDelete={() => onDeleteTransaction(transaction.id)}
+                />
+              ))}
+              {incomeTransactions.length === 0 && (
+                <div className="text-xs text-gray-400 text-center py-2 italic">Нет доходов</div>
+              )}
+            </div>
           </div>
-          <div className="space-y-2">
-            {incomeTransactions.map((transaction) => (
-              <TransactionCard
-                key={transaction.id}
-                transaction={transaction}
-                color="green"
-                onEdit={() => onEditTransaction(transaction)}
-                onDelete={() => onDeleteTransaction(transaction.id)}
-              />
-            ))}
-            {incomeTransactions.length === 0 && (
-              <div className="text-xs text-gray-400 text-center py-2 italic">Нет доходов</div>
-            )}
-          </div>
-        </div>
 
-        {/* Секция расходов */}
-        <div className="mb-2">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <h4 className="text-xs font-semibold text-red-600 flex items-center gap-1">
-              <span>💳</span>
-              <span>Расходы</span>
-            </h4>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition-colors"
-              onClick={() => onAddTransaction(date, 'expense')}
-              data-testid={`button-add-expense-${date}`}
-            >
-              <Plus className="h-3 w-3" />
-            </Button>
-          </div>
-          <div className="space-y-2">
-            {expenseTransactions.map((transaction) => (
-              <TransactionCard
-                key={transaction.id}
-                transaction={transaction}
-                color="red"
-                onEdit={() => onEditTransaction(transaction)}
-                onDelete={() => onDeleteTransaction(transaction.id)}
-              />
-            ))}
-            {expenseTransactions.length === 0 && (
-              <div className="text-xs text-gray-400 text-center py-2 italic">Нет расходов</div>
-            )}
+          {/* Секция расходов */}
+          <div className="mb-2">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <h4 className="text-xs font-semibold text-red-600 flex items-center gap-1">
+                <span>💳</span>
+                <span>Расходы</span>
+              </h4>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-red-600 hover:bg-red-50 dark:hover:bg-red-950 transition-colors"
+                onClick={() => onAddTransaction(date, 'expense')}
+                data-testid={`button-add-expense-${date}`}
+              >
+                <Plus className="h-3 w-3" />
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {expenseTransactions.map((transaction) => (
+                <TransactionCard
+                  key={transaction.id}
+                  transaction={transaction}
+                  color="red"
+                  onEdit={() => onEditTransaction(transaction)}
+                  onDelete={() => onDeleteTransaction(transaction.id)}
+                />
+              ))}
+              {expenseTransactions.length === 0 && (
+                <div className="text-xs text-gray-400 text-center py-2 italic">Нет расходов</div>
+              )}
+            </div>
           </div>
         </div>
       </div>
