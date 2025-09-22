@@ -51,13 +51,13 @@ export default function DayColumn({
   const weekday = getDayOfWeek(date);
 
   return (
-    <div className={`min-w-[160px] h-[500px] flex-shrink-0 border-r border-gray-200 dark:border-gray-700 flex flex-col ${
+    <div className={`calendar-day-column min-w-[160px] h-[500px] flex-shrink-0 border-r border-gray-200 dark:border-gray-700 flex flex-col ${
       isWeekend ? 'weekend-column' : ''
     } ${
       isToday ? 'today-column' : ''
-    }`} style={{boxSizing: 'border-box'}}>
+    }`} style={{boxSizing: 'border-box'}} data-testid={`day-column-${date}`}>
       {/* Заголовок дня - фиксированная высота */}
-      <div className="day-header text-center flex-shrink-0 p-3 border-b border-gray-100 dark:border-gray-800">
+      <div className="calendar-day-header day-header text-center flex-shrink-0 p-3 border-b border-gray-100 dark:border-gray-800">
         <div className="text-lg font-bold leading-tight">{day}</div>
         <div className={`text-xs font-medium ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</div>
         {/* Суммы по дню */}

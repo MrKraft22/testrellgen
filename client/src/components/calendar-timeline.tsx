@@ -175,23 +175,25 @@ export default function CalendarTimeline({
       
       <CardContent>
         {/* Горизонтальный скролл с днями */}
-        <div 
-          className="flex overflow-x-auto pb-4 gap-0 calendar-scroll"
-          data-testid="calendar-timeline-scroll"
-        >
-          {monthDates.map((date) => (
-            <DayColumn
-              key={date}
-              date={date}
-              transactions={groupedTransactions[date] || []}
-              partner={partner}
-              onAddTransaction={onAddTransaction}
-              onEditTransaction={onEditTransaction}
-              onDeleteTransaction={onDeleteTransaction}
-              isWeekend={isWeekend(date)}
-              isToday={isToday(date)}
-            />
-          ))}
+        <div className="calendar-container">
+          <div 
+            className="calendar-grid calendar-scroll"
+            data-testid="calendar-timeline-scroll"
+          >
+            {monthDates.map((date) => (
+              <DayColumn
+                key={date}
+                date={date}
+                transactions={groupedTransactions[date] || []}
+                partner={partner}
+                onAddTransaction={onAddTransaction}
+                onEditTransaction={onEditTransaction}
+                onDeleteTransaction={onDeleteTransaction}
+                isWeekend={isWeekend(date)}
+                isToday={isToday(date)}
+              />
+            ))}
+          </div>
         </div>
       </CardContent>
     </Card>

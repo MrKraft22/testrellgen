@@ -179,34 +179,38 @@
     box-shadow: 0 8px 25px -8px hsl(var(--foreground) / 0.1);
   }
   
-  /* Градиенты для карточек доходов */
+  /* Смягченные градиенты для карточек доходов */
   .income-card {
     background: linear-gradient(135deg, 
-      hsl(142, 71%, 45% / 0.1) 0%,
-      hsl(142, 71%, 45% / 0.05) 100%);
-    border-color: hsl(142, 71%, 45% / 0.3);
+      hsl(142, 45%, 55% / 0.08) 0%,
+      hsl(142, 45%, 55% / 0.03) 100%);
+    border-color: hsl(142, 45%, 55% / 0.25);
   }
   
   .income-card:hover {
     background: linear-gradient(135deg, 
-      hsl(142, 71%, 45% / 0.15) 0%,
-      hsl(142, 71%, 45% / 0.08) 100%);
-    border-color: hsl(142, 71%, 45% / 0.4);
+      hsl(142, 45%, 55% / 0.12) 0%,
+      hsl(142, 45%, 55% / 0.06) 100%);
+    border-color: hsl(142, 45%, 55% / 0.35);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px hsl(142, 45%, 55% / 0.1);
   }
   
-  /* Градиенты для карточек расходов */
+  /* Смягченные градиенты для карточек расходов */
   .expense-card {
     background: linear-gradient(135deg, 
-      hsl(0, 84%, 60% / 0.1) 0%,
-      hsl(0, 84%, 60% / 0.05) 100%);
-    border-color: hsl(0, 84%, 60% / 0.3);
+      hsl(0, 60%, 65% / 0.08) 0%,
+      hsl(0, 60%, 65% / 0.03) 100%);
+    border-color: hsl(0, 60%, 65% / 0.25);
   }
   
   .expense-card:hover {
     background: linear-gradient(135deg, 
-      hsl(0, 84%, 60% / 0.15) 0%,
-      hsl(0, 84%, 60% / 0.08) 100%);
-    border-color: hsl(0, 84%, 60% / 0.4);
+      hsl(0, 60%, 65% / 0.12) 0%,
+      hsl(0, 60%, 65% / 0.06) 100%);
+    border-color: hsl(0, 60%, 65% / 0.35);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px hsl(0, 60%, 65% / 0.1);
   }
   
   /* Стили для заголовков дней */
@@ -249,5 +253,97 @@
       hsl(0, 84%, 50% / 0.15) 0%,
       hsl(0, 84%, 50% / 0.08) 100%);
     border-color: hsl(0, 84%, 50% / 0.4);
+  }
+
+  /* Адаптивные стили для календарного интерфейса */
+  
+  /* Мобильные устройства (320px - 767px) */
+  @media (max-width: 767px) {
+    .calendar-day-column {
+      min-width: 140px !important;
+      height: 400px !important;
+    }
+    
+    .calendar-day-header {
+      padding: 8px !important;
+      font-size: 14px;
+    }
+    
+    .calendar-scroll {
+      padding-bottom: 12px;
+    }
+    
+    .transaction-card {
+      padding: 8px !important;
+      margin-bottom: 4px;
+    }
+    
+    .transaction-card .text-sm {
+      font-size: 11px !important;
+    }
+    
+    .transaction-card .text-xs {
+      font-size: 10px !important;
+    }
+  }
+  
+  /* Планшеты (768px - 1023px) */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .calendar-day-column {
+      min-width: 150px !important;
+      height: 450px !important;
+    }
+    
+    .calendar-day-header {
+      padding: 10px !important;
+    }
+  }
+  
+  /* Десктопы (1024px - 1439px) */
+  @media (min-width: 1024px) and (max-width: 1439px) {
+    .calendar-day-column {
+      min-width: 160px !important;
+      height: 500px !important;
+    }
+  }
+  
+  /* Большие экраны (1440px+) */
+  @media (min-width: 1440px) {
+    .calendar-day-column {
+      min-width: 180px !important;
+      height: 600px !important;
+    }
+    
+    .calendar-day-header {
+      padding: 16px !important;
+    }
+    
+    .transaction-card {
+      padding: 16px !important;
+    }
+  }
+  
+  /* Общие улучшения для всех экранов */
+  .calendar-container {
+    position: relative;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  
+  .calendar-grid {
+    display: flex;
+    min-width: max-content;
+  }
+  
+  /* Скрытие скроллбара на мобильных устройствах */
+  @media (max-width: 767px) {
+    .calendar-scroll::-webkit-scrollbar {
+      height: 4px;
+    }
+    
+    .calendar-scroll::-webkit-scrollbar-thumb {
+      background: hsl(var(--muted-foreground) / 0.5);
+    }
   }
 }
