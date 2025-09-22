@@ -60,7 +60,7 @@ export default function DayColumn({
       {/* ЕДИНАЯ скроллируемая область с sticky заголовком внутри */}
       <div className="flex-1 overflow-y-auto min-h-0">
         {/* Sticky заголовок дня ВНУТРИ скролла */}
-        <div className="calendar-day-header day-header sticky top-0 z-20 bg-background border-b border-gray-100 dark:border-gray-800 p-3">
+        <div className="calendar-day-header day-header bg-background border-b border-gray-100 dark:border-gray-800 p-3">
           {/* Новая структура заголовка: 2 строки в сетке */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             {/* Первая строка: Число + Доход */}
