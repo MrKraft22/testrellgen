@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Settings, Repeat } from "lucide-react";
+import { Settings, Repeat, Calendar } from "lucide-react";
+import { Link } from "wouter";
 import PartnerBudget from "@/components/partner-budget";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
@@ -71,6 +72,12 @@ export default function Dashboard() {
               </div>
             </div>
             <div className="flex items-center space-x-4">
+              <Link href="/personal-budget">
+                <Button variant="ghost" size="sm" data-testid="button-personal-budget">
+                  <Calendar className="w-5 h-5 mr-2" />
+                  Персональный бюджет
+                </Button>
+              </Link>
               <Button variant="ghost" size="sm">
                 <Repeat className="w-5 h-5" />
               </Button>

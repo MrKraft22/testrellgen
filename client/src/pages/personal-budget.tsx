@@ -1,0 +1,68 @@
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
+import PersonalBudget from "@/components/personal-budget";
+import type { Partner } from "@shared/schema";
+
+export default function PersonalBudgetPage() {
+  const { data: partners = [], isLoading } = useQuery<Partner[]>({
+    queryKey: ["/api/partners"],
+  });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <div className="container mx-auto px-4 py-8">
+          <div className="text-center">
+            <div className="text-lg">Загрузка...</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const partnerA = partners.find(p => p.color === 'blue');
+  const partnerB = partners.find(p => p.color === 'pink');
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+      <div className="container mx-auto px-4 py-8">
+        {/* Навигация */}
+        <div className="flex items-center gap-4 mb-8">
+          <Link href="/">
+            <Button variant="outline" size="sm" data-testid="button-back-dashboard">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Назад к общему бюджету
+            </Button>
+          </Link>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-pink-600 bg-clip-text text-transparent">
+            Персональные бюджеты
+          </h1>
+        </div>
+
+        {/* Персональные бюджеты */}
+        <div className="space-y-8">
+          {partnerA && (
+            <PersonalBudget partner={partnerA} />
+          )}
+          
+          {partnerB && (
+            <PersonalBudget partner={partnerB} />
+          )}
+          
+          {partners.length === 0 && (
+            <div className="text-center py-12">
+              <p className="text-gray-500 mb-4">Нет данных о партнерах</p>
+              <Link href="/">
+                <Button data-testid="button-setup-partners">
+                  Настроить партнеров
+                </Button>
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
