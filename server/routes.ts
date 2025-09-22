@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertPartnerSchema, updatePartnerSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema } from "@shared/schema";
+import { insertPartnerSchema, updatePartnerSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Partner routes
@@ -158,6 +158,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting goal item:", error);
       res.status(500).json({ message: "Failed to delete goal item" });
+    }
+  });
+
+  // Daily transaction routes
+  app.get("/api/partners/:partnerId/transactions", async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      const { startDate, endDate } = req.query;
+      const transactions = await storage.getDailyTransactions(
+        partnerId,
+        startDate as string,
+        endDate as string
+      );
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching daily transactions:", error);
+      res.status(500).json({ message: "Failed to fetch daily transactions" });
+    }
+  });
+
+  app.post("/api/partners/:partnerId/transactions", async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      const validatedData = insertDailyTransactionSchema.parse({
+        ...req.body,
+        partnerId,
+      });
+      const transaction = await storage.createDailyTransaction(validatedData);
+      res.status(201).json(transaction);
+    } catch (error) {
+      console.error("Error creating daily transaction:", error);
+      res.status(400).json({ message: "Invalid transaction data" });
+    }
+  });
+
+  app.put("/api/transactions/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const validatedData = updateDailyTransactionSchema.parse(req.body);
+      const transaction = await storage.updateDailyTransaction(id, validatedData);
+      res.json(transaction);
+    } catch (error) {
+      console.error("Error updating daily transaction:", error);
+      res.status(400).json({ message: "Invalid transaction data" });
+    }
+  });
+
+  app.delete("/api/transactions/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteDailyTransaction(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting daily transaction:", error);
+      res.status(500).json({ message: "Failed to delete daily transaction" });
     }
   });
 

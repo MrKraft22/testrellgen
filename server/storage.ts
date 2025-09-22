@@ -2,6 +2,7 @@ import {
   partners,
   goals,
   goalItems,
+  dailyTransactions,
   type Partner,
   type InsertPartner,
   type UpdatePartner,
@@ -12,9 +13,12 @@ import {
   type InsertGoalItem,
   type UpdateGoalItem,
   type GoalWithItems,
+  type DailyTransaction,
+  type InsertDailyTransaction,
+  type UpdateDailyTransaction,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, and, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
   // Partner operations
@@ -35,6 +39,12 @@ export interface IStorage {
   createGoalItem(goalItem: InsertGoalItem): Promise<GoalItem>;
   updateGoalItem(id: number, goalItem: UpdateGoalItem): Promise<GoalItem>;
   deleteGoalItem(id: number): Promise<void>;
+  
+  // Daily transaction operations
+  getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]>;
+  createDailyTransaction(transaction: InsertDailyTransaction): Promise<DailyTransaction>;
+  updateDailyTransaction(id: number, transaction: UpdateDailyTransaction): Promise<DailyTransaction>;
+  deleteDailyTransaction(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -148,6 +158,48 @@ export class DatabaseStorage implements IStorage {
 
   async deleteGoalItem(id: number): Promise<void> {
     await db.delete(goalItems).where(eq(goalItems.id, id));
+  }
+
+  // Daily transaction operations
+  async getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]> {
+    const conditions = [eq(dailyTransactions.partnerId, partnerId)];
+    
+    if (startDate) {
+      conditions.push(gte(dailyTransactions.date, startDate));
+    }
+    if (endDate) {
+      conditions.push(lte(dailyTransactions.date, endDate));
+    }
+
+    const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
+    return await db.select().from(dailyTransactions).where(whereCondition);
+  }
+
+  async createDailyTransaction(transactionData: InsertDailyTransaction): Promise<DailyTransaction> {
+    const [transaction] = await db
+      .insert(dailyTransactions)
+      .values({
+        ...transactionData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return transaction;
+  }
+
+  async updateDailyTransaction(id: number, transactionData: UpdateDailyTransaction): Promise<DailyTransaction> {
+    const [transaction] = await db
+      .update(dailyTransactions)
+      .set({
+        ...transactionData,
+        updatedAt: new Date(),
+      })
+      .where(eq(dailyTransactions.id, id))
+      .returning();
+    return transaction;
+  }
+
+  async deleteDailyTransaction(id: number): Promise<void> {
+    await db.delete(dailyTransactions).where(eq(dailyTransactions.id, id));
   }
 }
 
