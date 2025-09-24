@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { initializeTelegramBot } from "./telegram-bot";
 
 const app = express();
 app.use(express.json());
@@ -66,5 +67,12 @@ app.use((req, res, next) => {
     reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
+    
+    // Запускаем Telegram бота только если есть токен
+    if (process.env.TELEGRAM_BOT_TOKEN) {
+      initializeTelegramBot();
+    } else {
+      console.log('⚠️  TELEGRAM_BOT_TOKEN not found - Telegram bot disabled');
+    }
   });
 })();
