@@ -52,9 +52,24 @@ export const dailyTransactions = pgTable("daily_transactions", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const partnerInvites = pgTable("partner_invites", {
+  id: serial("id").primaryKey(),
+  token: text("token").notNull().unique(), // Уникальный токен для ссылки
+  inviterPartnerId: integer("inviter_partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  inviterName: text("inviter_name").notNull(), // Имя приглашающего
+  inviteeEmail: text("invitee_email"), // Опциональный email приглашаемого
+  inviteeName: text("invitee_name"), // Опциональное имя приглашаемого  
+  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired'
+  expiresAt: timestamp("expires_at").notNull(), // Время истечения приглашения
+  acceptedAt: timestamp("accepted_at"), // Время принятия приглашения
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const partnersRelations = relations(partners, ({ many }) => ({
   dailyTransactions: many(dailyTransactions),
+  sentInvites: many(partnerInvites, { relationName: "inviter" }),
 }));
 
 export const goalsRelations = relations(goals, ({ many }) => ({
@@ -71,6 +86,13 @@ export const goalItemsRelations = relations(goalItems, ({ one }) => ({
 export const dailyTransactionsRelations = relations(dailyTransactions, ({ one }) => ({
   partner: one(partners, {
     fields: [dailyTransactions.partnerId],
+    references: [partners.id],
+  }),
+}));
+
+export const partnerInvitesRelations = relations(partnerInvites, ({ one }) => ({
+  inviter: one(partners, {
+    fields: [partnerInvites.inviterPartnerId],
     references: [partners.id],
   }),
 }));
@@ -102,11 +124,22 @@ export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions
   amount: z.number().positive("Сумма должна быть положительной"),
 });
 
+export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  token: z.string().min(1, "Токен обязателен"),
+  inviterName: z.string().min(1, "Имя приглашающего обязательно"),
+  status: z.enum(["pending", "accepted", "expired"]).default("pending"),
+});
+
 // Update schemas
 export const updatePartnerSchema = insertPartnerSchema.partial();
 export const updateGoalSchema = insertGoalSchema.partial();
 export const updateGoalItemSchema = insertGoalItemSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
+export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
 
 // Types
 export type Partner = typeof partners.$inferSelect;
@@ -125,7 +158,15 @@ export type DailyTransaction = typeof dailyTransactions.$inferSelect;
 export type InsertDailyTransaction = z.infer<typeof insertDailyTransactionSchema>;
 export type UpdateDailyTransaction = z.infer<typeof updateDailyTransactionSchema>;
 
+export type PartnerInvite = typeof partnerInvites.$inferSelect;
+export type InsertPartnerInvite = z.infer<typeof insertPartnerInviteSchema>;
+export type UpdatePartnerInvite = z.infer<typeof updatePartnerInviteSchema>;
+
 // Extended types with relations
 export type GoalWithItems = Goal & {
   items: GoalItem[];
+};
+
+export type PartnerWithInvites = Partner & {
+  sentInvites: PartnerInvite[];
 };
