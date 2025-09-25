@@ -1,7 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertPartnerSchema, updatePartnerSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema } from "@shared/schema";
+import crypto from "crypto";
+import { insertPartnerSchema, updatePartnerSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Partner routes
@@ -213,6 +214,105 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting daily transaction:", error);
       res.status(500).json({ message: "Failed to delete daily transaction" });
+    }
+  });
+
+  // Partner invite routes
+  app.post("/api/invites", async (req, res) => {
+    try {
+      // Генерируем уникальный токен
+      const token = crypto.randomBytes(32).toString('hex');
+      
+      // Устанавливаем срок действия приглашения (7 дней)
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+      
+      const validatedData = insertPartnerInviteSchema.parse({
+        ...req.body,
+        token,
+        expiresAt,
+      });
+      
+      const invite = await storage.createPartnerInvite(validatedData);
+      res.status(201).json(invite);
+    } catch (error) {
+      console.error("Error creating partner invite:", error);
+      res.status(400).json({ message: "Invalid invite data" });
+    }
+  });
+
+  app.get("/api/invites/:token", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const invite = await storage.getPartnerInviteByToken(token);
+      
+      if (!invite) {
+        return res.status(404).json({ message: "Invite not found" });
+      }
+      
+      // Проверяем не истек ли срок действия
+      if (new Date() > new Date(invite.expiresAt)) {
+        return res.status(410).json({ message: "Invite has expired" });
+      }
+      
+      // Проверяем не принято ли уже приглашение
+      if (invite.status === 'accepted') {
+        return res.status(409).json({ message: "Invite already accepted" });
+      }
+      
+      res.json(invite);
+    } catch (error) {
+      console.error("Error fetching invite:", error);
+      res.status(500).json({ message: "Failed to fetch invite" });
+    }
+  });
+
+  app.post("/api/invites/:token/accept", async (req, res) => {
+    try {
+      const token = req.params.token;
+      const { partnerData } = req.body;
+      
+      // Проверяем существование приглашения
+      const invite = await storage.getPartnerInviteByToken(token);
+      if (!invite) {
+        return res.status(404).json({ message: "Invite not found" });
+      }
+      
+      // Проверяем срок действия
+      if (new Date() > new Date(invite.expiresAt)) {
+        return res.status(410).json({ message: "Invite has expired" });
+      }
+      
+      // Проверяем что приглашение еще не принято
+      if (invite.status === 'accepted') {
+        return res.status(409).json({ message: "Invite already accepted" });
+      }
+      
+      // Создаем нового партнера
+      const validatedPartnerData = insertPartnerSchema.parse(partnerData);
+      const newPartner = await storage.createPartner(validatedPartnerData);
+      
+      // Принимаем приглашение
+      const acceptedInvite = await storage.acceptPartnerInvite(token, newPartner.id);
+      
+      res.json({
+        partner: newPartner,
+        invite: acceptedInvite
+      });
+    } catch (error) {
+      console.error("Error accepting invite:", error);
+      res.status(400).json({ message: "Failed to accept invite" });
+    }
+  });
+
+  app.get("/api/partners/:partnerId/invites", async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      const invites = await storage.getPartnerInvites(partnerId);
+      res.json(invites);
+    } catch (error) {
+      console.error("Error fetching partner invites:", error);
+      res.status(500).json({ message: "Failed to fetch partner invites" });
     }
   });
 

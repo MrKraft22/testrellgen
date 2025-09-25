@@ -3,6 +3,7 @@ import {
   goals,
   goalItems,
   dailyTransactions,
+  partnerInvites,
   type Partner,
   type InsertPartner,
   type UpdatePartner,
@@ -16,6 +17,9 @@ import {
   type DailyTransaction,
   type InsertDailyTransaction,
   type UpdateDailyTransaction,
+  type PartnerInvite,
+  type InsertPartnerInvite,
+  type UpdatePartnerInvite,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, gte, lte } from "drizzle-orm";
@@ -45,6 +49,13 @@ export interface IStorage {
   createDailyTransaction(transaction: InsertDailyTransaction): Promise<DailyTransaction>;
   updateDailyTransaction(id: number, transaction: UpdateDailyTransaction): Promise<DailyTransaction>;
   deleteDailyTransaction(id: number): Promise<void>;
+  
+  // Partner invite operations
+  getPartnerInvites(partnerId: number): Promise<PartnerInvite[]>;
+  getPartnerInviteByToken(token: string): Promise<PartnerInvite | undefined>;
+  createPartnerInvite(invite: InsertPartnerInvite): Promise<PartnerInvite>;
+  acceptPartnerInvite(token: string, partnerId: number): Promise<PartnerInvite>;
+  updatePartnerInvite(id: number, invite: UpdatePartnerInvite): Promise<PartnerInvite>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -208,6 +219,52 @@ export class DatabaseStorage implements IStorage {
 
   async deleteDailyTransaction(id: number): Promise<void> {
     await db.delete(dailyTransactions).where(eq(dailyTransactions.id, id));
+  }
+
+  // Partner invite operations
+  async getPartnerInvites(partnerId: number): Promise<PartnerInvite[]> {
+    return await db.select().from(partnerInvites).where(eq(partnerInvites.inviterPartnerId, partnerId));
+  }
+
+  async getPartnerInviteByToken(token: string): Promise<PartnerInvite | undefined> {
+    const [invite] = await db.select().from(partnerInvites).where(eq(partnerInvites.token, token));
+    return invite || undefined;
+  }
+
+  async createPartnerInvite(inviteData: InsertPartnerInvite): Promise<PartnerInvite> {
+    const [invite] = await db
+      .insert(partnerInvites)
+      .values({
+        ...inviteData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return invite;
+  }
+
+  async acceptPartnerInvite(token: string, partnerId: number): Promise<PartnerInvite> {
+    const [invite] = await db
+      .update(partnerInvites)
+      .set({
+        status: 'accepted',
+        acceptedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(partnerInvites.token, token))
+      .returning();
+    return invite;
+  }
+
+  async updatePartnerInvite(id: number, inviteData: UpdatePartnerInvite): Promise<PartnerInvite> {
+    const [invite] = await db
+      .update(partnerInvites)
+      .set({
+        ...inviteData,
+        updatedAt: new Date(),
+      })
+      .where(eq(partnerInvites.id, id))
+      .returning();
+    return invite;
   }
 }
 
