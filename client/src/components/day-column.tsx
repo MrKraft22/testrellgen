@@ -51,11 +51,29 @@ export default function DayColumn({
   const weekday = getDayOfWeek(date);
 
   return (
-    <div className={`calendar-day-column h-[500px] border-r border-gray-200 dark:border-gray-700 flex flex-col ${
-      isWeekend ? 'weekend-column' : ''
-    } ${
-      isToday ? 'today-column' : ''
-    }`} style={{boxSizing: 'border-box'}} data-testid={`day-column-${date}`}>
+    <div 
+      className={`calendar-day-column h-[500px] border-r border-gray-200 dark:border-gray-700 flex flex-col ${
+        isWeekend ? 'weekend-column' : ''
+      } ${
+        isToday ? 'today-column' : ''
+      }`} 
+      style={{
+        boxSizing: 'border-box',
+        ...(isToday ? {
+          background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.25) 0%, rgba(59, 130, 246, 0.15) 100%)',
+          border: '2px solid rgba(59, 130, 246, 0.6)',
+          borderRadius: '12px',
+          transform: 'scale(1.05)',
+          boxShadow: '0 8px 24px rgba(59, 130, 246, 0.3)',
+          position: 'relative',
+          zIndex: 2,
+          transition: 'all 0.3s ease',
+          marginLeft: '4px',
+          marginRight: '4px'
+        } : {})
+      }} 
+      data-testid={`day-column-${date}`}
+      data-is-today={isToday ? 'true' : 'false'}>
       
       {/* ЕДИНАЯ скроллируемая область с sticky заголовком внутри */}
       <div className="flex-1 overflow-y-auto min-h-0">
@@ -197,16 +215,30 @@ interface TransactionCardProps {
 
 function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCardProps) {
   const [showActions, setShowActions] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   return (
     <Card 
-      className={`p-3 cursor-pointer transaction-card border-0 shadow-sm ${
+      className={`p-3 cursor-pointer transaction-card border-0 rounded-lg transition-all duration-300 ${
         color === 'green' 
           ? 'income-card bg-gradient-to-br from-green-50 to-green-100/50 dark:from-green-950/50 dark:to-green-900/30 border-l-4 border-l-green-400' 
           : 'expense-card bg-gradient-to-br from-red-50 to-red-100/50 dark:from-red-950/50 dark:to-red-900/30 border-l-4 border-l-red-400'
-      } hover:shadow-lg hover:scale-105 transition-all duration-300 rounded-lg`}
-      onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
+      }`}
+      style={{
+        transform: isHovered ? 'scale(1.05)' : 'scale(1)',
+        boxShadow: isHovered 
+          ? '0 10px 25px rgba(0, 0, 0, 0.15), 0 4px 10px rgba(0, 0, 0, 0.1)' 
+          : '0 1px 3px rgba(0, 0, 0, 0.1)',
+        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
+      }}
+      onMouseEnter={() => {
+        setShowActions(true);
+        setIsHovered(true);
+      }}
+      onMouseLeave={() => {
+        setShowActions(false);
+        setIsHovered(false);
+      }}
       data-testid={`transaction-card-${transaction.id}`}
     >
       <div className="space-y-2">

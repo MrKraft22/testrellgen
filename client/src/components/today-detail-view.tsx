@@ -221,26 +221,42 @@ function TodayTransactionDetails({
                   {categoryTransactions.map((transaction) => (
                     <div 
                       key={transaction.id} 
-                      className="flex items-center justify-between p-2 rounded border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors"
+                      className={`flex items-center justify-between p-3 rounded-lg border-0 shadow-sm cursor-pointer transition-all duration-300 hover:shadow-lg hover:scale-105 ${
+                        transaction.type === 'income'
+                          ? 'bg-gradient-to-br from-green-50 to-green-100/50 dark:from-green-950/50 dark:to-green-900/30 border-l-4 border-l-green-400'
+                          : 'bg-gradient-to-br from-red-50 to-red-100/50 dark:from-red-950/50 dark:to-red-900/30 border-l-4 border-l-red-400'
+                      }`}
                       onClick={() => onEditTransaction(transaction)}
                       data-testid={`transaction-item-${transaction.id}`}
                     >
-                      <div className="flex-1">
-                        <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                          {transaction.description}
-                        </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                          {new Date(`${transaction.date}T00:00:00`).toLocaleTimeString('ru-RU', { 
-                            hour: '2-digit', 
-                            minute: '2-digit' 
-                          })}
-                        </p>
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className={`w-3 h-3 rounded-full ${
+                          transaction.type === 'income' ? 'bg-green-500' : 'bg-red-500'
+                        }`}></div>
+                        <div className="flex-1">
+                          <p className={`font-medium text-sm ${
+                            transaction.type === 'income'
+                              ? 'text-green-800 dark:text-green-300'
+                              : 'text-red-800 dark:text-red-300'
+                          }`}>
+                            {transaction.description}
+                          </p>
+                          {transaction.category && (
+                            <div className={`inline-block mt-1 text-xs font-medium px-2 py-1 rounded-full ${
+                              transaction.type === 'income'
+                                ? 'bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200'
+                                : 'bg-red-200 text-red-800 dark:bg-red-800 dark:text-red-200'
+                            }`}>
+                              {transaction.category}
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <div className="text-right">
-                        <p className={`font-bold text-sm ${
+                        <p className={`font-bold text-lg ${
                           transaction.type === 'income' 
-                            ? 'text-green-600 dark:text-green-400' 
-                            : 'text-red-600 dark:text-red-400'
+                            ? 'text-green-800 dark:text-green-300' 
+                            : 'text-red-800 dark:text-red-300'
                         }`}>
                           {transaction.type === 'income' ? '+' : '-'}
                           {formatAmount(parseFloat(transaction.amount || "0"))} ₽

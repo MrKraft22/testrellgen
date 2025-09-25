@@ -111,6 +111,14 @@ Preferred communication style: Simple, everyday language.
 - **UI Restructuring**: Separated shared goals functionality to dedicated Goals page (/goals) for improved navigation and user experience
 - **Testing**: Comprehensive automated testing validated all new functionality
 
+#### UI/UX Enhancements (September 25, 2025)
+- **Today Column Highlighting**: Implemented prominent visual focus for current day with blue gradient background, enhanced shadows, and scale transformation
+- **Quick Action Buttons**: Added "Доход" and "Расход" buttons directly on day headers for faster transaction creation
+- **Transaction Card Improvements**: Enhanced visual styling with gradient backgrounds, color indicator dots, and smooth hover effects for both timeline and detail view components
+- **Hover Animations**: Implemented scale transformations and shadow enhancements on transaction card interactions using inline styles for reliability
+- **Modern Design Language**: Applied consistent green/red color theming throughout with improved typography and visual hierarchy
+- **3-Day Calendar Navigation**: Enhanced calendar timeline with compact view showing 3 days at once for better focus and usability
+
 ### Architecture Updates
 - Database schema extended with `partnerInvites` table for invitation management
 - API routes expanded with partner invitation endpoints
