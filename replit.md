@@ -119,12 +119,24 @@ Preferred communication style: Simple, everyday language.
 - **Modern Design Language**: Applied consistent green/red color theming throughout with improved typography and visual hierarchy
 - **3-Day Calendar Navigation**: Enhanced calendar timeline with compact view showing 3 days at once for better focus and usability
 
+#### Currency Conversion System (September 25, 2025)
+- **Multi-Currency Support**: Implemented comprehensive currency conversion from rubles to dollars throughout the entire system
+- **ExchangeRate-API Integration**: Real-time exchange rate service with hourly caching and fallback mechanisms (current rate: ~83.73 RUB/USD)
+- **Database Enhancement**: Extended schema with currency metadata fields (originalCurrency, originalAmount, exchangeRate) for complete audit trail
+- **Telegram Bot Upgrade**: Enhanced bot to parse both RUB and USD currencies with automatic conversion and improved examples
+- **Frontend Standardization**: Updated all UI components to display amounts in USD format ($) instead of RUB (₽) with en-US formatting
+- **Data Migration**: Created automated migration script for converting existing ruble data to dollar equivalents
+- **Testing Validation**: Comprehensive automated testing confirmed successful currency conversion functionality across all application layers
+
 ### Architecture Updates
 - Database schema extended with `partnerInvites` table for invitation management
 - API routes expanded with partner invitation endpoints
 - Frontend state management improved for multi-partner scenarios
 - Real-time financial calculations throughout the application
 - **Page Structure Reorganization**: Moved SharedGoals component from main dashboard to separate /goals route for better logical separation and cleaner UI
+- **Currency Infrastructure**: Added currency service layer with ExchangeRate-API integration and caching
+- **Multi-Currency Database Schema**: Extended `dailyTransactions` table with currency metadata fields for audit trail
+- **Telegram Bot Multi-Currency**: Enhanced parsing system to support both RUB and USD with automatic conversion
 
 ## Changelog
 
