@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { InviteFormSkeleton } from "@/components/skeletons";
 
 interface InviteData {
   id: number;
@@ -99,11 +100,8 @@ export default function InvitePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Загрузка приглашения...</p>
-        </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-8">
+        <InviteFormSkeleton />
       </div>
     );
   }

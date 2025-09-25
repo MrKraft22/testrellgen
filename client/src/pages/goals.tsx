@@ -4,6 +4,7 @@ import { Target, Users, UserPlus } from "lucide-react";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
+import { GoalsSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -42,14 +43,7 @@ export default function GoalsPage() {
   };
 
   if (partnersLoading || goalsLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading goals...</p>
-        </div>
-      </div>
-    );
+    return <GoalsSkeleton />;
   }
 
   return (

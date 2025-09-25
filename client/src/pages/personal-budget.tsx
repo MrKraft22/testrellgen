@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import PersonalBudget from "@/components/personal-budget";
+import { CalendarSkeleton } from "@/components/skeletons";
 import type { Partner } from "@shared/schema";
 
 export default function PersonalBudgetPage() {
@@ -14,9 +15,14 @@ export default function PersonalBudgetPage() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
         <div className="container mx-auto px-4 py-8">
-          <div className="text-center">
-            <div className="text-lg">Загрузка...</div>
+          {/* Навигация skeleton */}
+          <div className="flex items-center gap-4 mb-8">
+            <div className="h-9 w-48 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
+            <div className="h-8 w-64 bg-gray-200 dark:bg-gray-700 rounded-md animate-pulse" />
           </div>
+          
+          {/* Calendar skeleton */}
+          <CalendarSkeleton />
         </div>
       </div>
     );

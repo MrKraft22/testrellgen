@@ -12,6 +12,7 @@ import CalendarTimeline from "./calendar-timeline";
 import CalendarGridView from "./calendar-grid-view";
 import TodayDetailView from "./today-detail-view";
 import TimelineViewSwitcher, { ViewType } from "./timeline-view-switcher";
+import { TransactionDetailSkeleton } from "./skeletons";
 import type { DailyTransaction, Partner } from "@shared/schema";
 
 interface PersonalBudgetProps {
@@ -223,11 +224,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const todayTransactions = transactions.filter(t => t.date === today);
 
   if (isLoading) {
-    return (
-      <div className="text-center py-8">
-        <div className="text-lg">Загрузка календаря...</div>
-      </div>
-    );
+    return <TransactionDetailSkeleton />;
   }
 
   return (

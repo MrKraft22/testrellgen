@@ -9,6 +9,7 @@ import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
 import EditPartnerDialog from "@/components/edit-partner-dialog";
 import { WelcomeTour } from "@/components/welcome-tour";
+import { DashboardSkeleton } from "@/components/skeletons";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -89,14 +90,7 @@ export default function Dashboard() {
   const hasBothPartners = partnerA && partnerB;
 
   if (partnersLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading your budget...</p>
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   return (
