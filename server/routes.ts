@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
+import { logger } from "./logger";
+import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema } from "@shared/schema";
 
 // Типы для стандартизированных ошибок
@@ -21,31 +23,26 @@ function createError(message: string, statusCode: number = 500, code?: string, d
   return error;
 }
 
-// Централизованный error handler middleware
+// Централизованный error handler middleware с улучшенным логированием
 function errorHandler(err: AppError, req: Request, res: Response, next: NextFunction) {
-  // Логируем ошибку с контекстом
-  const errorContext = {
-    method: req.method,
-    url: req.url,
-    userId: req.session?.userId,
-    timestamp: new Date().toISOString(),
-    userAgent: req.get('User-Agent'),
-    ip: req.ip
-  };
-  
-  console.error('API Error:', {
-    error: {
-      message: err.message,
-      statusCode: err.statusCode,
-      code: err.code,
-      stack: err.stack
-    },
-    context: errorContext
-  });
-
   // Определяем статус код
   const statusCode = err.statusCode || 500;
   
+  // Инкрементируем error count в metrics
+  metrics.incrementErrors();
+  
+  // Логируем ошибку с новым logger
+  logger.error('API Error', err, {
+    method: req.method,
+    url: req.url,
+    userId: req.session?.userId,
+    userAgent: req.get('User-Agent'),
+    ip: req.ip,
+    statusCode,
+    errorCode: err.code,
+    details: err.details
+  });
+
   // Формируем ответ
   const errorResponse: any = {
     success: false,
@@ -59,7 +56,6 @@ function errorHandler(err: AppError, req: Request, res: Response, next: NextFunc
   if (process.env.NODE_ENV === 'development') {
     errorResponse.error.details = err.details;
     errorResponse.error.stack = err.stack;
-    errorResponse.context = errorContext;
   }
 
   res.status(statusCode).json(errorResponse);
@@ -148,7 +144,43 @@ async function requireTransactionAccess(req: Request, res: Response, next: NextF
   }
 }
 
+// Middleware для ограничения HTTP методов только до GET для health endpoints
+function allowOnlyGet() {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET') {
+      logger.warn('Method not allowed on health endpoint', undefined, {
+        method: req.method,
+        path: req.path,
+        ip: req.ip,
+      });
+      return res.status(405).json({
+        success: false,
+        error: {
+          message: `Method ${req.method} not allowed. Only GET is supported.`,
+          code: "METHOD_NOT_ALLOWED"
+        }
+      });
+    }
+    next();
+  };
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Request logging middleware - должен быть первым
+  app.use(logger.requestLogger());
+  
+  // Metrics middleware - должен быть одним из первых
+  app.use(metricsMiddleware());
+
+  // Health check endpoints - не требуют аутентификации, только GET методы
+  app.use('/health*', allowOnlyGet());
+  app.use('/metrics', allowOnlyGet());
+  
+  app.get('/health', healthHandler);
+  app.get('/health/readiness', readinessHandler);
+  app.get('/health/liveness', livenessHandler);
+  app.get('/metrics', metricsHandler);
+
   // Authentication routes
   app.post("/api/auth/register", asyncHandler(async (req, res) => {
     const { email, password, name } = req.body;
