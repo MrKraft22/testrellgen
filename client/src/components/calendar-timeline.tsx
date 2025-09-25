@@ -331,17 +331,27 @@ export default function CalendarTimeline({
     updateScrollbar();
     
     // Отладочная информация о состоянии overflow
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      console.log('📊 Timeline overflow status:', {
-        scrollWidth: container.scrollWidth,
-        clientWidth: container.clientWidth,
-        offsetWidth: container.offsetWidth,
-        hasOverflow: container.scrollWidth > container.clientWidth,
-        monthDatesCount: monthDates.length,
-        expectedWidth: monthDates.length * 320
-      });
-    }
+    const checkOverflow = () => {
+      if (scrollContainerRef.current) {
+        const container = scrollContainerRef.current;
+        const parentContainer = container.parentElement;
+        console.log('📊 Timeline overflow status:', {
+          scrollWidth: container.scrollWidth,
+          clientWidth: container.clientWidth,
+          offsetWidth: container.offsetWidth,
+          parentWidth: parentContainer?.offsetWidth,
+          hasOverflow: container.scrollWidth > container.clientWidth,
+          monthDatesCount: monthDates.length,
+          expectedWidth: monthDates.length * 320,
+          timestamp: Date.now()
+        });
+      }
+    };
+    
+    // Проверяем сразу и через короткую задержку
+    checkOverflow();
+    const timeout = setTimeout(checkOverflow, 200);
+    return () => clearTimeout(timeout);
   }, [monthDates, updateScrollbar]);
 
   // Расчет общих сумм за месяц

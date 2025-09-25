@@ -410,14 +410,17 @@
   .calendar-timeline-container {
     overflow-x: auto !important;
     overflow-y: hidden !important;
-    width: 100% !important;
+    width: calc(100vw - 100px) !important;
+    max-width: calc(100vw - 100px) !important;
+    position: relative !important;
   }
   
   .calendar-timeline-container .calendar-grid {
     display: flex !important;
     flex-wrap: nowrap !important;
-    width: fit-content !important;
-    min-width: fit-content !important;
+    width: max-content !important;
+    min-width: max-content !important;
+    height: auto !important;
   }
   
   /* Принудительное создание фиксированной ширины */
