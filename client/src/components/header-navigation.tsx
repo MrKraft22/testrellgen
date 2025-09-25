@@ -1,10 +1,31 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function HeaderNavigation() {
   const [location] = useLocation();
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/auth/logout");
+    },
+    onSuccess: () => {
+      // Очищаем весь кэш чтобы убрать все аутентифицированные данные
+      queryClient.clear();
+      toast({
+        title: "До свидания!",
+        description: "Вы вышли из системы",
+      });
+    },
+  });
 
   const navItems = [
     {
@@ -95,10 +116,38 @@ export default function HeaderNavigation() {
 
           {/* Profile/User Area */}
           <div className="flex items-center space-x-3">
-            <Button variant="ghost" size="sm" className="hidden sm:flex items-center space-x-2">
-              <User className="w-4 h-4" />
-              <span className="text-sm font-medium">Профиль</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="hidden sm:flex items-center space-x-2" data-testid="user-menu">
+                  <User className="w-4 h-4" />
+                  <span className="text-sm font-medium">{user?.email}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem asChild>
+                  <Link href="/settings">
+                    <Settings className="mr-2 h-4 w-4" />
+                    <span>Настройки</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/telegram-bot">
+                    <MessageSquare className="mr-2 h-4 w-4" />
+                    <span>Telegram Bot</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => logoutMutation.mutate()}
+                  disabled={logoutMutation.isPending}
+                  className="text-red-600 focus:text-red-600"
+                  data-testid="logout-button"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  <span>Выйти</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Mobile Menu Button */}
             <Button 

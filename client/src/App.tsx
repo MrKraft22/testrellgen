@@ -1,16 +1,20 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
 import HeaderNavigation from "@/components/header-navigation";
 import Dashboard from "@/pages/dashboard";
 import PersonalBudgetPage from "@/pages/personal-budget";
 import GoalsPage from "@/pages/goals";
 import InvitePage from "@/pages/invite";
+import LoginPage from "@/pages/login";
+import RegisterPage from "@/pages/register";
+import TelegramBotPage from "@/pages/telegram-bot";
 import NotFound from "@/pages/not-found";
 
-function Router() {
+function AuthenticatedRouter() {
   return (
     <div className="min-h-screen bg-gray-50">
       <HeaderNavigation />
@@ -18,11 +22,47 @@ function Router() {
         <Route path="/" component={Dashboard} />
         <Route path="/personal-budget" component={PersonalBudgetPage} />
         <Route path="/goals" component={GoalsPage} />
+        <Route path="/telegram-bot" component={TelegramBotPage} />
         <Route path="/invite/:token" component={InvitePage} />
         <Route component={NotFound} />
       </Switch>
     </div>
   );
+}
+
+function UnauthenticatedRouter() {
+  return (
+    <Switch>
+      <Route path="/login" component={LoginPage} />
+      <Route path="/register" component={RegisterPage} />
+      <Route path="/invite/:token" component={InvitePage} />
+      <Route>
+        <LoginPage />
+      </Route>
+    </Switch>
+  );
+}
+
+function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [location, setLocation] = useLocation();
+
+  // Show loading spinner while checking auth
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
+  // If user is authenticated but on auth pages, redirect to dashboard
+  if (isAuthenticated && (location === "/login" || location === "/register")) {
+    setLocation("/");
+    return null;
+  }
+
+  return isAuthenticated ? <AuthenticatedRouter /> : <UnauthenticatedRouter />;
 }
 
 function App() {
