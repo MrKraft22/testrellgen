@@ -8,6 +8,9 @@ import TrendChart from "@/components/trend-chart";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
 import EditPartnerDialog from "@/components/edit-partner-dialog";
+import { WelcomeTour } from "@/components/welcome-tour";
+import { useOnboarding } from "@/hooks/useOnboarding";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -21,6 +24,16 @@ export default function Dashboard() {
   const [creatingPartnerType, setCreatingPartnerType] = useState<"A" | "B">("A");
   const [editPartnerDialogOpen, setEditPartnerDialogOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
+
+  // Onboarding hooks
+  const { user } = useAuth();
+  const {
+    shouldShowTour,
+    setShouldShowTour,
+    markWelcomeTourCompleted,
+    getNextStep,
+    getOnboardingProgress
+  } = useOnboarding();
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
@@ -334,6 +347,14 @@ export default function Dashboard() {
           partner={editingPartner}
         />
       )}
+
+      {/* Welcome Tour */}
+      <WelcomeTour
+        isOpen={shouldShowTour}
+        onClose={markWelcomeTourCompleted}
+        onComplete={markWelcomeTourCompleted}
+        userName={user?.email?.split('@')[0] || 'друг'}
+      />
     </div>
   );
 }

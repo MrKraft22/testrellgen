@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema } from "@shared/schema";
 
 // Типы для стандартизированных ошибок
 interface AppError extends Error {
@@ -279,6 +279,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Authentication check failed" });
     }
   });
+
+  // Onboarding routes
+  app.get("/api/onboarding/status", requireAuth, asyncHandler(async (req, res) => {
+    const user = (req as any).user;
+    
+    res.json({
+      hasSeenWelcomeTour: user.hasSeenWelcomeTour || false,
+      hasCreatedFirstPartner: user.hasCreatedFirstPartner || false,
+      hasSetupTelegram: user.hasSetupTelegram || false,
+      hasCreatedFirstGoal: user.hasCreatedFirstGoal || false,
+      completedAt: user.onboardingCompletedAt
+    });
+  }));
+
+  app.patch("/api/onboarding/update", requireAuth, asyncHandler(async (req, res) => {
+    const userId = req.session.userId!;
+    
+    // Валидируем входные данные с помощью Zod
+    try {
+      const validatedData = updateOnboardingSchema.parse(req.body);
+      
+      // Преобразуем данные для storage interface
+      const updateData: any = {};
+      
+      if (validatedData.hasSeenWelcomeTour !== undefined) {
+        updateData.hasSeenWelcomeTour = validatedData.hasSeenWelcomeTour;
+      }
+      if (validatedData.hasCreatedFirstPartner !== undefined) {
+        updateData.hasCreatedFirstPartner = validatedData.hasCreatedFirstPartner;
+      }
+      if (validatedData.hasSetupTelegram !== undefined) {
+        updateData.hasSetupTelegram = validatedData.hasSetupTelegram;
+      }
+      if (validatedData.hasCreatedFirstGoal !== undefined) {
+        updateData.hasCreatedFirstGoal = validatedData.hasCreatedFirstGoal;
+      }
+      if (validatedData.completedAt !== undefined) {
+        updateData.onboardingCompletedAt = new Date(validatedData.completedAt);
+      }
+      
+      if (Object.keys(updateData).length === 0) {
+        throw createError("No valid updates provided", 400, "NO_UPDATES");
+      }
+      
+      await storage.updateUser(userId, updateData);
+      
+      res.json({ 
+        success: true,
+        message: "Onboarding status updated" 
+      });
+    } catch (validationError) {
+      if (validationError.name === 'ZodError') {
+        throw createError(
+          "Invalid onboarding data format",
+          400,
+          "VALIDATION_ERROR",
+          validationError.errors
+        );
+      }
+      throw validationError;
+    }
+  }));
 
   // Partner routes
   app.get("/api/partners", requireAuth, async (req, res) => {

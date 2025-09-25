@@ -11,6 +11,12 @@ export const users = pgTable("users", {
   telegramId: text("telegram_id").unique(), // Telegram ID для привязки
   authToken: text("auth_token").unique(), // Уникальный токен для авторизации в Telegram
   isEmailVerified: boolean("is_email_verified").default(false),
+  // Onboarding tracking fields
+  hasSeenWelcomeTour: boolean("has_seen_welcome_tour").default(false),
+  hasCreatedFirstPartner: boolean("has_created_first_partner").default(false),
+  hasSetupTelegram: boolean("has_setup_telegram").default(false),
+  hasCreatedFirstGoal: boolean("has_created_first_goal").default(false),
+  onboardingCompletedAt: timestamp("onboarding_completed_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -204,6 +210,15 @@ export const updateGoalSchema = insertGoalSchema.partial();
 export const updateGoalItemSchema = insertGoalItemSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
+
+// Onboarding schema for API validation
+export const updateOnboardingSchema = z.object({
+  hasSeenWelcomeTour: z.boolean().optional(),
+  hasCreatedFirstPartner: z.boolean().optional(),
+  hasSetupTelegram: z.boolean().optional(),
+  hasCreatedFirstGoal: z.boolean().optional(),
+  completedAt: z.string().datetime().optional(),
+});
 
 // Types
 export type User = typeof users.$inferSelect;
