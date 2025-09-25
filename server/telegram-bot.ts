@@ -10,11 +10,74 @@ if (!token) {
   process.exit(1);
 }
 
-// Создаем бота
-export const bot = new TelegramBot(token, { polling: true });
+// Создаем бота с улучшенными настройками для стабильности
+export const bot = new TelegramBot(token, { 
+  polling: {
+    interval: 1000, // Проверяем сообщения каждую секунду
+    autoStart: false, // Запустим вручную после настройки обработчиков ошибок
+    params: {
+      timeout: 30 // Таймаут для long polling в секундах
+    }
+  }
+});
 
 // Карта Telegram пользователей к нашим пользователям
 const telegramUserMap = new Map<number, number>();
+
+// Переменные для управления retry логикой
+let isPollingStarted = false;
+let restartAttempts = 0;
+const MAX_RESTART_ATTEMPTS = 5;
+const RESTART_DELAY = 5000; // 5 секунд между попытками
+
+// Функция для безопасного запуска polling
+function startPolling() {
+  if (isPollingStarted) return;
+  
+  try {
+    bot.startPolling();
+    isPollingStarted = true;
+    restartAttempts = 0;
+    console.log('✅ Telegram bot polling started');
+  } catch (error) {
+    console.error('Failed to start polling:', error);
+    scheduleRestart();
+  }
+}
+
+// Функция для безопасной остановки polling
+function stopPolling() {
+  if (!isPollingStarted) return;
+  
+  try {
+    bot.stopPolling();
+    isPollingStarted = false;
+    console.log('🔄 Telegram bot polling stopped');
+  } catch (error) {
+    console.error('Error stopping polling:', error);
+  }
+}
+
+// Функция для планирования перезапуска
+function scheduleRestart() {
+  if (restartAttempts >= MAX_RESTART_ATTEMPTS) {
+    console.error(`❌ Максимальное количество попыток перезапуска (${MAX_RESTART_ATTEMPTS}) превышено. Остановка бота.`);
+    return;
+  }
+  
+  restartAttempts++;
+  console.log(`🔄 Планируется перезапуск бота через ${RESTART_DELAY}ms (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
+  
+  setTimeout(() => {
+    console.log(`🔄 Перезапуск бота (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
+    stopPolling();
+    
+    // Небольшая задержка между остановкой и запуском
+    setTimeout(() => {
+      startPolling();
+    }, 1000);
+  }, RESTART_DELAY);
+}
 
 // Инициализация бота
 export function initializeTelegramBot() {
@@ -194,11 +257,46 @@ export function initializeTelegramBot() {
     }
   });
 
-  // Обработка ошибок
+  // Улучшенная обработка ошибок polling
   bot.on('polling_error', (error) => {
     console.error('Telegram bot polling error:', error);
+    
+    // Анализируем тип ошибки
+    const errorMessage = error.message || error.toString();
+    
+    if (errorMessage.includes('ECONNRESET') || 
+        errorMessage.includes('ENOTFOUND') || 
+        errorMessage.includes('ETIMEDOUT') ||
+        errorMessage.includes('ECONNREFUSED')) {
+      console.log('🔄 Сетевая ошибка - планируется перезапуск...');
+      isPollingStarted = false; // Помечаем как остановленный
+      scheduleRestart();
+    } else if (errorMessage.includes('401')) {
+      console.error('❌ Ошибка аутентификации! Проверьте TELEGRAM_BOT_TOKEN');
+      // Не перезапускаем при ошибке токена
+    } else {
+      console.log('🔄 Неизвестная ошибка - попытка перезапуска...');
+      isPollingStarted = false;
+      scheduleRestart();
+    }
   });
 
+  // Обработчик успешного подключения
+  bot.on('polling_start', () => {
+    console.log('✅ Telegram bot polling started successfully');
+    isPollingStarted = true;
+    restartAttempts = 0;
+  });
+
+  // Обработчик остановки polling
+  bot.on('polling_stop', () => {
+    console.log('🔄 Telegram bot polling stopped');
+    isPollingStarted = false;
+  });
+
+  // Запускаем polling
+  startPolling();
+  
   console.log('✅ Telegram bot is running and listening for messages');
 }
 
@@ -489,3 +587,19 @@ async function loadExistingTelegramUsers() {
     console.error('Error loading existing Telegram users:', error);
   }
 }
+
+// Graceful shutdown обработчик
+function setupGracefulShutdown() {
+  const cleanup = () => {
+    console.log('\n🔄 Graceful shutdown initiated...');
+    stopPolling();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', cleanup);
+  process.on('SIGTERM', cleanup);
+  process.on('SIGQUIT', cleanup);
+}
+
+// Инициализируем graceful shutdown
+setupGracefulShutdown();
