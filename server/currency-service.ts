@@ -23,8 +23,93 @@ const exchangeRatesCache = new Map<string, ExchangeRate>();
 const CACHE_TTL = 60 * 60 * 1000; // 1 час в миллисекундах
 const FALLBACK_USD_RUB_RATE = 83.75; // Резервный курс на случай недоступности API
 
+// Настройки для retry логики
+const MAX_RETRY_ATTEMPTS = 3;
+const INITIAL_RETRY_DELAY = 1000; // 1 секунда
+const TIMEOUT_MS = 10000; // 10 секунд timeout для запросов
+
+// Backup API providers для повышения надежности
+const API_PROVIDERS = [
+  {
+    name: 'ExchangeRate-API',
+    url: 'https://api.exchangerate-api.com/v4/latest/USD',
+    parseRate: (data: any) => data.rates?.RUB
+  },
+  {
+    name: 'Fixer.io (free tier)',
+    url: 'https://api.fixer.io/latest?base=USD&symbols=RUB',
+    parseRate: (data: any) => data.rates?.RUB
+  },
+  {
+    name: 'CurrencyLayer (backup)',
+    url: 'https://api.currencylayer.com/live?access_key=free&currencies=RUB&source=USD&format=1',
+    parseRate: (data: any) => data.quotes?.USDRUB
+  }
+];
+
 /**
- * Получение курса USD/RUB из ExchangeRate-API с кэшированием
+ * Утилита для создания timeout-обертки для fetch
+ */
+function fetchWithTimeout(url: string, options: RequestInit = {}, timeout: number = TIMEOUT_MS): Promise<Response> {
+  return Promise.race([
+    fetch(url, options),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Request timeout')), timeout)
+    )
+  ]);
+}
+
+/**
+ * Exponential backoff delay
+ */
+function getRetryDelay(attempt: number): number {
+  return INITIAL_RETRY_DELAY * Math.pow(2, attempt - 1);
+}
+
+/**
+ * Попытка получить курс от одного API provider с retry логикой
+ */
+async function fetchRateFromProvider(provider: typeof API_PROVIDERS[0], attempt: number = 1): Promise<number> {
+  try {
+    console.log(`🔄 Trying ${provider.name} (attempt ${attempt}/${MAX_RETRY_ATTEMPTS})`);
+    
+    const response = await fetchWithTimeout(provider.url, {
+      headers: {
+        'User-Agent': 'TogetherBudget/1.0',
+        'Accept': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`${provider.name} API response: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    const rate = provider.parseRate(data);
+    
+    if (!rate || typeof rate !== 'number' || rate <= 0) {
+      throw new Error(`Invalid rate from ${provider.name}: ${rate}`);
+    }
+
+    console.log(`✅ Successfully fetched rate from ${provider.name}: ${rate}`);
+    return rate;
+
+  } catch (error) {
+    console.warn(`⚠️ ${provider.name} failed (attempt ${attempt}):`, error instanceof Error ? error.message : error);
+    
+    if (attempt < MAX_RETRY_ATTEMPTS) {
+      const delay = getRetryDelay(attempt);
+      console.log(`🔄 Retrying ${provider.name} in ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return fetchRateFromProvider(provider, attempt + 1);
+    }
+    
+    throw error;
+  }
+}
+
+/**
+ * Получение курса USD/RUB с улучшенной обработкой ошибок и fallback API
  */
 async function fetchUsdRubRate(): Promise<number> {
   const cacheKey = 'USD_RUB';
@@ -32,55 +117,60 @@ async function fetchUsdRubRate(): Promise<number> {
   // Проверяем кэш
   const cached = exchangeRatesCache.get(cacheKey);
   if (cached && (Date.now() - cached.lastUpdated.getTime()) < CACHE_TTL) {
-    console.log(`💰 Using cached USD/RUB rate: ${cached.rate}`);
+    console.log(`💰 Using cached USD/RUB rate: ${cached.rate} (age: ${Math.round((Date.now() - cached.lastUpdated.getTime()) / 1000 / 60)} minutes)`);
     return cached.rate;
   }
 
-  try {
-    console.log('🔄 Fetching fresh USD/RUB exchange rate...');
-    
-    // Используем бесплатный API ExchangeRate-API
-    const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD', {
-      headers: {
-        'User-Agent': 'TogetherBudget/1.0'
+  console.log('🔄 Fetching fresh USD/RUB exchange rate...');
+  
+  // Пробуем каждый API provider по очереди
+  for (const provider of API_PROVIDERS) {
+    try {
+      const rate = await fetchRateFromProvider(provider);
+      
+      // Валидируем полученный курс (проверяем на разумность)
+      if (rate < 50 || rate > 150) {
+        console.warn(`⚠️ Suspicious rate from ${provider.name}: ${rate}. Expected range 50-150.`);
+        continue;
       }
-    });
+      
+      // Сохраняем в кэш
+      exchangeRatesCache.set(cacheKey, {
+        rate,
+        lastUpdated: new Date(),
+        source: provider.name
+      });
 
-    if (!response.ok) {
-      throw new Error(`API response: ${response.status} ${response.statusText}`);
+      console.log(`✅ Fresh USD/RUB rate cached: ${rate} (source: ${provider.name})`);
+      return rate;
+
+    } catch (error) {
+      console.error(`❌ ${provider.name} completely failed:`, error instanceof Error ? error.message : error);
+      // Продолжаем к следующему provider
     }
-
-    const data: ExchangeRateApiResponse = await response.json();
-    
-    if (!data.rates || !data.rates.RUB) {
-      throw new Error('RUB rate not found in API response');
-    }
-
-    const rate = data.rates.RUB;
-    
-    // Сохраняем в кэш
-    exchangeRatesCache.set(cacheKey, {
-      rate,
-      lastUpdated: new Date(),
-      source: 'ExchangeRate-API'
-    });
-
-    console.log(`✅ Fresh USD/RUB rate fetched: ${rate}`);
-    return rate;
-
-  } catch (error) {
-    console.error('❌ Failed to fetch exchange rate:', error);
-    
-    // Используем кэшированное значение, если есть
-    if (cached) {
-      console.log(`⚠️ Using stale cached rate: ${cached.rate} (age: ${Math.round((Date.now() - cached.lastUpdated.getTime()) / 1000 / 60)} minutes)`);
-      return cached.rate;
-    }
-    
-    // Последний fallback - используем резервный курс
-    console.log(`⚠️ Using fallback USD/RUB rate: ${FALLBACK_USD_RUB_RATE}`);
-    return FALLBACK_USD_RUB_RATE;
   }
+
+  // Все API провайдеры не сработали
+  console.error('❌ All exchange rate providers failed');
+  
+  // Используем кэшированное значение, если есть (даже если устаревшее)
+  if (cached) {
+    const ageMinutes = Math.round((Date.now() - cached.lastUpdated.getTime()) / 1000 / 60);
+    console.log(`⚠️ Using stale cached rate: ${cached.rate} (age: ${ageMinutes} minutes, source: ${cached.source})`);
+    return cached.rate;
+  }
+  
+  // Последний fallback - используем резервный курс
+  console.log(`⚠️ Using hardcoded fallback USD/RUB rate: ${FALLBACK_USD_RUB_RATE}`);
+  
+  // Сохраняем fallback в кэш, чтобы не делать множественные запросы
+  exchangeRatesCache.set(cacheKey, {
+    rate: FALLBACK_USD_RUB_RATE,
+    lastUpdated: new Date(),
+    source: 'Hardcoded Fallback'
+  });
+  
+  return FALLBACK_USD_RUB_RATE;
 }
 
 /**
