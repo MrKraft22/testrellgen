@@ -200,27 +200,34 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
 
   return (
     <Card 
-      className={`p-3 cursor-pointer transaction-card border-l-4 ${
+      className={`p-3 cursor-pointer transaction-card border-0 shadow-sm ${
         color === 'green' 
-          ? 'income-card border-l-green-400 bg-green-50/50 dark:bg-green-950/30' 
-          : 'expense-card border-l-red-400 bg-red-50/50 dark:bg-red-950/30'
-      } hover:shadow-sm transition-all duration-200`}
+          ? 'income-card bg-gradient-to-br from-green-50 to-green-100/50 dark:from-green-950/50 dark:to-green-900/30 border-l-4 border-l-green-400' 
+          : 'expense-card bg-gradient-to-br from-red-50 to-red-100/50 dark:from-red-950/50 dark:to-red-900/30 border-l-4 border-l-red-400'
+      } hover:shadow-lg hover:scale-105 transition-all duration-300 rounded-lg`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
       data-testid={`transaction-card-${transaction.id}`}
     >
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-2">
-          <span className={`text-sm font-semibold leading-tight ${
-            color === 'green' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
+          <div className="flex items-center gap-2">
+            <div className={`w-3 h-3 rounded-full ${
+              color === 'green' ? 'bg-green-500' : 'bg-red-500'
+            }`}></div>
+            <span className={`text-sm font-bold ${
+              color === 'green' ? 'text-green-800 dark:text-green-300' : 'text-red-800 dark:text-red-300'
+            }`}>
+              {parseFloat(transaction.amount || "0").toLocaleString('ru-RU')} ₽
+            </span>
+          </div>
+          <div className={`action-buttons flex gap-1 flex-shrink-0 transition-opacity duration-200 ${
+            showActions ? 'opacity-100' : 'opacity-0'
           }`}>
-            {parseFloat(transaction.amount || "0").toLocaleString('ru-RU')} ₽
-          </span>
-          <div className="action-buttons flex gap-1 flex-shrink-0">
             <Button
               variant="ghost"
               size="sm"
-              className="h-5 w-5 p-0 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="h-6 w-6 p-0 hover:bg-white/80 dark:hover:bg-gray-700/80 rounded-full"
               onClick={(e) => {
                 e.stopPropagation();
                 onEdit();
@@ -232,7 +239,7 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
             <Button
               variant="ghost"
               size="sm"
-              className="h-5 w-5 p-0 text-red-600 hover:text-red-800 hover:bg-red-100 dark:hover:bg-red-900"
+              className="h-6 w-6 p-0 text-red-600 hover:text-red-800 hover:bg-red-100/80 dark:hover:bg-red-900/80 rounded-full"
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete();
@@ -244,30 +251,36 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
           </div>
         </div>
         
-        {/* Описание с обрезкой текста */}
-        <div className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-          <div 
-            className="truncate" 
-            title={transaction.description}
-            style={{
-              maxWidth: '100px',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis'
-            }}
-          >
-            {transaction.description}
+        {/* Описание */}
+        {transaction.description && (
+          <div className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed bg-white/50 dark:bg-gray-800/50 rounded px-2 py-1">
+            <div 
+              className="truncate" 
+              title={transaction.description}
+              style={{
+                maxWidth: '120px',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}
+            >
+              {transaction.description}
+            </div>
           </div>
-        </div>
+        )}
         
         {/* Категория */}
         {transaction.category && (
-          <div className="text-xs text-gray-400 dark:text-gray-500 font-medium">
+          <div className={`text-xs font-medium px-2 py-1 rounded-full inline-block ${
+            color === 'green' 
+              ? 'bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200'
+              : 'bg-red-200 text-red-800 dark:bg-red-800 dark:text-red-200'
+          }`}>
             <div 
               className="truncate" 
               title={transaction.category}
               style={{
-                maxWidth: '100px',
+                maxWidth: '80px',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis'
