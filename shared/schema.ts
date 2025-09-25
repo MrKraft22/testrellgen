@@ -58,9 +58,12 @@ export const dailyTransactions = pgTable("daily_transactions", {
   partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
   date: text("date").notNull(), // YYYY-MM-DD format
   type: text("type").notNull(), // 'income' or 'expense'
-  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(), // Всегда в USD
   description: text("description").notNull(),
   category: text("category"), // optional category
+  originalCurrency: text("original_currency").default("USD"), // USD или RUB
+  originalAmount: decimal("original_amount", { precision: 10, scale: 2 }), // Исходная сумма до конвертации
+  exchangeRate: decimal("exchange_rate", { precision: 10, scale: 4 }), // Курс конвертации на момент записи
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
