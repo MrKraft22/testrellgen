@@ -7,6 +7,7 @@ import FinancialSummary from "@/components/financial-summary";
 import TrendChart from "@/components/trend-chart";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
+import EditPartnerDialog from "@/components/edit-partner-dialog";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,8 @@ export default function Dashboard() {
   const [invitingPartner, setInvitingPartner] = useState<{ id: number; name: string; color: "blue" | "pink" } | null>(null);
   const [createPartnerDialogOpen, setCreatePartnerDialogOpen] = useState(false);
   const [creatingPartnerType, setCreatingPartnerType] = useState<"A" | "B">("A");
+  const [editPartnerDialogOpen, setEditPartnerDialogOpen] = useState(false);
+  const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
@@ -67,6 +70,11 @@ export default function Dashboard() {
   const handleCreatePartner = (partnerType: "A" | "B") => {
     setCreatingPartnerType(partnerType);
     setCreatePartnerDialogOpen(true);
+  };
+
+  const handleEditPartner = (partner: Partner) => {
+    setEditingPartner(partner);
+    setEditPartnerDialogOpen(true);
   };
 
   // Определяем текущее состояние системы
@@ -154,13 +162,13 @@ export default function Dashboard() {
             partner={partnerA || null}
             partnerType="A"
             onInvite={() => handleInvitePartner("A")}
-            onSettings={() => {}} // TODO: Implement settings
+            onSettings={() => partnerA && handleEditPartner(partnerA)}
           />
           <PartnerCard
             partner={partnerB || null}
             partnerType="B"
             onInvite={() => handleInvitePartner("B")}
-            onSettings={() => {}} // TODO: Implement settings
+            onSettings={() => partnerB && handleEditPartner(partnerB)}
           />
         </div>
 
@@ -263,13 +271,31 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
             {partnerA && (
               <TrendChart
-                partner={{ name: partnerA.name, color: "blue" }}
+                partner={{ 
+                  name: partnerA.name, 
+                  color: "blue",
+                  activeIncome: partnerA.activeIncome,
+                  passiveIncome: partnerA.passiveIncome,
+                  investmentReturns: partnerA.investmentReturns,
+                  basicExpenses: partnerA.basicExpenses,
+                  personalExpenses: partnerA.personalExpenses,
+                  investments: partnerA.investments
+                }}
                 className="h-full"
               />
             )}
             {partnerB && (
               <TrendChart
-                partner={{ name: partnerB.name, color: "pink" }}
+                partner={{ 
+                  name: partnerB.name, 
+                  color: "pink",
+                  activeIncome: partnerB.activeIncome,
+                  passiveIncome: partnerB.passiveIncome,
+                  investmentReturns: partnerB.investmentReturns,
+                  basicExpenses: partnerB.basicExpenses,
+                  personalExpenses: partnerB.personalExpenses,
+                  investments: partnerB.investments
+                }}
                 className="h-full"
               />
             )}
@@ -307,6 +333,15 @@ export default function Dashboard() {
         onOpenChange={setCreatePartnerDialogOpen}
         partnerType={creatingPartnerType}
       />
+
+      {/* Edit Partner Dialog */}
+      {editingPartner && (
+        <EditPartnerDialog
+          open={editPartnerDialogOpen}
+          onOpenChange={setEditPartnerDialogOpen}
+          partner={editingPartner}
+        />
+      )}
     </div>
   );
 }
