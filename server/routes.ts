@@ -2,9 +2,127 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
-import { insertPartnerSchema, updatePartnerSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
+import bcrypt from "bcrypt";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Authentication routes
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { email, password, name } = req.body;
+      
+      // Проверяем существует ли пользователь
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(409).json({ message: "User already exists" });
+      }
+      
+      // Хэшируем пароль
+      const passwordHash = await bcrypt.hash(password, 10);
+      
+      // Генерируем уникальный токен для Telegram авторизации
+      const authToken = crypto.randomBytes(16).toString('hex');
+      
+      // Создаем пользователя
+      const userData = insertUserSchema.parse({
+        email,
+        passwordHash,
+        authToken,
+      });
+      
+      const user = await storage.createUser(userData);
+      
+      // Создаем партнера для пользователя
+      const partnerData = insertPartnerSchema.parse({
+        userId: user.id,
+        name,
+        color: 'blue', // По умолчанию синий, потом можно изменить
+      });
+      
+      const partner = await storage.createPartner(partnerData);
+      
+      // Устанавливаем сессию
+      req.session.userId = user.id;
+      req.session.partnerId = partner.id;
+      
+      res.status(201).json({ 
+        user: { id: user.id, email: user.email, authToken: user.authToken },
+        partner: { id: partner.id, name: partner.name, color: partner.color }
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(400).json({ message: "Registration failed" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+      
+      // Находим пользователя
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+      
+      // Проверяем пароль
+      const isValidPassword = await bcrypt.compare(password, user.passwordHash);
+      if (!isValidPassword) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+      
+      // Находим партнера пользователя
+      const partner = await storage.getPartnerByUserId(user.id);
+      if (!partner) {
+        return res.status(404).json({ message: "Partner profile not found" });
+      }
+      
+      // Устанавливаем сессию
+      req.session.userId = user.id;
+      req.session.partnerId = partner.id;
+      
+      res.json({ 
+        user: { id: user.id, email: user.email, authToken: user.authToken },
+        partner: { id: partner.id, name: partner.name, color: partner.color }
+      });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ message: "Login failed" });
+    }
+  });
+
+  app.post("/api/auth/logout", async (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ message: "Logout failed" });
+      }
+      res.json({ message: "Logged out successfully" });
+    });
+  });
+
+  app.get("/api/auth/me", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const user = await storage.getUser(req.session.userId);
+      const partner = req.session.partnerId ? await storage.getPartner(req.session.partnerId) : null;
+      
+      if (!user || !partner) {
+        return res.status(404).json({ message: "User or partner not found" });
+      }
+      
+      res.json({ 
+        user: { id: user.id, email: user.email, authToken: user.authToken },
+        partner: { id: partner.id, name: partner.name, color: partner.color }
+      });
+    } catch (error) {
+      console.error("Auth check error:", error);
+      res.status(500).json({ message: "Authentication check failed" });
+    }
+  });
+
   // Partner routes
   app.get("/api/partners", async (req, res) => {
     try {

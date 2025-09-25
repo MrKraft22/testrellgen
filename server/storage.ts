@@ -1,12 +1,20 @@
 import {
+  users,
   partners,
   goals,
   goalItems,
   dailyTransactions,
   partnerInvites,
+  couples,
+  type User,
+  type InsertUser,
+  type UpdateUser,
   type Partner,
   type InsertPartner,
   type UpdatePartner,
+  type Couple,
+  type InsertCouple,
+  type UpdateCouple,
   type Goal,
   type InsertGoal,
   type UpdateGoal,
@@ -22,14 +30,30 @@ import {
   type UpdatePartnerInvite,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, or, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
+  // User operations
+  getUsers(): Promise<User[]>;
+  getUser(id: number): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByAuthToken(token: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, user: UpdateUser): Promise<User>;
+  
   // Partner operations
   getPartners(): Promise<Partner[]>;
   getPartner(id: number): Promise<Partner | undefined>;
+  getPartnerByUserId(userId: number): Promise<Partner | undefined>;
   createPartner(partner: InsertPartner): Promise<Partner>;
   updatePartner(id: number, partner: UpdatePartner): Promise<Partner>;
+  
+  // Couple operations
+  getCouples(): Promise<Couple[]>;
+  getCouple(id: number): Promise<Couple | undefined>;
+  getCoupleByPartnerId(partnerId: number): Promise<Couple | undefined>;
+  createCouple(couple: InsertCouple): Promise<Couple>;
+  updateCouple(id: number, couple: UpdateCouple): Promise<Couple>;
   
   // Goal operations
   getGoals(): Promise<GoalWithItems[]>;
@@ -59,9 +83,57 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
+  // User operations
+  async getUsers(): Promise<User[]> {
+    return await db.select().from(users);
+  }
+
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async getUserByAuthToken(token: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.authToken, token));
+    return user || undefined;
+  }
+
+  async createUser(userData: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values({
+        ...userData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return user;
+  }
+
+  async updateUser(id: number, userData: UpdateUser): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({
+        ...userData,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
   // Partner operations
   async getPartners(): Promise<Partner[]> {
     return await db.select().from(partners);
+  }
+
+  async getPartnerByUserId(userId: number): Promise<Partner | undefined> {
+    const [partner] = await db.select().from(partners).where(eq(partners.userId, userId));
+    return partner || undefined;
   }
 
   async getPartner(id: number): Promise<Partner | undefined> {
@@ -90,6 +162,49 @@ export class DatabaseStorage implements IStorage {
       .where(eq(partners.id, id))
       .returning();
     return partner;
+  }
+
+  // Couple operations
+  async getCouples(): Promise<Couple[]> {
+    return await db.select().from(couples);
+  }
+
+  async getCouple(id: number): Promise<Couple | undefined> {
+    const [couple] = await db.select().from(couples).where(eq(couples.id, id));
+    return couple || undefined;
+  }
+
+  async getCoupleByPartnerId(partnerId: number): Promise<Couple | undefined> {
+    const [couple] = await db.select().from(couples).where(
+      or(
+        eq(couples.partnerAId, partnerId),
+        eq(couples.partnerBId, partnerId)
+      )
+    );
+    return couple || undefined;
+  }
+
+  async createCouple(coupleData: InsertCouple): Promise<Couple> {
+    const [couple] = await db
+      .insert(couples)
+      .values({
+        ...coupleData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return couple;
+  }
+
+  async updateCouple(id: number, coupleData: UpdateCouple): Promise<Couple> {
+    const [couple] = await db
+      .update(couples)
+      .set({
+        ...coupleData,
+        updatedAt: new Date(),
+      })
+      .where(eq(couples.id, id))
+      .returning();
+    return couple;
   }
 
   // Goal operations
