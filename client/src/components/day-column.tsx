@@ -61,20 +61,42 @@ export default function DayColumn({
       <div className="flex-1 overflow-y-auto min-h-0">
         {/* Sticky заголовок дня ВНУТРИ скролла */}
         <div className="calendar-day-header day-header bg-background border-b border-gray-100 dark:border-gray-800 p-3">
-          {/* Новая структура заголовка: 2 строки в сетке */}
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {/* Первая строка: Число + Доход */}
-            <div className="flex items-center gap-1">
-              <span className="text-lg font-bold leading-tight">{day}</span>
+          {/* Дата и день недели */}
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xl font-bold leading-tight">{day}</span>
+              <span className={`text-sm font-medium ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</span>
             </div>
-            <div className="flex items-center justify-end gap-1">
+            {/* Быстрые кнопки добавления */}
+            <div className="flex gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-green-600 border-green-200 hover:bg-green-50 hover:border-green-300 dark:border-green-800 dark:hover:bg-green-950"
+                onClick={() => onAddTransaction(date, 'income')}
+                data-testid={`quick-add-income-${date}`}
+              >
+                <Plus className="h-3 w-3 mr-1" />
+                <span className="text-xs">Доход</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2 text-red-600 border-red-200 hover:bg-red-50 hover:border-red-300 dark:border-red-800 dark:hover:bg-red-950"
+                onClick={() => onAddTransaction(date, 'expense')}
+                data-testid={`quick-add-expense-${date}`}
+              >
+                <Plus className="h-3 w-3 mr-1" />
+                <span className="text-xs">Расход</span>
+              </Button>
+            </div>
+          </div>
+          
+          {/* Суммы доходов и расходов */}
+          <div className="grid grid-cols-2 gap-2 text-xs mb-2">
+            <div className="flex items-center gap-1">
               <span className="text-green-600">💰</span>
               <span className="text-green-600 font-medium">{totalIncome > 0 ? totalIncome.toLocaleString('ru-RU') : '0'} ₽</span>
-            </div>
-            
-            {/* Вторая строка: День недели + Расход */}
-            <div className="flex items-center gap-1">
-              <span className={`text-xs font-medium ${isWeekend ? 'text-red-500' : 'text-gray-500'}`}>{weekday}</span>
             </div>
             <div className="flex items-center justify-end gap-1">
               <span className="text-red-600">💳</span>
@@ -84,10 +106,8 @@ export default function DayColumn({
           
           {/* Баланс, если не ноль */}
           {balance !== 0 && (
-            <div className="text-xs font-medium text-center mt-2">
-              <span className={balance > 0 ? "text-green-600" : "text-red-600"}>
-                {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')} ₽
-              </span>
+            <div className="text-sm font-semibold text-center py-1 px-2 rounded-md mt-1 ${balance > 0 ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'}">
+              {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')} ₽
             </div>
           )}
         </div>
