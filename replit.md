@@ -24,10 +24,11 @@ This is a full-stack web application built with a modern TypeScript-based archit
 - **API Style**: RESTful API with JSON responses
 
 ### Database Schema
-The application uses three main tables:
+The application uses four main tables:
 - **Partners**: Individual partner financial data (income, expenses, investments)
 - **Goals**: Shared financial goals with target dates and budgets
 - **Goal Items**: Breakdown of expenses within each goal with partner contributions
+- **Partner Invites**: Token-based invitation system for partner onboarding with crypto-generated unique links
 
 ## Key Components
 
@@ -36,6 +37,9 @@ The application uses three main tables:
 - Categorized expenses (basic, personal, investments)
 - Real-time calculation of free capital (income - expenses)
 - Color-coded interface (blue for Partner A, pink for Partner B)
+- Partner invitation system with unique crypto-generated tokens
+- Edit functionality for updating partner financial data
+- Visual trend charts with real data integration
 
 ### Shared Goals System
 - Collaborative goal setting with target dates and budgets
@@ -94,7 +98,25 @@ The application is configured for deployment on Replit with autoscaling:
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Development
+
+### Latest Features (September 25, 2025)
+- **Partner Invitation System**: Implemented complete partner invitation workflow with crypto-generated unique tokens
+- **Redesigned Main Page**: Modern UI with state-based logic for different partner scenarios (no partners/one partner/two partners)  
+- **New UI Components**: Created PartnerCard, FinancialSummary, TrendChart, InvitePartnerDialog, CreatePartnerDialog, EditPartnerDialog
+- **Real Data Integration**: All components now use actual partner financial data instead of mock data
+- **Visual Enhancements**: Trend charts generate realistic financial projections based on current partner data
+- **Partner Management**: Full CRUD operations for partners with edit functionality and real-time calculations
+- **API Endpoints**: Added partner invites endpoints with token-based security and expiration handling
+- **Testing**: Comprehensive automated testing validated all new functionality
+
+### Architecture Updates
+- Database schema extended with `partnerInvites` table for invitation management
+- API routes expanded with partner invitation endpoints
+- Frontend state management improved for multi-partner scenarios
+- Real-time financial calculations throughout the application
+
 ## Changelog
 
-Changelog:
-- June 22, 2025. Initial setup
+- June 22, 2025: Initial setup
+- September 25, 2025: Major redesign and partner invitation system implementation
