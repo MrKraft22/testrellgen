@@ -8,16 +8,13 @@ import TrendChart from "@/components/trend-chart";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
 import EditPartnerDialog from "@/components/edit-partner-dialog";
-import SharedGoals from "@/components/shared-goals";
-import GoalForm from "@/components/goal-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import type { Partner, GoalWithItems } from "@shared/schema";
+import type { Partner } from "@shared/schema";
 
 export default function Dashboard() {
-  const [isGoalFormOpen, setIsGoalFormOpen] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [invitingPartner, setInvitingPartner] = useState<{ id: number; name: string; color: "blue" | "pink" } | null>(null);
   const [createPartnerDialogOpen, setCreatePartnerDialogOpen] = useState(false);
@@ -27,10 +24,6 @@ export default function Dashboard() {
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
-  });
-
-  const { data: goals = [], isLoading: goalsLoading } = useQuery<GoalWithItems[]>({
-    queryKey: ["/api/goals"],
   });
 
   const partnerA = partners.find(p => p.color === "blue");
@@ -82,7 +75,7 @@ export default function Dashboard() {
   const hasOnePartner = (partnerA && !partnerB) || (!partnerA && partnerB);
   const hasBothPartners = partnerA && partnerB;
 
-  if (partnersLoading || goalsLoading) {
+  if (partnersLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
@@ -230,7 +223,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
-            {/* Active Goals */}
+            {/* Budget Status */}
             <Card>
               <CardContent className="p-6">
                 <div className="flex items-center space-x-3 mb-4">
@@ -238,13 +231,15 @@ export default function Dashboard() {
                     <Target className="w-5 h-5 text-purple-600" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">Active Goals</h3>
-                    <p className="text-sm text-gray-600">In progress</p>
+                    <h3 className="font-semibold text-gray-900">Budget Status</h3>
+                    <p className="text-sm text-gray-600">Overall health</p>
                   </div>
                 </div>
-                <p className="text-3xl font-bold text-purple-600">{goals.length}</p>
+                <p className="text-3xl font-bold text-purple-600">
+                  {combinedFreeCapital >= 0 ? "Surplus" : "Deficit"}
+                </p>
                 <p className="text-sm text-gray-500 mt-1">
-                  {goals.length === 0 ? "No goals yet" : `${goals.length} goal${goals.length > 1 ? 's' : ''}`}
+                  Monthly financial position
                 </p>
               </CardContent>
             </Card>
@@ -313,21 +308,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Shared Goals Section */}
-        {hasBothPartners && (
-          <SharedGoals 
-            goals={goals} 
-            onAddGoal={() => setIsGoalFormOpen(true)}
-          />
-        )}
       </main>
-
-      {/* Goal Form Dialog */}
-      <Dialog open={isGoalFormOpen} onOpenChange={setIsGoalFormOpen}>
-        <DialogContent className="max-w-2xl">
-          <GoalForm onClose={() => setIsGoalFormOpen(false)} />
-        </DialogContent>
-      </Dialog>
 
       {/* Invite Partner Dialog */}
       {invitingPartner && (
