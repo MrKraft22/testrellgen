@@ -1,10 +1,23 @@
-import { pgTable, text, serial, integer, boolean, timestamp, decimal, uuid } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, decimal, uuid, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 
+// Users table for authentication and profiles
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: varchar("email", { length: 255 }).unique().notNull(),
+  passwordHash: text("password_hash").notNull(),
+  telegramId: text("telegram_id").unique(), // Telegram ID для привязки
+  authToken: text("auth_token").unique(), // Уникальный токен для авторизации в Telegram
+  isEmailVerified: boolean("is_email_verified").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const partners = pgTable("partners", {
   id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   name: text("name").notNull(),
   color: text("color").notNull(), // 'blue' or 'pink'
   activeIncome: decimal("active_income", { precision: 10, scale: 2 }).default("0"),
@@ -66,10 +79,41 @@ export const partnerInvites = pgTable("partner_invites", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Couples table to link partners together
+export const couples = pgTable("couples", {
+  id: serial("id").primaryKey(),
+  partnerAId: integer("partner_a_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  partnerBId: integer("partner_b_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  status: text("status").notNull().default("active"), // 'active', 'inactive', 'pending'
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
-export const partnersRelations = relations(partners, ({ many }) => ({
+export const usersRelations = relations(users, ({ one }) => ({
+  partner: one(partners),
+}));
+
+export const partnersRelations = relations(partners, ({ many, one }) => ({
+  user: one(users, {
+    fields: [partners.userId],
+    references: [users.id],
+  }),
   dailyTransactions: many(dailyTransactions),
   sentInvites: many(partnerInvites, { relationName: "inviter" }),
+}));
+
+export const couplesRelations = relations(couples, ({ one }) => ({
+  partnerA: one(partners, {
+    fields: [couples.partnerAId],
+    references: [partners.id],
+    relationName: "partnerA",
+  }),
+  partnerB: one(partners, {
+    fields: [couples.partnerBId],
+    references: [partners.id],
+    relationName: "partnerB",
+  }),
 }));
 
 export const goalsRelations = relations(goals, ({ many }) => ({
@@ -98,7 +142,22 @@ export const partnerInvitesRelations = relations(partnerInvites, ({ one }) => ({
 }));
 
 // Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  email: z.string().email("Неверный формат email"),
+  passwordHash: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
+});
+
 export const insertPartnerSchema = createInsertSchema(partners).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertCoupleSchema = createInsertSchema(couples).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -135,16 +194,26 @@ export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit
 });
 
 // Update schemas
+export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
+export const updateCoupleSchema = insertCoupleSchema.partial();
 export const updateGoalSchema = insertGoalSchema.partial();
 export const updateGoalItemSchema = insertGoalItemSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
 
 // Types
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type UpdateUser = z.infer<typeof updateUserSchema>;
+
 export type Partner = typeof partners.$inferSelect;
 export type InsertPartner = z.infer<typeof insertPartnerSchema>;
 export type UpdatePartner = z.infer<typeof updatePartnerSchema>;
+
+export type Couple = typeof couples.$inferSelect;
+export type InsertCouple = z.infer<typeof insertCoupleSchema>;
+export type UpdateCouple = z.infer<typeof updateCoupleSchema>;
 
 export type Goal = typeof goals.$inferSelect;
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
