@@ -13,10 +13,6 @@ export default function TelegramBotPage() {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
-  // Добавляем логирование для отладки
-  console.log("TelegramBotPage - user:", user);
-  console.log("TelegramBotPage - user.authToken:", user?.authToken);
-
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -34,18 +30,6 @@ export default function TelegramBotPage() {
       });
     }
   };
-
-  if (!user?.authToken) {
-    return (
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <div className="text-center">
-          <MessageSquare className="mx-auto h-12 w-12 text-gray-400 mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Telegram Bot</h1>
-          <p className="text-gray-600">Токен авторизации недоступен</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
@@ -74,38 +58,48 @@ export default function TelegramBotPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">
-                Ваш персональный токен:
-              </label>
-              <div className="flex space-x-2">
-                <Input
-                  value={user.authToken}
-                  readOnly
-                  className="font-mono text-sm"
-                  data-testid="auth-token-input"
-                />
-                <Button
-                  onClick={() => copyToClipboard(user.authToken!)}
-                  variant="outline"
-                  size="icon"
-                  data-testid="copy-token-button"
-                >
-                  {copied ? (
-                    <CheckCircle className="w-4 h-4 text-green-500" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                </Button>
+            {user?.authToken ? (
+              <>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700">
+                    Ваш персональный токен:
+                  </label>
+                  <div className="flex space-x-2">
+                    <Input
+                      value={user.authToken}
+                      readOnly
+                      className="font-mono text-sm"
+                      data-testid="auth-token-input"
+                    />
+                    <Button
+                      onClick={() => copyToClipboard(user.authToken!)}
+                      variant="outline"
+                      size="icon"
+                      data-testid="copy-token-button"
+                    >
+                      {copied ? (
+                        <CheckCircle className="w-4 h-4 text-green-500" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                
+                <div className="p-3 bg-blue-50 rounded-lg">
+                  <p className="text-sm text-blue-800">
+                    <strong>Безопасность:</strong> Никому не передавайте этот токен. 
+                    Он дает доступ к вашему аккаунту в TogetherBudget.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="p-3 bg-yellow-50 rounded-lg">
+                <p className="text-sm text-yellow-800">
+                  <strong>Токен недоступен:</strong> Войдите в аккаунт чтобы получить токен для авторизации в боте.
+                </p>
               </div>
-            </div>
-            
-            <div className="p-3 bg-blue-50 rounded-lg">
-              <p className="text-sm text-blue-800">
-                <strong>Безопасность:</strong> Никому не передавайте этот токен. 
-                Он дает доступ к вашему аккаунту в TogetherBudget.
-              </p>
-            </div>
+            )}
           </CardContent>
         </Card>
 
@@ -153,7 +147,7 @@ export default function TelegramBotPage() {
                 <div>
                   <p className="font-medium text-gray-900">Авторизуйтесь</p>
                   <p className="text-sm text-gray-600">
-                    Используйте команду: <code className="px-1 py-0.5 bg-gray-100 rounded text-xs">/auth {user.authToken}</code>
+                    Используйте команду: <code className="px-1 py-0.5 bg-gray-100 rounded text-xs">/auth {user?.authToken || 'YOUR_TOKEN'}</code>
                   </p>
                 </div>
               </div>
