@@ -108,6 +108,7 @@ Preferred communication style: Simple, everyday language.
 - **Visual Enhancements**: Trend charts generate realistic financial projections based on current partner data
 - **Partner Management**: Full CRUD operations for partners with edit functionality and real-time calculations
 - **API Endpoints**: Added partner invites endpoints with token-based security and expiration handling
+- **UI Restructuring**: Separated shared goals functionality to dedicated Goals page (/goals) for improved navigation and user experience
 - **Testing**: Comprehensive automated testing validated all new functionality
 
 ### Architecture Updates
@@ -115,6 +116,7 @@ Preferred communication style: Simple, everyday language.
 - API routes expanded with partner invitation endpoints
 - Frontend state management improved for multi-partner scenarios
 - Real-time financial calculations throughout the application
+- **Page Structure Reorganization**: Moved SharedGoals component from main dashboard to separate /goals route for better logical separation and cleaner UI
 
 ## Changelog
 
