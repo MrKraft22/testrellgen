@@ -45,7 +45,7 @@ export default function PartnerCard({ partner, partnerType, onInvite, onSettings
             <Button 
               onClick={onInvite}
               className={`bg-gradient-to-r ${colorScheme.gradient} hover:opacity-90 text-white`}
-              data-testid={`invite-partner-${partnerType.toLowerCase()}`}
+              data-testid="button-invite-partner"
             >
               <UserPlus className="w-4 h-4 mr-2" />
               Создать приглашение

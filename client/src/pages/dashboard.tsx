@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Plus, Users, Target, TrendingUp, Calendar } from "lucide-react";
+import { Plus, Users, Target, TrendingUp, Calendar, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
@@ -108,6 +108,17 @@ export default function Dashboard() {
                 <Users className="w-4 h-4" />
                 <span>{partners.length}/2 Partners</span>
               </Badge>
+              {!hasBothPartners && (
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => handleInvitePartner(!partnerA ? "A" : "B")}
+                  data-testid="button-invite-partner"
+                >
+                  <UserPlus className="w-4 h-4 mr-2" />
+                  Invite Partner
+                </Button>
+              )}
               <Link href="/calendar">
                 <Button variant="outline" size="sm">
                   <Calendar className="w-4 h-4 mr-2" />
