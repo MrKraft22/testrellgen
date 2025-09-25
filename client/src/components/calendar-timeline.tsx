@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, Plus, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import DayColumn from "./day-column";
@@ -73,6 +73,8 @@ export default function CalendarTimeline({
 }: CalendarTimelineProps) {
   const monthDates = getMonthDates(selectedMonth);
   const groupedTransactions = groupTransactionsByDate(transactions);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [autoScrolled, setAutoScrolled] = useState(false);
   
   // Функции для навигации по месяцам
   const goToPreviousMonth = () => {
@@ -93,7 +95,47 @@ export default function CalendarTimeline({
     const today = new Date();
     const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
     onMonthChange(currentMonth);
+    setAutoScrolled(false); // Разрешить автоскролл к сегодняшнему дню
   };
+
+  // Функция автоскролла к сегодняшнему дню
+  const scrollToToday = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const todayElement = scrollContainerRef.current?.querySelector(`[data-testid="day-column-${today}"]`);
+    
+    if (todayElement && scrollContainerRef.current) {
+      const container = scrollContainerRef.current;
+      const elementLeft = (todayElement as HTMLElement).offsetLeft;
+      const elementWidth = (todayElement as HTMLElement).offsetWidth;
+      const containerWidth = container.offsetWidth;
+      
+      // Центрируем элемент в контейнере
+      const scrollPosition = elementLeft - (containerWidth - elementWidth) / 2;
+      
+      container.scrollTo({
+        left: Math.max(0, scrollPosition),
+        behavior: 'smooth'
+      });
+      
+      setAutoScrolled(true);
+    }
+  };
+
+  // Автоскролл к сегодняшнему дню при загрузке или изменении месяца
+  useEffect(() => {
+    const today = new Date().toISOString().split('T')[0];
+    const todayMonth = today.substring(0, 7);
+    
+    // Автоскролл только если отображается месяц с сегодняшним днем и еще не скроллили
+    if (selectedMonth === todayMonth && !autoScrolled) {
+      // Небольшая задержка для рендеринга элементов
+      const timer = setTimeout(() => {
+        scrollToToday();
+      }, 100);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [selectedMonth, monthDates, autoScrolled]);
 
   // Расчет общих сумм за месяц
   const monthTotals = transactions.reduce((acc, transaction) => {
@@ -106,26 +148,10 @@ export default function CalendarTimeline({
   }, { income: 0, expense: 0 });
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex justify-between items-center">
-          <CardTitle className={`text-${partner.color === 'blue' ? 'blue' : 'pink'}-600`}>
-            Персональный бюджет - {partner.name}
-          </CardTitle>
-          <Button 
-            variant="outline" 
-            size="sm"
-            className={`border-${partner.color === 'blue' ? 'blue' : 'pink'}-300 text-${partner.color === 'blue' ? 'blue' : 'pink'}-600 hover:bg-${partner.color === 'blue' ? 'blue' : 'pink'}-50`}
-            onClick={() => onAddTransaction(new Date().toISOString().split('T')[0], 'income')}
-            data-testid={`button-add-transaction-${partner.color}`}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Добавить запись
-          </Button>
-        </div>
-        
+    <Card className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700">
+      <CardHeader className="pb-4">
         {/* Навигация по месяцам */}
-        <div className="flex justify-between items-center mt-4">
+        <div className="flex justify-between items-center">
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -135,7 +161,7 @@ export default function CalendarTimeline({
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <h3 className="text-lg font-semibold min-w-[200px] text-center">
+            <h3 className="text-lg font-semibold min-w-[200px] text-center text-gray-900 dark:text-gray-100">
               {formatMonthName(selectedMonth)}
             </h3>
             <Button
@@ -148,7 +174,7 @@ export default function CalendarTimeline({
             </Button>
           </div>
           
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="sm"
@@ -157,27 +183,63 @@ export default function CalendarTimeline({
             >
               Сегодня
             </Button>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={scrollToToday}
+              disabled={!monthDates.includes(new Date().toISOString().split('T')[0])}
+              data-testid="button-scroll-to-today"
+              title="Перейти к сегодняшнему дню"
+            >
+              <Target className="h-4 w-4" />
+            </Button>
+            
             {/* Итоги за месяц */}
-            <div className="text-sm space-x-4">
-              <span className="text-green-600">
-                Доходы: {monthTotals.income.toLocaleString('ru-RU')}
+            <div className="hidden md:flex text-sm space-x-4 ml-4 px-3 py-1 bg-gray-50 dark:bg-gray-800 rounded-lg">
+              <span className="text-green-600 dark:text-green-400">
+                +{monthTotals.income.toLocaleString('ru-RU')} ₽
               </span>
-              <span className="text-red-600">
-                Расходы: {monthTotals.expense.toLocaleString('ru-RU')}
+              <span className="text-red-600 dark:text-red-400">
+                -{monthTotals.expense.toLocaleString('ru-RU')} ₽
               </span>
-              <span className={`font-medium ${monthTotals.income - monthTotals.expense > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                Итого: {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}{(monthTotals.income - monthTotals.expense).toLocaleString('ru-RU')}
+              <span className={`font-medium ${
+                monthTotals.income - monthTotals.expense > 0 
+                  ? 'text-green-600 dark:text-green-400' 
+                  : 'text-red-600 dark:text-red-400'
+              }`}>
+                {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}{(monthTotals.income - monthTotals.expense).toLocaleString('ru-RU')} ₽
               </span>
             </div>
           </div>
         </div>
       </CardHeader>
       
-      <CardContent>
+      <CardContent className="px-6 pt-0">
+        {/* Итоги за месяц для мобильных */}
+        <div className="md:hidden mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+          <div className="flex justify-between text-sm">
+            <span className="text-green-600 dark:text-green-400">
+              Доходы: +{monthTotals.income.toLocaleString('ru-RU')} ₽
+            </span>
+            <span className="text-red-600 dark:text-red-400">
+              Расходы: -{monthTotals.expense.toLocaleString('ru-RU')} ₽
+            </span>
+            <span className={`font-medium ${
+              monthTotals.income - monthTotals.expense > 0 
+                ? 'text-green-600 dark:text-green-400' 
+                : 'text-red-600 dark:text-red-400'
+            }`}>
+              Итого: {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}{(monthTotals.income - monthTotals.expense).toLocaleString('ru-RU')} ₽
+            </span>
+          </div>
+        </div>
+        
         {/* Горизонтальный скролл с днями */}
-        <div className="calendar-container">
+        <div className="calendar-container relative">
           <div 
-            className="calendar-grid calendar-scroll"
+            ref={scrollContainerRef}
+            className="calendar-grid calendar-scroll overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600 scrollbar-track-gray-100 dark:scrollbar-track-gray-800"
             data-testid="calendar-timeline-scroll"
           >
             {monthDates.map((date) => (
@@ -194,6 +256,10 @@ export default function CalendarTimeline({
               />
             ))}
           </div>
+          
+          {/* Градиенты для показа скролла */}
+          <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-white dark:from-gray-900 to-transparent pointer-events-none"></div>
+          <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white dark:from-gray-900 to-transparent pointer-events-none"></div>
         </div>
       </CardContent>
     </Card>

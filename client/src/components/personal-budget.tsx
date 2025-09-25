@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import CalendarTimeline from "./calendar-timeline";
+import CalendarGridView from "./calendar-grid-view";
+import TodayDetailView from "./today-detail-view";
+import TimelineViewSwitcher, { ViewType } from "./timeline-view-switcher";
 import type { DailyTransaction, Partner } from "@shared/schema";
 
 interface PersonalBudgetProps {
@@ -40,6 +43,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   });
   
+  const [viewType, setViewType] = useState<ViewType>('list');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<DailyTransaction | null>(null);
   const [formData, setFormData] = useState<TransactionFormData>({
@@ -193,6 +197,18 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     setSelectedMonth(month);
   };
 
+  const handleViewChange = (view: ViewType) => {
+    setViewType(view);
+  };
+
+  const handleDayClick = (date: string) => {
+    // При клике на день в календаре, переключаемся на список и перемещаемся к этому дню
+    const [year, month] = date.split('-');
+    const monthString = `${year}-${month.padStart(2, '0')}`;
+    setSelectedMonth(monthString);
+    setViewType('list');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingTransaction) {
@@ -201,6 +217,10 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
       createTransactionMutation.mutate(formData);
     }
   };
+
+  // Получаем транзакции на сегодня
+  const today = new Date().toISOString().split('T')[0];
+  const todayTransactions = transactions.filter(t => t.date === today);
 
   if (isLoading) {
     return (
@@ -212,15 +232,52 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
 
   return (
     <>
-      <CalendarTimeline
-        partner={partner}
-        transactions={transactions}
-        selectedMonth={selectedMonth}
-        onAddTransaction={handleAddTransaction}
-        onEditTransaction={handleEditTransaction}
-        onDeleteTransaction={handleDeleteTransaction}
-        onMonthChange={handleMonthChange}
-      />
+      <div className="space-y-6">
+        {/* Секция сегодняшнего дня */}
+        <TodayDetailView
+          partner={partner}
+          todayTransactions={todayTransactions}
+          onAddTransaction={handleAddTransaction}
+          onEditTransaction={handleEditTransaction}
+          onDeleteTransaction={handleDeleteTransaction}
+        />
+
+        {/* Секция таймлайна с переключателем видов */}
+        <div className="space-y-4">
+          {/* Заголовок с переключателем видов */}
+          <div className="flex items-center justify-between">
+            <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100">
+              История операций
+            </h3>
+            <TimelineViewSwitcher
+              currentView={viewType}
+              onViewChange={handleViewChange}
+            />
+          </div>
+
+          {/* Контент в зависимости от выбранного вида */}
+          {viewType === 'list' ? (
+            <CalendarTimeline
+              partner={partner}
+              transactions={transactions}
+              selectedMonth={selectedMonth}
+              onAddTransaction={handleAddTransaction}
+              onEditTransaction={handleEditTransaction}
+              onDeleteTransaction={handleDeleteTransaction}
+              onMonthChange={handleMonthChange}
+            />
+          ) : (
+            <CalendarGridView
+              partner={partner}
+              transactions={transactions}
+              selectedMonth={selectedMonth}
+              onMonthChange={handleMonthChange}
+              onDayClick={handleDayClick}
+              onAddTransaction={handleAddTransaction}
+            />
+          )}
+        </div>
+      </div>
 
       {/* Диалог добавления/редактирования транзакции */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
