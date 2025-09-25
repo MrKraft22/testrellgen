@@ -5,103 +5,176 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
 
+// Типы для стандартизированных ошибок
+interface AppError extends Error {
+  statusCode?: number;
+  code?: string;
+  details?: any;
+}
+
+// Утилита для создания стандартизированных ошибок
+function createError(message: string, statusCode: number = 500, code?: string, details?: any): AppError {
+  const error: AppError = new Error(message);
+  error.statusCode = statusCode;
+  error.code = code;
+  error.details = details;
+  return error;
+}
+
+// Централизованный error handler middleware
+function errorHandler(err: AppError, req: Request, res: Response, next: NextFunction) {
+  // Логируем ошибку с контекстом
+  const errorContext = {
+    method: req.method,
+    url: req.url,
+    userId: req.session?.userId,
+    timestamp: new Date().toISOString(),
+    userAgent: req.get('User-Agent'),
+    ip: req.ip
+  };
+  
+  console.error('API Error:', {
+    error: {
+      message: err.message,
+      statusCode: err.statusCode,
+      code: err.code,
+      stack: err.stack
+    },
+    context: errorContext
+  });
+
+  // Определяем статус код
+  const statusCode = err.statusCode || 500;
+  
+  // Формируем ответ
+  const errorResponse: any = {
+    success: false,
+    error: {
+      message: err.message,
+      code: err.code
+    }
+  };
+
+  // В development режиме добавляем больше деталей
+  if (process.env.NODE_ENV === 'development') {
+    errorResponse.error.details = err.details;
+    errorResponse.error.stack = err.stack;
+    errorResponse.context = errorContext;
+  }
+
+  res.status(statusCode).json(errorResponse);
+}
+
+// Wrapper для async route handlers с автоматической обработкой ошибок
+function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
 // Middleware для проверки аутентификации
 async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  if (!req.session.userId) {
-    return res.status(401).json({ message: "Authentication required" });
-  }
-  
   try {
+    if (!req.session.userId) {
+      throw createError("Authentication required", 401, "AUTH_REQUIRED");
+    }
+    
     const user = await storage.getUser(req.session.userId);
     if (!user) {
-      return res.status(401).json({ message: "User not found" });
+      throw createError("User not found", 401, "USER_NOT_FOUND");
     }
     
     // Добавляем пользователя в request для использования в роутах
     (req as any).user = user;
     next();
   } catch (error) {
-    console.error("Auth middleware error:", error);
-    res.status(500).json({ message: "Authentication check failed" });
+    next(error);
   }
 }
 
 // Middleware для проверки доступа к партнеру
 async function requirePartnerAccess(req: Request, res: Response, next: NextFunction) {
-  const partnerId = parseInt(req.params.partnerId || req.params.id);
-  if (!partnerId) {
-    return res.status(400).json({ message: "Partner ID required" });
-  }
-  
   try {
+    const partnerId = parseInt(req.params.partnerId || req.params.id);
+    if (!partnerId || isNaN(partnerId)) {
+      throw createError("Valid partner ID required", 400, "INVALID_PARTNER_ID");
+    }
+    
     const partner = await storage.getPartner(partnerId);
     if (!partner) {
-      return res.status(404).json({ message: "Partner not found" });
+      throw createError("Partner not found", 404, "PARTNER_NOT_FOUND");
     }
     
     // Проверяем что партнер принадлежит текущему пользователю
     if (partner.userId !== req.session.userId) {
-      return res.status(403).json({ message: "Access denied" });
+      throw createError("Access denied to this partner", 403, "PARTNER_ACCESS_DENIED");
     }
     
     (req as any).partner = partner;
     next();
   } catch (error) {
-    console.error("Partner access middleware error:", error);
-    res.status(500).json({ message: "Partner access check failed" });
+    next(error);
   }
 }
 
 // Middleware для проверки доступа к транзакции
 async function requireTransactionAccess(req: Request, res: Response, next: NextFunction) {
-  const transactionId = parseInt(req.params.id);
-  if (!transactionId) {
-    return res.status(400).json({ message: "Transaction ID required" });
-  }
-  
   try {
+    const transactionId = parseInt(req.params.id);
+    if (!transactionId || isNaN(transactionId)) {
+      throw createError("Valid transaction ID required", 400, "INVALID_TRANSACTION_ID");
+    }
+    
     const transaction = await storage.getDailyTransaction(transactionId);
     if (!transaction) {
-      return res.status(404).json({ message: "Transaction not found" });
+      throw createError("Transaction not found", 404, "TRANSACTION_NOT_FOUND");
     }
     
     // Получаем партнера транзакции
     const partner = await storage.getPartner(transaction.partnerId);
     if (!partner) {
-      return res.status(404).json({ message: "Partner not found" });
+      throw createError("Associated partner not found", 404, "TRANSACTION_PARTNER_NOT_FOUND");
     }
     
     // Проверяем что партнер принадлежит текущему пользователю
     if (partner.userId !== req.session.userId) {
-      return res.status(403).json({ message: "Access denied" });
+      throw createError("Access denied to this transaction", 403, "TRANSACTION_ACCESS_DENIED");
     }
     
     (req as any).transaction = transaction;
     next();
   } catch (error) {
-    console.error("Transaction access middleware error:", error);
-    res.status(500).json({ message: "Transaction access check failed" });
+    next(error);
   }
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
-  app.post("/api/auth/register", async (req, res) => {
+  app.post("/api/auth/register", asyncHandler(async (req, res) => {
+    const { email, password, name } = req.body;
+    
+    // Базовая валидация
+    if (!email || !password || !name) {
+      throw createError("Email, password, and name are required", 400, "MISSING_REQUIRED_FIELDS");
+    }
+    
+    if (password.length < 6) {
+      throw createError("Password must be at least 6 characters long", 400, "PASSWORD_TOO_SHORT");
+    }
+    
+    // Проверяем существует ли пользователь
+    const existingUser = await storage.getUserByEmail(email);
+    if (existingUser) {
+      throw createError("User with this email already exists", 409, "USER_EXISTS");
+    }
+    
+    // Хэшируем пароль
+    const passwordHash = await bcrypt.hash(password, 10);
+    
+    // Генерируем уникальный токен для Telegram авторизации
+    const authToken = crypto.randomBytes(16).toString('hex');
+    
     try {
-      const { email, password, name } = req.body;
-      
-      // Проверяем существует ли пользователь
-      const existingUser = await storage.getUserByEmail(email);
-      if (existingUser) {
-        return res.status(409).json({ message: "User already exists" });
-      }
-      
-      // Хэшируем пароль
-      const passwordHash = await bcrypt.hash(password, 10);
-      
-      // Генерируем уникальный токен для Telegram авторизации
-      const authToken = crypto.randomBytes(16).toString('hex');
-      
       // Создаем пользователя
       const userData = insertUserSchema.parse({
         email,
@@ -125,14 +198,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       req.session.partnerId = partner.id;
       
       res.status(201).json({ 
-        user: { id: user.id, email: user.email, authToken: user.authToken },
-        partner: { id: partner.id, name: partner.name, color: partner.color }
+        success: true,
+        data: {
+          user: { id: user.id, email: user.email, authToken: user.authToken },
+          partner: { id: partner.id, name: partner.name, color: partner.color }
+        }
       });
-    } catch (error) {
-      console.error("Registration error:", error);
-      res.status(400).json({ message: "Registration failed" });
+    } catch (validationError: any) {
+      if (validationError.name === 'ZodError') {
+        throw createError("Invalid input data", 400, "VALIDATION_ERROR", validationError.errors);
+      }
+      throw validationError;
     }
-  });
+  }));
 
   app.post("/api/auth/login", async (req, res) => {
     try {
@@ -530,6 +608,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Error fetching partner invites:", error);
       res.status(500).json({ message: "Failed to fetch partner invites" });
     }
+  });
+
+  // Централизованный error handler (должен быть последним middleware)
+  app.use(errorHandler);
+
+  // 404 handler для неизвестных API endpoints
+  app.use('/api/*', (req: Request, res: Response) => {
+    res.status(404).json({
+      success: false,
+      error: {
+        message: `API endpoint not found: ${req.method} ${req.path}`,
+        code: "ENDPOINT_NOT_FOUND"
+      }
+    });
   });
 
   const httpServer = createServer(app);
