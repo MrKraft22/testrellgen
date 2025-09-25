@@ -6,6 +6,7 @@ import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
 import TrendChart from "@/components/trend-chart";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
+import CreatePartnerDialog from "@/components/create-partner-dialog";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,8 @@ export default function Dashboard() {
   const [isGoalFormOpen, setIsGoalFormOpen] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [invitingPartner, setInvitingPartner] = useState<{ id: number; name: string; color: "blue" | "pink" } | null>(null);
+  const [createPartnerDialogOpen, setCreatePartnerDialogOpen] = useState(false);
+  const [creatingPartnerType, setCreatingPartnerType] = useState<"A" | "B">("A");
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
@@ -59,6 +62,11 @@ export default function Dashboard() {
       });
       setInviteDialogOpen(true);
     }
+  };
+
+  const handleCreatePartner = (partnerType: "A" | "B") => {
+    setCreatingPartnerType(partnerType);
+    setCreatePartnerDialogOpen(true);
   };
 
   // Определяем текущее состояние системы
@@ -121,6 +129,7 @@ export default function Dashboard() {
               <div className="flex justify-center space-x-4">
                 <Button 
                   className="bg-gradient-to-r from-blue-600 to-blue-700"
+                  onClick={() => handleCreatePartner("A")}
                   data-testid="create-partner-a"
                 >
                   <Plus className="w-4 h-4 mr-2" />
@@ -128,6 +137,7 @@ export default function Dashboard() {
                 </Button>
                 <Button 
                   className="bg-gradient-to-r from-pink-600 to-pink-700"
+                  onClick={() => handleCreatePartner("B")}
                   data-testid="create-partner-b"
                 >
                   <Plus className="w-4 h-4 mr-2" />
@@ -290,6 +300,13 @@ export default function Dashboard() {
           inviterPartner={invitingPartner}
         />
       )}
+
+      {/* Create Partner Dialog */}
+      <CreatePartnerDialog
+        open={createPartnerDialogOpen}
+        onOpenChange={setCreatePartnerDialogOpen}
+        partnerType={creatingPartnerType}
+      />
     </div>
   );
 }

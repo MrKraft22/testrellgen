@@ -270,7 +270,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/invites/:token/accept", async (req, res) => {
     try {
       const token = req.params.token;
-      const { partnerData } = req.body;
+      const { name, email } = req.body;
       
       // Проверяем существование приглашения
       const invite = await storage.getPartnerInviteByToken(token);
@@ -288,17 +288,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ message: "Invite already accepted" });
       }
       
+      // Определяем цвет партнера (обратный от пригласившего)
+      const existingPartners = await storage.getPartners();
+      const inviterPartner = existingPartners.find(p => p.id === invite.inviterPartnerId);
+      const newPartnerColor = inviterPartner?.color === "blue" ? "pink" : "blue";
+      
       // Создаем нового партнера
+      const partnerData = {
+        name: name.trim(),
+        color: newPartnerColor,
+        activeIncome: "0",
+        passiveIncome: "0", 
+        investmentReturns: "0",
+        basicExpenses: "0",
+        personalExpenses: "0",
+        investments: "0"
+      };
+      
       const validatedPartnerData = insertPartnerSchema.parse(partnerData);
       const newPartner = await storage.createPartner(validatedPartnerData);
       
       // Принимаем приглашение
       const acceptedInvite = await storage.acceptPartnerInvite(token, newPartner.id);
       
-      res.json({
-        partner: newPartner,
-        invite: acceptedInvite
-      });
+      res.json(newPartner);
     } catch (error) {
       console.error("Error accepting invite:", error);
       res.status(400).json({ message: "Failed to accept invite" });
