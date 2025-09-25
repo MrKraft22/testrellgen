@@ -1,17 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Settings, Repeat, Calendar } from "lucide-react";
+import { Plus, Users, Target, TrendingUp, Calendar } from "lucide-react";
 import { Link } from "wouter";
-import PartnerBudget from "@/components/partner-budget";
+import PartnerCard from "@/components/partner-card";
+import FinancialSummary from "@/components/financial-summary";
+import TrendChart from "@/components/trend-chart";
+import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import type { Partner, GoalWithItems } from "@shared/schema";
 
 export default function Dashboard() {
   const [isGoalFormOpen, setIsGoalFormOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [invitingPartner, setInvitingPartner] = useState<{ id: number; name: string; color: "blue" | "pink" } | null>(null);
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
@@ -43,6 +49,23 @@ export default function Dashboard() {
 
   const savingsRate = totalIncome > 0 ? ((combinedFreeCapital / totalIncome) * 100).toFixed(1) : "0.0";
 
+  const handleInvitePartner = (partnerType: "A" | "B") => {
+    const existingPartner = partnerType === "A" ? partnerA : partnerB;
+    if (existingPartner) {
+      setInvitingPartner({
+        id: existingPartner.id,
+        name: existingPartner.name,
+        color: existingPartner.color === "blue" ? "blue" : "pink"
+      });
+      setInviteDialogOpen(true);
+    }
+  };
+
+  // Определяем текущее состояние системы
+  const hasNoPartners = !partnerA && !partnerB;
+  const hasOnePartner = (partnerA && !partnerB) || (!partnerA && partnerB);
+  const hasBothPartners = partnerA && partnerB;
+
   if (partnersLoading || goalsLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -55,114 +78,201 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="font-sans">
+    <div className="font-sans bg-gray-50 min-h-screen">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">TogetherBudget</h1>
+              <p className="text-gray-600 mt-1">Совместное планирование бюджета</p>
+            </div>
+            <div className="flex items-center space-x-4">
+              <Badge variant="outline" className="flex items-center space-x-1">
+                <Users className="w-4 h-4" />
+                <span>{partners.length}/2 Partners</span>
+              </Badge>
+              <Link href="/calendar">
+                <Button variant="outline" size="sm">
+                  <Calendar className="w-4 h-4 mr-2" />
+                  Calendar
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </header>
+
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Partners Overview Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
-          {partnerA && (
-            <PartnerBudget 
-              partner={partnerA} 
-              partnerType="A" 
-              freeCapital={freeCapitalA}
-            />
-          )}
-          {partnerB && (
-            <PartnerBudget 
-              partner={partnerB} 
-              partnerType="B" 
-              freeCapital={freeCapitalB}
-            />
-          )}
+        
+        {/* Welcome Message for New Users */}
+        {hasNoPartners && (
+          <Card className="mb-8 bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
+            <CardContent className="p-8 text-center">
+              <div className="w-16 h-16 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Users className="w-8 h-8 text-white" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в TogetherBudget!</h2>
+              <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
+                Создайте профили партнеров для начала совместного планирования бюджета. 
+                Вы сможете отслеживать доходы, расходы и планировать общие цели.
+              </p>
+              <div className="flex justify-center space-x-4">
+                <Button 
+                  className="bg-gradient-to-r from-blue-600 to-blue-700"
+                  data-testid="create-partner-a"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Создать партнера A
+                </Button>
+                <Button 
+                  className="bg-gradient-to-r from-pink-600 to-pink-700"
+                  data-testid="create-partner-b"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Создать партнера B
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Partners Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+          <PartnerCard
+            partner={partnerA || null}
+            partnerType="A"
+            onInvite={() => handleInvitePartner("A")}
+            onSettings={() => {}} // TODO: Implement settings
+          />
+          <PartnerCard
+            partner={partnerB || null}
+            partnerType="B"
+            onInvite={() => handleInvitePartner("B")}
+            onSettings={() => {}} // TODO: Implement settings
+          />
         </div>
 
-        {/* Combined Free Capital Summary */}
-        <Card className="mb-8">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-4">
-                <div className="w-12 h-12 bg-gradient-to-r from-partner-a to-partner-b rounded-full flex items-center justify-center">
-                  <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
-                  </svg>
+        {/* Combined Statistics */}
+        {hasBothPartners && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            {/* Combined Free Capital */}
+            <Card className="bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
+              <CardContent className="p-6">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-12 h-12 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center">
+                      <Users className="w-6 h-6 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-gray-900">Combined Capital</h3>
+                      <p className="text-sm text-gray-600">Available for goals</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-pink-600 bg-clip-text text-transparent">
+                      ${Math.abs(combinedFreeCapital).toLocaleString()}
+                    </p>
+                    {combinedFreeCapital < 0 && (
+                      <p className="text-sm text-red-500">Deficit</p>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-xl font-semibold text-gray-900">Combined Free Capital</h3>
-                  <p className="text-gray-500">Available for shared goals</p>
+              </CardContent>
+            </Card>
+
+            {/* Savings Rate */}
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center space-x-3 mb-4">
+                  <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
+                    <TrendingUp className="w-5 h-5 text-green-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">Savings Rate</h3>
+                    <p className="text-sm text-gray-600">Monthly efficiency</p>
+                  </div>
                 </div>
+                <p className="text-3xl font-bold text-green-600">{savingsRate}%</p>
+                <p className="text-sm text-gray-500 mt-1">
+                  ${Math.abs(combinedFreeCapital).toLocaleString()} of ${totalIncome.toLocaleString()}
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* Active Goals */}
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center space-x-3 mb-4">
+                  <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+                    <Target className="w-5 h-5 text-purple-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">Active Goals</h3>
+                    <p className="text-sm text-gray-600">In progress</p>
+                  </div>
+                </div>
+                <p className="text-3xl font-bold text-purple-600">{goals.length}</p>
+                <p className="text-sm text-gray-500 mt-1">
+                  {goals.length === 0 ? "No goals yet" : `${goals.length} goal${goals.length > 1 ? 's' : ''}`}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Financial Details and Charts */}
+        {(partnerA || partnerB) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            {/* Financial Summary */}
+            {partnerA && (
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900 mb-4 flex items-center">
+                  <div className="w-6 h-6 bg-blue-600 rounded mr-3"></div>
+                  {partnerA.name}'s Finances
+                </h2>
+                <FinancialSummary partner={partnerA} />
               </div>
-              <div className="text-right">
-                <span className="text-3xl font-bold bg-gradient-to-r from-partner-a to-partner-b bg-clip-text text-transparent">
-                  ${combinedFreeCapital.toFixed(0)}
-                </span>
-                <p className="text-sm text-gray-500">Monthly Available</p>
+            )}
+            
+            {partnerB && (
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900 mb-4 flex items-center">
+                  <div className="w-6 h-6 bg-pink-600 rounded mr-3"></div>
+                  {partnerB.name}'s Finances
+                </h2>
+                <FinancialSummary partner={partnerB} />
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            )}
+          </div>
+        )}
+
+        {/* Trend Charts */}
+        {(partnerA || partnerB) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            {partnerA && (
+              <TrendChart
+                partner={{ name: partnerA.name, color: "blue" }}
+                className="h-full"
+              />
+            )}
+            {partnerB && (
+              <TrendChart
+                partner={{ name: partnerB.name, color: "pink" }}
+                className="h-full"
+              />
+            )}
+          </div>
+        )}
 
         {/* Shared Goals Section */}
-        <SharedGoals 
-          goals={goals} 
-          onAddGoal={() => setIsGoalFormOpen(true)}
-        />
-
-        {/* Quick Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center space-x-3 mb-4">
-                <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                  <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2-2V7a2 2 0 012-2h2a2 2 0 002 2v2a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 00-2 2h-2a2 2 0 00-2 2v6"></path>
-                  </svg>
-                </div>
-                <h3 className="font-semibold text-gray-900">Monthly Savings Rate</h3>
-              </div>
-              <p className="text-2xl font-bold text-blue-600">{savingsRate}%</p>
-              <p className="text-sm text-gray-500 mt-1">${combinedFreeCapital.toFixed(0)} of ${totalIncome.toFixed(0)} income</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center space-x-3 mb-4">
-                <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
-                  <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
-                  </svg>
-                </div>
-                <h3 className="font-semibold text-gray-900">Active Goals</h3>
-              </div>
-              <p className="text-2xl font-bold text-green-600">{goals.length}</p>
-              <p className="text-sm text-gray-500 mt-1">
-                {goals.length === 0 ? "No goals yet" : `${goals.length} goal${goals.length > 1 ? 's' : ''} in progress`}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center space-x-3 mb-4">
-                <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                  <svg className="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                  </svg>
-                </div>
-                <h3 className="font-semibold text-gray-900">Months to Save</h3>
-              </div>
-              <p className="text-2xl font-bold text-purple-600">
-                {goals.length > 0 && combinedFreeCapital > 0 
-                  ? Math.ceil(Number(goals[0].totalBudget) / combinedFreeCapital)
-                  : "∞"
-                }
-              </p>
-              <p className="text-sm text-gray-500 mt-1">
-                {goals.length > 0 ? "For next goal" : "Add a goal to calculate"}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+        {hasBothPartners && (
+          <SharedGoals 
+            goals={goals} 
+            onAddGoal={() => setIsGoalFormOpen(true)}
+          />
+        )}
       </main>
 
       {/* Goal Form Dialog */}
@@ -171,6 +281,15 @@ export default function Dashboard() {
           <GoalForm onClose={() => setIsGoalFormOpen(false)} />
         </DialogContent>
       </Dialog>
+
+      {/* Invite Partner Dialog */}
+      {invitingPartner && (
+        <InvitePartnerDialog
+          open={inviteDialogOpen}
+          onOpenChange={setInviteDialogOpen}
+          inviterPartner={invitingPartner}
+        />
+      )}
     </div>
   );
 }
