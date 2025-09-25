@@ -114,18 +114,18 @@ export default function DayColumn({
           <div className="grid grid-cols-2 gap-2 text-xs mb-2">
             <div className="flex items-center gap-1">
               <span className="text-green-600">💰</span>
-              <span className="text-green-600 font-medium">{totalIncome > 0 ? totalIncome.toLocaleString('ru-RU') : '0'} ₽</span>
+              <span className="text-green-600 font-medium">${totalIncome > 0 ? totalIncome.toLocaleString('en-US') : '0'}</span>
             </div>
             <div className="flex items-center justify-end gap-1">
               <span className="text-red-600">💳</span>
-              <span className="text-red-600 font-medium">{totalExpense > 0 ? totalExpense.toLocaleString('ru-RU') : '0'} ₽</span>
+              <span className="text-red-600 font-medium">${totalExpense > 0 ? totalExpense.toLocaleString('en-US') : '0'}</span>
             </div>
           </div>
           
           {/* Баланс, если не ноль */}
           {balance !== 0 && (
             <div className="text-sm font-semibold text-center py-1 px-2 rounded-md mt-1 ${balance > 0 ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' : 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'}">
-              {balance > 0 ? "+" : ""}{balance.toLocaleString('ru-RU')} ₽
+              {balance > 0 ? "+" : ""}${Math.abs(balance).toLocaleString('en-US')}
             </div>
           )}
         </div>
@@ -250,7 +250,7 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
             <span className={`text-sm font-bold ${
               color === 'green' ? 'text-green-800 dark:text-green-300' : 'text-red-800 dark:text-red-300'
             }`}>
-              {parseFloat(transaction.amount || "0").toLocaleString('ru-RU')} ₽
+              ${parseFloat(transaction.amount || "0").toLocaleString('en-US')}
             </span>
           </div>
           <div className={`action-buttons flex gap-1 flex-shrink-0 transition-opacity duration-200 ${

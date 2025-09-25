@@ -184,16 +184,16 @@ export default function TelegramBotPage() {
                 <h4 className="font-medium text-gray-900">Текстовые сообщения:</h4>
                 <div className="space-y-2 text-sm">
                   <div className="p-2 bg-gray-50 rounded">
-                    <code>"кофе 200"</code>
-                    <p className="text-gray-600 mt-1">→ 200₽ за кофе</p>
+                    <code>"кофе 200₽" или "coffee $5"</code>
+                    <p className="text-gray-600 mt-1">→ автоматическая конвертация валют</p>
                   </div>
                   <div className="p-2 bg-gray-50 rounded">
-                    <code>"потратил 1500 на продукты"</code>
-                    <p className="text-gray-600 mt-1">→ 1500₽ за продукты</p>
+                    <code>"потратил 1500₽ на продукты"</code>
+                    <p className="text-gray-600 mt-1">→ автоматический перевод в доллары</p>
                   </div>
                   <div className="p-2 bg-gray-50 rounded">
-                    <code>"150 рублей такси"</code>
-                    <p className="text-gray-600 mt-1">→ 150₽ за такси</p>
+                    <code>"spent $20 on taxi"</code>
+                    <p className="text-gray-600 mt-1">→ поддержка английского языка</p>
                   </div>
                 </div>
               </div>
@@ -202,7 +202,7 @@ export default function TelegramBotPage() {
                 <h4 className="font-medium text-gray-900">Голосовые сообщения:</h4>
                 <div className="space-y-2 text-sm">
                   <div className="p-2 bg-gray-50 rounded">
-                    <p className="font-mono text-blue-600">🎙️ "Потратил двести рублей на кофе"</p>
+                    <p className="font-mono text-blue-600">🎙️ "Потратил 200₽ на кофе" или "Spent $5 on coffee"</p>
                     <p className="text-gray-600 mt-1">→ автоматически распознается</p>
                   </div>
                   <div className="p-2 bg-blue-50 rounded">

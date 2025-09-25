@@ -32,7 +32,7 @@ const getMonthDates = (monthString: string) => {
 const formatMonthName = (monthString: string) => {
   const [year, month] = monthString.split('-').map(Number);
   const date = new Date(year, month - 1, 1);
-  return date.toLocaleDateString('ru-RU', { 
+  return date.toLocaleDateString('en-US', { 
     month: 'long', 
     year: 'numeric' 
   });
@@ -208,17 +208,17 @@ export default function CalendarTimeline({
             {/* Итоги за месяц */}
             <div className="hidden md:flex text-sm space-x-4 ml-4 px-3 py-1 bg-gray-50 dark:bg-gray-800 rounded-lg">
               <span className="text-green-600 dark:text-green-400">
-                +{monthTotals.income.toLocaleString('ru-RU')} ₽
+                +${monthTotals.income.toLocaleString('en-US')}
               </span>
               <span className="text-red-600 dark:text-red-400">
-                -{monthTotals.expense.toLocaleString('ru-RU')} ₽
+                -${monthTotals.expense.toLocaleString('en-US')}
               </span>
               <span className={`font-medium ${
                 monthTotals.income - monthTotals.expense > 0 
                   ? 'text-green-600 dark:text-green-400' 
                   : 'text-red-600 dark:text-red-400'
               }`}>
-                {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}{(monthTotals.income - monthTotals.expense).toLocaleString('ru-RU')} ₽
+                {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}${Math.abs(monthTotals.income - monthTotals.expense).toLocaleString('en-US')}
               </span>
             </div>
           </div>
@@ -230,17 +230,17 @@ export default function CalendarTimeline({
         <div className="md:hidden mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
           <div className="flex justify-between text-sm">
             <span className="text-green-600 dark:text-green-400">
-              Доходы: +{monthTotals.income.toLocaleString('ru-RU')} ₽
+              Доходы: +${monthTotals.income.toLocaleString('en-US')}
             </span>
             <span className="text-red-600 dark:text-red-400">
-              Расходы: -{monthTotals.expense.toLocaleString('ru-RU')} ₽
+              Расходы: -${monthTotals.expense.toLocaleString('en-US')}
             </span>
             <span className={`font-medium ${
               monthTotals.income - monthTotals.expense > 0 
                 ? 'text-green-600 dark:text-green-400' 
                 : 'text-red-600 dark:text-red-400'
             }`}>
-              Итого: {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}{(monthTotals.income - monthTotals.expense).toLocaleString('ru-RU')} ₽
+              Итого: {monthTotals.income - monthTotals.expense > 0 ? '+' : ''}${Math.abs(monthTotals.income - monthTotals.expense).toLocaleString('en-US')}
             </span>
           </div>
         </div>

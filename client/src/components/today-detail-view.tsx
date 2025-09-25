@@ -45,14 +45,14 @@ function TodayTransactionSummary({
   const balance = totalIncome - totalExpense;
 
   const formatAmount = (amount: number) => {
-    return new Intl.NumberFormat('ru-RU').format(amount);
+    return new Intl.NumberFormat('en-US').format(amount);
   };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          Сегодня - {new Date().toLocaleDateString('ru-RU', { 
+          Сегодня - {new Date().toLocaleDateString('en-US', { 
             day: 'numeric', 
             month: 'long', 
             weekday: 'long' 
@@ -91,7 +91,7 @@ function TodayTransactionSummary({
               <div>
                 <p className="text-sm text-green-700 dark:text-green-300 font-medium">Доходы</p>
                 <p className="text-2xl font-bold text-green-800 dark:text-green-200">
-                  +{formatAmount(totalIncome)} ₽
+                  +${formatAmount(totalIncome)}
                 </p>
                 <p className="text-xs text-green-600 dark:text-green-400 mt-1">
                   {incomeTransactions.length} {incomeTransactions.length === 1 ? 'операция' : 'операций'}
@@ -111,7 +111,7 @@ function TodayTransactionSummary({
               <div>
                 <p className="text-sm text-red-700 dark:text-red-300 font-medium">Расходы</p>
                 <p className="text-2xl font-bold text-red-800 dark:text-red-200">
-                  -{formatAmount(totalExpense)} ₽
+                  -${formatAmount(totalExpense)}
                 </p>
                 <p className="text-xs text-red-600 dark:text-red-400 mt-1">
                   {expenseTransactions.length} {expenseTransactions.length === 1 ? 'операция' : 'операций'}
@@ -139,7 +139,7 @@ function TodayTransactionSummary({
                 <p className={`text-2xl font-bold ${balance >= 0 
                   ? 'text-green-800 dark:text-green-200' 
                   : 'text-red-800 dark:text-red-200'}`}>
-                  {balance >= 0 ? '+' : ''}{formatAmount(balance)} ₽
+                  {balance >= 0 ? '+' : ''}${formatAmount(Math.abs(balance))}
                 </p>
                 <p className={`text-xs mt-1 ${balance >= 0 
                   ? 'text-green-600 dark:text-green-400' 
@@ -176,7 +176,7 @@ function TodayTransactionDetails({
   const categories = Object.keys(groupedByCategory).sort();
 
   const formatAmount = (amount: number) => {
-    return new Intl.NumberFormat('ru-RU').format(amount);
+    return new Intl.NumberFormat('en-US').format(amount);
   };
 
   if (transactions.length === 0) {
@@ -212,7 +212,7 @@ function TodayTransactionDetails({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base">{category}</CardTitle>
                   <Badge variant={categoryTotal >= 0 ? "default" : "destructive"} className="text-xs">
-                    {categoryTotal >= 0 ? '+' : ''}{formatAmount(categoryTotal)} ₽
+                    {categoryTotal >= 0 ? '+' : ''}${formatAmount(Math.abs(categoryTotal))}
                   </Badge>
                 </div>
               </CardHeader>
@@ -259,7 +259,7 @@ function TodayTransactionDetails({
                             : 'text-red-800 dark:text-red-300'
                         }`}>
                           {transaction.type === 'income' ? '+' : '-'}
-                          {formatAmount(parseFloat(transaction.amount || "0"))} ₽
+                          ${formatAmount(parseFloat(transaction.amount || "0"))}
                         </p>
                       </div>
                     </div>

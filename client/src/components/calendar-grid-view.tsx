@@ -58,7 +58,7 @@ const isCurrentMonth = (dateStr: string, monthString: string) => {
 const formatMonthName = (monthString: string) => {
   const [year, month] = monthString.split('-').map(Number);
   const date = new Date(year, month - 1, 1);
-  return date.toLocaleDateString('ru-RU', { 
+  return date.toLocaleDateString('en-US', { 
     month: 'long', 
     year: 'numeric' 
   });

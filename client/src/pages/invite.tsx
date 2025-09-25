@@ -195,7 +195,7 @@ export default function InvitePage() {
               <div className="flex items-center space-x-2 text-sm text-gray-600">
                 <Clock className="w-4 h-4" />
                 <span>
-                  Действительно до {new Date(invite.expiresAt).toLocaleDateString("ru-RU", {
+                  Действительно до {new Date(invite.expiresAt).toLocaleDateString("en-US", {
                     day: "numeric",
                     month: "long",
                     year: "numeric",

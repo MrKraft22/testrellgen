@@ -96,7 +96,7 @@ export default function CalendarDayCell({
               {totalIncome > 0 && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-green-600 dark:text-green-400">+{formatAmount(totalIncome)}</span>
-                  <span className="text-green-500 text-xs">₽</span>
+                  <span className="text-green-500 text-xs">$</span>
                 </div>
               )}
               
@@ -104,7 +104,7 @@ export default function CalendarDayCell({
               {totalExpense > 0 && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-red-600 dark:text-red-400">-{formatAmount(totalExpense)}</span>
-                  <span className="text-red-500 text-xs">₽</span>
+                  <span className="text-red-500 text-xs">$</span>
                 </div>
               )}
             </>
@@ -126,7 +126,7 @@ export default function CalendarDayCell({
                 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                 : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}
             `}>
-              {balance > 0 ? '+' : ''}{formatAmount(balance)}₽
+              {balance > 0 ? '+' : ''}${formatAmount(Math.abs(balance))}
             </div>
           ) : isCurrentMonth ? (
             <div className="opacity-0 group-hover:opacity-100 transition-opacity">
