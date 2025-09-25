@@ -1,18 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
 import { getQueryFn } from "@/lib/queryClient";
-import type { User } from "@shared/schema";
+import type { User, Partner } from "@shared/schema";
+
+interface AuthResponse {
+  user: {
+    id: number;
+    email: string;
+    authToken: string;
+  };
+  partner: {
+    id: number;
+    name: string;
+    color: string;
+  };
+}
 
 export function useAuth() {
-  const { data: user, isLoading, error } = useQuery<User | null>({
+  const { data, isLoading, error } = useQuery<AuthResponse | null>({
     queryKey: ["/api/auth/me"],
     queryFn: getQueryFn({ on401: "returnNull" }),
     retry: false,
   });
 
   return {
-    user,
+    user: data?.user || null,
+    partner: data?.partner || null,
     isLoading,
-    isAuthenticated: !!user,
+    isAuthenticated: !!data?.user,
     error: error && error.message !== "401" ? error : null,
   };
 }
