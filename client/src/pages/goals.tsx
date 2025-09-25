@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Target, Users } from "lucide-react";
+import { Target, Users, UserPlus } from "lucide-react";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
+import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -11,6 +12,8 @@ import type { Partner, GoalWithItems } from "@shared/schema";
 
 export default function GoalsPage() {
   const [isGoalFormOpen, setIsGoalFormOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [invitingPartner, setInvitingPartner] = useState<{ id: number; name: string; color: "blue" | "pink" } | null>(null);
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
@@ -21,9 +24,22 @@ export default function GoalsPage() {
   });
 
   // Определяем партнеров
-  const partnerA = partners.find(p => p.name === "Александр") || partners.find(p => !p.name.includes("Мария"));
-  const partnerB = partners.find(p => p.name === "Мария") || partners.find(p => p.name.includes("Мария"));
+  const partnerA = partners.find(p => p.color === "blue");
+  const partnerB = partners.find(p => p.color === "pink");
   const hasBothPartners = partnerA && partnerB;
+
+  // Обработчик для invite button
+  const handleInvitePartner = () => {
+    const existingPartner = partnerA || partnerB;
+    if (existingPartner) {
+      setInvitingPartner({
+        id: existingPartner.id,
+        name: existingPartner.name,
+        color: existingPartner.color === "blue" ? "blue" : "pink"
+      });
+      setInviteDialogOpen(true);
+    }
+  };
 
   if (partnersLoading || goalsLoading) {
     return (
@@ -106,9 +122,11 @@ export default function GoalsPage() {
                 Для создания общих целей необходимо иметь двух партнеров. Пригласите своего партнера на главной странице.
               </p>
               <Button 
-                onClick={() => window.location.href = '/'}
+                onClick={handleInvitePartner}
                 className="bg-gradient-to-r from-blue-600 to-purple-600"
+                data-testid="button-invite-partner"
               >
+                <UserPlus className="w-4 h-4 mr-2" />
                 Пригласить партнера
               </Button>
             </CardContent>
@@ -131,6 +149,15 @@ export default function GoalsPage() {
           <GoalForm onClose={() => setIsGoalFormOpen(false)} />
         </DialogContent>
       </Dialog>
+
+      {/* Invite Partner Dialog */}
+      {invitingPartner && (
+        <InvitePartnerDialog
+          open={inviteDialogOpen}
+          onOpenChange={setInviteDialogOpen}
+          inviterPartner={invitingPartner}
+        />
+      )}
     </div>
   );
 }
