@@ -12,84 +12,126 @@ if (!token) {
 // Создаем бота
 export const bot = new TelegramBot(token, { polling: true });
 
-// Карта пользователей к партнерам
-const userPartnerMap = new Map<number, number>();
+// Карта Telegram пользователей к нашим пользователям
+const telegramUserMap = new Map<number, number>();
 
 // Инициализация бота
 export function initializeTelegramBot() {
   console.log('🤖 Telegram bot initialized');
+  
+  // Загружаем существующие связи пользователей с Telegram
+  loadExistingTelegramUsers();
 
   // Обработчик команды /start
   bot.onText(/\/start/, async (msg) => {
     const chatId = msg.chat.id;
-    const welcomeMessage = `Привет! 👋 Я TogetherBudget бот для учета расходов.
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    // Проверяем, авторизован ли уже пользователь
+    const existingUserId = telegramUserMap.get(telegramUserId);
+    let isAuthenticated = false;
+    
+    if (existingUserId) {
+      // Проверяем что пользователь все еще существует в базе
+      const user = await storage.getUser(existingUserId);
+      if (user) {
+        isAuthenticated = true;
+      } else {
+        // Пользователь удален из базы, удаляем из карты
+        telegramUserMap.delete(telegramUserId);
+      }
+    }
+    
+    const welcomeMessage = isAuthenticated 
+      ? `Добро пожаловать обратно! 👋 
 
-📝 Отправьте сообщение в любом формате:
+📝 Вы уже авторизованы и можете отправлять расходы:
 • "кофе 200" → 200₽ за кофе
 • "150 рублей обед" → 150₽ за обед
 • "потратил 300 на такси" → 300₽ за такси
 • "купил продукты за 1500₽" → 1500₽ за продукты
 
-🎙️ Голосовые сообщения тоже поддерживаются!
-Просто скажите: "Потратил 200 рублей на кофе"
+🎙️ Голосовые сообщения тоже поддерживаются!`
+      : `Привет! 👋 Я TogetherBudget бот для учета расходов.
 
-⚙️ Настройте аккаунт командой /setup`;
+🔐 Для начала работы авторизуйтесь:
+1. Зайдите на сайт TogetherBudget
+2. Войдите в свой аккаунт
+3. Скопируйте токен авторизации
+4. Используйте команду /auth <токен>
+
+📝 После авторизации вы сможете отправлять расходы в любом формате:
+• "кофе 200" → 200₽ за кофе
+• "потратил 300 на такси" → 300₽ за такси
+• Голосовые сообщения тоже поддерживаются!`;
     
     bot.sendMessage(chatId, welcomeMessage);
   });
 
-  // Команда /setup для привязки к партнеру
-  bot.onText(/\/setup/, async (msg) => {
+  // Команда /auth для авторизации через токен
+  bot.onText(/\/auth (.+)/, async (msg, match) => {
     const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    const authToken = match?.[1]?.trim();
+    
+    if (!telegramUserId) return;
+    
+    if (!authToken) {
+      bot.sendMessage(chatId, "❌ Укажите токен авторизации.\nПример: /auth abc123");
+      return;
+    }
     
     try {
-      const partners = await storage.getPartners();
-      if (partners.length === 0) {
-        bot.sendMessage(chatId, "❌ Партнеры не найдены. Сначала создайте партнера в приложении.");
+      // Ищем пользователя по токену
+      const users = await storage.getUsers();
+      const user = users.find(u => u.authToken === authToken);
+      
+      if (!user) {
+        bot.sendMessage(chatId, "❌ Неверный токен авторизации. Проверьте токен в веб-приложении.");
         return;
       }
-
-      const keyboard = {
-        reply_markup: {
-          inline_keyboard: partners.map(partner => [{
-            text: `${partner.name} (${partner.color === 'blue' ? '💙' : '💖'})`,
-            callback_data: `partner_${partner.id}`
-          }])
-        }
-      };
-
-      bot.sendMessage(chatId, "Выберите ваш аккаунт:", keyboard);
-    } catch (error) {
-      console.error('Ошибка при получении партнеров:', error);
-      bot.sendMessage(chatId, "❌ Ошибка при загрузке партнеров");
-    }
-  });
-
-  // Обработка выбора партнера
-  bot.on('callback_query', async (callbackQuery) => {
-    const message = callbackQuery.message;
-    if (!message) return;
-
-    const chatId = message.chat.id;
-    const userId = callbackQuery.from.id;
-    const data = callbackQuery.data;
-
-    if (data?.startsWith('partner_')) {
-      const partnerId = parseInt(data.replace('partner_', ''));
-      userPartnerMap.set(userId, partnerId);
       
-      try {
-        const partner = await storage.getPartner(partnerId);
-        await bot.editMessageText(
-          `✅ Привязка к аккаунту: ${partner?.name}\n\nТеперь можете отправлять расходы!`,
-          { chat_id: chatId, message_id: message.message_id }
-        );
-      } catch (error) {
-        console.error('Ошибка при привязке партнера:', error);
-        bot.sendMessage(chatId, "❌ Ошибка при привязке аккаунта");
+      // Проверяем, не привязан ли уже другой Telegram аккаунт
+      if (user.telegramId && user.telegramId !== telegramUserId.toString()) {
+        bot.sendMessage(chatId, "❌ Этот аккаунт уже привязан к другому Telegram пользователю.");
+        return;
       }
+      
+      // Обновляем telegramId в базе данных
+      await storage.updateUser(user.id, { telegramId: telegramUserId.toString() });
+      
+      // Сохраняем в карте для быстрого доступа
+      telegramUserMap.set(telegramUserId, user.id);
+      
+      // Получаем партнера пользователя
+      const partner = await storage.getPartnerByUserId(user.id);
+      
+      if (partner) {
+        bot.sendMessage(chatId, `✅ Авторизация успешна!
+
+👤 Аккаунт: ${user.email}
+💼 Партнер: ${partner.name}
+
+📝 Теперь вы можете отправлять расходы:
+• "кофе 200" 
+• "продукты 1500₽"
+• Голосовые сообщения`);
+      } else {
+        bot.sendMessage(chatId, `✅ Авторизация успешна!
+
+👤 Аккаунт: ${user.email}
+
+⚠️  У вас пока нет профиля партнера. Создайте его в веб-приложении, чтобы начать отслеживать расходы.`);
+      }
+      
+    } catch (error) {
+      console.error('Ошибка при авторизации:', error);
+      bot.sendMessage(chatId, "❌ Ошибка при авторизации. Попробуйте еще раз.");
     }
   });
+
 
   // Обработчик текстовых сообщений
   bot.on('message', async (msg) => {
@@ -274,22 +316,28 @@ function parseWrittenNumbers(text: string): { amount: number; matched: string } 
 }
 
 // Обработка сообщения о расходе
-async function processExpenseMessage(chatId: number, userId: number, text: string, isVoice: boolean = false) {
+async function processExpenseMessage(chatId: number, telegramUserId: number, text: string, isVoice: boolean = false) {
   try {
-    // Определяем партнера
-    let partnerId = userPartnerMap.get(userId);
+    // Проверяем авторизацию пользователя
+    const appUserId = telegramUserMap.get(telegramUserId);
     
-    if (!partnerId) {
-      // Если пользователь не привязан, используем первого доступного партнера
-      const partners = await storage.getPartners();
-      if (partners.length === 0) {
-        bot.sendMessage(chatId, '❌ Не найдено ни одного партнера в системе. Создайте партнера в приложении.');
-        return;
-      }
-      partnerId = partners[0].id;
-      
-      // Предлагаем настроить аккаунт
-      bot.sendMessage(chatId, `ℹ️ Использую аккаунт "${partners[0].name}" по умолчанию.\n\nДля выбора другого аккаунта используйте /setup`);
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен> для авторизации.');
+      return;
+    }
+    
+    // Получаем пользователя и его партнера
+    const user = await storage.getUser(appUserId);
+    if (!user) {
+      bot.sendMessage(chatId, '❌ Пользователь не найден. Повторите авторизацию командой /auth <токен>');
+      telegramUserMap.delete(telegramUserId);
+      return;
+    }
+    
+    const partner = await storage.getPartnerByUserId(appUserId);
+    if (!partner) {
+      bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
+      return;
     }
 
     // Парсим сообщение
@@ -306,7 +354,7 @@ async function processExpenseMessage(chatId: number, userId: number, text: strin
 
     // Создаем транзакцию
     const transactionData = {
-      partnerId,
+      partnerId: partner.id,
       date: new Date().toISOString().split('T')[0], // YYYY-MM-DD
       type: 'expense' as const,
       amount: parsed.amount,
@@ -317,9 +365,8 @@ async function processExpenseMessage(chatId: number, userId: number, text: strin
     const validatedData = insertDailyTransactionSchema.parse(transactionData);
     const transaction = await storage.createDailyTransaction(validatedData);
 
-    // Получаем имя партнера
-    const partner = await storage.getPartner(partnerId);
-    const partnerName = partner?.name || 'Неизвестно';
+    // Имя партнера
+    const partnerName = partner.name;
 
     // Отправляем подтверждение
     const prefix = isVoice ? '🎙️ Голосовой расход добавлен!' : '✅ Расход добавлен!';
@@ -363,4 +410,26 @@ function detectCategory(description: string): string {
   }
 
   return 'Разное';
+}
+
+// Загрузка существующих связей Telegram пользователей при запуске
+async function loadExistingTelegramUsers() {
+  try {
+    const users = await storage.getUsers();
+    let loadedCount = 0;
+    
+    for (const user of users) {
+      if (user.telegramId) {
+        const telegramId = parseInt(user.telegramId);
+        if (!isNaN(telegramId)) {
+          telegramUserMap.set(telegramId, user.id);
+          loadedCount++;
+        }
+      }
+    }
+    
+    console.log(`📱 Loaded ${loadedCount} existing Telegram user connections`);
+  } catch (error) {
+    console.error('Error loading existing Telegram users:', error);
+  }
 }
