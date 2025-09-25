@@ -1,6 +1,7 @@
 import TelegramBot from 'node-telegram-bot-api';
 import { storage } from './storage';
 import { insertDailyTransactionSchema } from '@shared/schema';
+import { convertRubToUsd, convertUsdToRub, getExchangeRateInfo } from './currency-service';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -48,11 +49,13 @@ export function initializeTelegramBot() {
       ? `Добро пожаловать обратно! 👋 
 
 📝 Вы уже авторизованы и можете отправлять расходы:
-• "кофе 200" → 200₽ за кофе
+• "кофе 200₽" → 200₽ за кофе
+• "coffee $5" → $5 за кофе  
 • "150 рублей обед" → 150₽ за обед
-• "потратил 300 на такси" → 300₽ за такси
+• "потратил $20 на такси" → $20 за такси
 • "купил продукты за 1500₽" → 1500₽ за продукты
 
+💱 Поддерживаются рубли (₽) и доллары ($) с автоматической конвертацией!
 🎙️ Голосовые сообщения тоже поддерживаются!`
       : `Привет! 👋 Я TogetherBudget бот для учета расходов.
 
@@ -63,9 +66,11 @@ export function initializeTelegramBot() {
 4. Используйте команду /auth <токен>
 
 📝 После авторизации вы сможете отправлять расходы в любом формате:
-• "кофе 200" → 200₽ за кофе
+• "кофе 200₽" → 200₽ за кофе
+• "coffee $5" → $5 за кофе
 • "потратил 300 на такси" → 300₽ за такси
-• Голосовые сообщения тоже поддерживаются!`;
+💱 Поддерживаются рубли и доллары с автоматической конвертацией!
+🎙️ Голосовые сообщения тоже поддерживаются!`;
     
     bot.sendMessage(chatId, welcomeMessage);
   });
@@ -199,60 +204,77 @@ export function initializeTelegramBot() {
 
 // Заглушка для обработки голосовых сообщений
 async function processMockVoice(): Promise<string | null> {
-  // Имитируем случайные распознанные фразы для демонстрации
+  // Имитируем случайные распознанные фразы для демонстрации с поддержкой валют
   const mockPhrases = [
     "кофе двести рублей",
-    "потратил триста на обед",
+    "coffee five dollars",
+    "потратил триста на обед", 
+    "spent 15 dollars on lunch",
     "купил продукты за полторы тысячи",
-    "проезд пятьдесят",
-    "заплатил восемьсот за ужин"
+    "bought groceries for 30 dollars",
+    "проезд пятьдесят рублей",
+    "taxi ride 8 dollars",
+    "заплатил восемьсот за ужин",
+    "dinner cost 25 dollars"
   ];
   
   // Возвращаем случайную фразу для демонстрации
   return mockPhrases[Math.floor(Math.random() * mockPhrases.length)];
 }
 
-// Улучшенный парсинг сообщения для извлечения суммы и описания
-function parseExpenseMessage(text: string): { amount: number; description: string } | null {
+// Улучшенный парсинг сообщения для извлечения суммы, описания и валюты
+function parseExpenseMessage(text: string): { amount: number; description: string; currency: 'USD' | 'RUB' } | null {
   // Убираем лишние пробелы
   const cleanText = text.trim();
   
-  // Паттерны для поиска сумм с улучшенной точностью
+  // Паттерны для поиска сумм с поддержкой разных валют
   const patterns = [
-    // Цифры с символами валюты: "200₽", "1500 рублей", "50 руб"
-    /(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)/gi,
-    // "потратил/заплатил/купил X рублей"
-    /(?:потратил[а]?|заплатил[а]?|купил[а]?)\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?/gi,
-    // "за X рублей" или "X рублей за"
-    /за\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?|(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?\s+за/gi,
-    // Просто числа в конце или начале
-    /^(\d+(?:[.,]\d+)?)\s+|(\d+(?:[.,]\d+)?)\s*$/g
+    // Доллары: "$200", "200$", "200 долларов", "200 usd"
+    { regex: /(\d+(?:[.,]\d+)?)\s*(?:\$|долларов?|долл\.?|usd|USD)/gi, currency: 'USD' as const },
+    { regex: /\$\s*(\d+(?:[.,]\d+)?)/gi, currency: 'USD' as const },
+    
+    // Рубли: "200₽", "1500 рублей", "50 руб"
+    { regex: /(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)/gi, currency: 'RUB' as const },
+    
+    // "потратил/заплатил/купил X долларов/рублей"
+    { regex: /(?:потратил[а]?|заплатил[а]?|купил[а]?)\s+(\d+(?:[.,]\d+)?)\s*(?:долларов?|долл\.?|\$|usd|USD)/gi, currency: 'USD' as const },
+    { regex: /(?:потратил[а]?|заплатил[а]?|купил[а]?)\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?/gi, currency: 'RUB' as const },
+    
+    // "за X долларов/рублей"
+    { regex: /за\s+(\d+(?:[.,]\d+)?)\s*(?:долларов?|долл\.?|\$|usd|USD)/gi, currency: 'USD' as const },
+    { regex: /за\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?/gi, currency: 'RUB' as const },
+    
+    // Просто числа (по умолчанию считаем рублями для обратной совместимости)
+    { regex: /^(\d+(?:[.,]\d+)?)\s+|(\d+(?:[.,]\d+)?)\s*$/g, currency: 'RUB' as const }
   ];
 
   let amount: number | null = null;
+  let currency: 'USD' | 'RUB' = 'RUB';
   let description = cleanText;
   let matchedPattern = '';
 
   // Ищем сумму по паттернам
   for (const pattern of patterns) {
-    pattern.lastIndex = 0;
-    const match = pattern.exec(cleanText);
+    pattern.regex.lastIndex = 0;
+    const match = pattern.regex.exec(cleanText);
     if (match) {
       // Берем первое непустое значение из групп захвата
       const amountStr = match[1] || match[2];
       if (amountStr) {
         amount = parseFloat(amountStr.replace(',', '.'));
+        currency = pattern.currency;
         matchedPattern = match[0];
         break;
       }
     }
   }
 
-  // Если не нашли цифрами, ищем словами
+  // Если не нашли цифрами, ищем словами (считаем рублями)
   if (!amount) {
     const result = parseWrittenNumbers(cleanText);
     if (result) {
       amount = result.amount;
+      currency = 'RUB';
       matchedPattern = result.matched;
     }
   }
@@ -261,10 +283,10 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     return null;
   }
 
-  // Очищаем описание от найденной суммы и лишних слов
+  // Очищаем описание от найденной суммы и валютных символов
   description = cleanText
     .replace(matchedPattern, '')
-    .replace(/₽|руб\.?|рублей?|р\.?/gi, '')
+    .replace(/₽|руб\.?|рублей?|р\.?|\$|долларов?|долл\.?|usd|USD/gi, '')
     .replace(/^(потратил[а]?|заплатил[а]?|купил[а]?|потратил|за|на)\s+/gi, '')
     .replace(/\s+(потратил[а]?|заплатил[а]?|купил[а]?|потрачено)$/gi, '')
     .replace(/\s+/g, ' ')
@@ -278,7 +300,7 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
   // Делаем первую букву заглавной
   description = description.charAt(0).toUpperCase() + description.slice(1);
 
-  return { amount, description };
+  return { amount, description, currency };
 }
 
 // Парсинг чисел, написанных словами
@@ -345,21 +367,41 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     
     if (!parsed) {
       const helpMessage = isVoice ? 
-        `❌ Не могу найти сумму в голосовом сообщении: "${text}"\n\nПопробуйте говорить четче, например: "Потратил двести рублей на кофе"` :
-        `❌ Не могу понять сумму расхода.\n\nПопробуйте так:\n• "Кофе 200"\n• "Продукты 1500₽"\n• "Потратил пятьсот на обед"`;
+        `❌ Не могу найти сумму в голосовом сообщении: "${text}"\n\nПопробуйте говорить четче, например: "Потратил двести рублей на кофе" или "Spent 20 dollars on coffee"` :
+        `❌ Не могу понять сумму расхода.\n\nПопробуйте так:\n• "Кофе 200₽" или "Coffee $5"\n• "Продукты 1500 рублей"\n• "Потратил 20 долларов на обед"`;
       
       bot.sendMessage(chatId, helpMessage);
       return;
     }
 
-    // Создаем транзакцию
+    // Конвертируем сумму в доллары для хранения в базе
+    const originalAmount = parsed.amount;
+    const originalCurrency = parsed.currency;
+    let usdAmount: number;
+    let exchangeRate: number;
+
+    if (originalCurrency === 'USD') {
+      // Уже в долларах
+      usdAmount = originalAmount;
+      exchangeRate = 1.0;
+    } else {
+      // Конвертируем рубли в доллары
+      usdAmount = await convertRubToUsd(originalAmount);
+      const rateInfo = await getExchangeRateInfo();
+      exchangeRate = rateInfo.rate;
+    }
+
+    // Создаем транзакцию с валютными метаданными
     const transactionData = {
       partnerId: partner.id,
       date: new Date().toISOString().split('T')[0], // YYYY-MM-DD
       type: 'expense' as const,
-      amount: parsed.amount,
+      amount: usdAmount, // Всегда в USD для хранения
       description: parsed.description,
-      category: detectCategory(parsed.description)
+      category: detectCategory(parsed.description),
+      originalCurrency,
+      originalAmount: originalAmount,
+      exchangeRate: exchangeRate
     };
 
     const validatedData = insertDailyTransactionSchema.parse(transactionData);
@@ -368,18 +410,32 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     // Имя партнера
     const partnerName = partner.name;
 
+    // Подготавливаем сообщение с обеими валютами для удобства
+    let amountDisplay = '';
+    let conversionInfo = '';
+    
+    if (originalCurrency === 'USD') {
+      amountDisplay = `$${originalAmount.toLocaleString('en-US')}`;
+      // Показываем эквивалент в рублях для справки
+      const rubEquivalent = await convertUsdToRub(originalAmount);
+      conversionInfo = `\n💱 Курс: $1 = ${exchangeRate.toFixed(2)}₽ (≈${rubEquivalent.toLocaleString('ru-RU')}₽)`;
+    } else {
+      amountDisplay = `${originalAmount.toLocaleString('ru-RU')}₽`;
+      conversionInfo = `\n💱 Курс: $1 = ${exchangeRate.toFixed(2)}₽ (≈$${usdAmount.toFixed(2)})`;
+    }
+
     // Отправляем подтверждение
     const prefix = isVoice ? '🎙️ Голосовой расход добавлен!' : '✅ Расход добавлен!';
     const confirmMessage = `${prefix}
 
-💰 Сумма: ${parsed.amount.toLocaleString('ru-RU')} ₽
+💰 Сумма: ${amountDisplay}
 📝 Описание: ${parsed.description}
 👤 Партнер: ${partnerName}
-📅 Дата: ${new Date().toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}`;
+📅 Дата: ${new Date().toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}${conversionInfo}`;
 
     bot.sendMessage(chatId, confirmMessage);
 
-    console.log(`✅ Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${parsed.amount}₽ for "${parsed.description}"`);
+    console.log(`✅ Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}"`);
 
   } catch (error) {
     console.error('Error processing expense message:', error);
