@@ -1,9 +1,88 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema } from "@shared/schema";
+
+// Middleware для проверки аутентификации
+async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.session.userId) {
+    return res.status(401).json({ message: "Authentication required" });
+  }
+  
+  try {
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+    
+    // Добавляем пользователя в request для использования в роутах
+    (req as any).user = user;
+    next();
+  } catch (error) {
+    console.error("Auth middleware error:", error);
+    res.status(500).json({ message: "Authentication check failed" });
+  }
+}
+
+// Middleware для проверки доступа к партнеру
+async function requirePartnerAccess(req: Request, res: Response, next: NextFunction) {
+  const partnerId = parseInt(req.params.partnerId || req.params.id);
+  if (!partnerId) {
+    return res.status(400).json({ message: "Partner ID required" });
+  }
+  
+  try {
+    const partner = await storage.getPartner(partnerId);
+    if (!partner) {
+      return res.status(404).json({ message: "Partner not found" });
+    }
+    
+    // Проверяем что партнер принадлежит текущему пользователю
+    if (partner.userId !== req.session.userId) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+    
+    (req as any).partner = partner;
+    next();
+  } catch (error) {
+    console.error("Partner access middleware error:", error);
+    res.status(500).json({ message: "Partner access check failed" });
+  }
+}
+
+// Middleware для проверки доступа к транзакции
+async function requireTransactionAccess(req: Request, res: Response, next: NextFunction) {
+  const transactionId = parseInt(req.params.id);
+  if (!transactionId) {
+    return res.status(400).json({ message: "Transaction ID required" });
+  }
+  
+  try {
+    const transaction = await storage.getDailyTransaction(transactionId);
+    if (!transaction) {
+      return res.status(404).json({ message: "Transaction not found" });
+    }
+    
+    // Получаем партнера транзакции
+    const partner = await storage.getPartner(transaction.partnerId);
+    if (!partner) {
+      return res.status(404).json({ message: "Partner not found" });
+    }
+    
+    // Проверяем что партнер принадлежит текущему пользователю
+    if (partner.userId !== req.session.userId) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+    
+    (req as any).transaction = transaction;
+    next();
+  } catch (error) {
+    console.error("Transaction access middleware error:", error);
+    res.status(500).json({ message: "Transaction access check failed" });
+  }
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
@@ -124,33 +203,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Partner routes
-  app.get("/api/partners", async (req, res) => {
+  app.get("/api/partners", requireAuth, async (req, res) => {
     try {
-      const partners = await storage.getPartners();
-      res.json(partners);
+      // Получаем только партнера текущего пользователя
+      const partner = await storage.getPartnerByUserId(req.session.userId!);
+      res.json(partner ? [partner] : []);
     } catch (error) {
       console.error("Error fetching partners:", error);
       res.status(500).json({ message: "Failed to fetch partners" });
     }
   });
 
-  app.get("/api/partners/:id", async (req, res) => {
+  app.get("/api/partners/:id", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
-      const partner = await storage.getPartner(id);
-      if (!partner) {
-        return res.status(404).json({ message: "Partner not found" });
-      }
-      res.json(partner);
+      // Партнер уже проверен в middleware
+      res.json((req as any).partner);
     } catch (error) {
       console.error("Error fetching partner:", error);
       res.status(500).json({ message: "Failed to fetch partner" });
     }
   });
 
-  app.post("/api/partners", async (req, res) => {
+  app.post("/api/partners", requireAuth, async (req, res) => {
     try {
-      const validatedData = insertPartnerSchema.parse(req.body);
+      // Проверяем что у пользователя еще нет партнера
+      const existingPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (existingPartner) {
+        return res.status(409).json({ message: "Partner already exists for this user" });
+      }
+
+      const validatedData = insertPartnerSchema.parse({
+        ...req.body,
+        userId: req.session.userId!, // Привязываем к текущему пользователю
+      });
       const partner = await storage.createPartner(validatedData);
       res.status(201).json(partner);
     } catch (error) {
@@ -159,7 +244,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/partners/:id", async (req, res) => {
+  app.put("/api/partners/:id", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const validatedData = updatePartnerSchema.parse(req.body);
@@ -281,7 +366,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Daily transaction routes
-  app.get("/api/partners/:partnerId/transactions", async (req, res) => {
+  app.get("/api/partners/:partnerId/transactions", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
       const partnerId = parseInt(req.params.partnerId);
       const { startDate, endDate } = req.query;
@@ -297,7 +382,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/partners/:partnerId/transactions", async (req, res) => {
+  app.post("/api/partners/:partnerId/transactions", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
       const partnerId = parseInt(req.params.partnerId);
       const validatedData = insertDailyTransactionSchema.parse({
@@ -312,7 +397,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/transactions/:id", async (req, res) => {
+  app.put("/api/transactions/:id", requireAuth, requireTransactionAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const validatedData = updateDailyTransactionSchema.parse(req.body);
@@ -324,7 +409,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/transactions/:id", async (req, res) => {
+  app.delete("/api/transactions/:id", requireAuth, requireTransactionAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.deleteDailyTransaction(id);

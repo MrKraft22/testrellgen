@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { Link } from "wouter";
 import { Eye, EyeOff, Heart, Users, CheckCircle, Shield } from "lucide-react";
 
 const registerSchema = z.object({
+  name: z.string().min(2, "Имя должно содержать минимум 2 символа"),
   email: z.string().email("Введите корректный email"),
   password: z.string().min(6, "Пароль должен содержать минимум 6 символов"),
   confirmPassword: z.string(),
@@ -33,6 +34,7 @@ export default function RegisterPage() {
   const form = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
+      name: "",
       email: "",
       password: "",
       confirmPassword: "",
@@ -49,7 +51,11 @@ export default function RegisterPage() {
         title: "Регистрация успешна!",
         description: "Добро пожаловать в TogetherBudget",
       });
-      setLocation("/login");
+      // После успешной регистрации сервер автоматически авторизует пользователя
+      // Сбрасываем кэш авторизации чтобы загрузить информацию о новом пользователе
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      // Перенаправляем на главную страницу
+      setLocation("/");
     },
     onError: (error: any) => {
       toast({
@@ -89,6 +95,22 @@ export default function RegisterPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Имя</Label>
+                <Input
+                  id="name"
+                  type="text"
+                  placeholder="Ваше имя"
+                  data-testid="input-name"
+                  {...form.register("name")}
+                />
+                {form.formState.errors.name && (
+                  <p className="text-sm text-red-500">
+                    {form.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
+
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input

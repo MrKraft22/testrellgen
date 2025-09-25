@@ -13,6 +13,10 @@ export default function TelegramBotPage() {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
+  // Добавляем логирование для отладки
+  console.log("TelegramBotPage - user:", user);
+  console.log("TelegramBotPage - user.authToken:", user?.authToken);
+
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);

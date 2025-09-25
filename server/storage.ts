@@ -69,6 +69,7 @@ export interface IStorage {
   deleteGoalItem(id: number): Promise<void>;
   
   // Daily transaction operations
+  getDailyTransaction(id: number): Promise<DailyTransaction | undefined>;
   getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]>;
   createDailyTransaction(transaction: InsertDailyTransaction): Promise<DailyTransaction>;
   updateDailyTransaction(id: number, transaction: UpdateDailyTransaction): Promise<DailyTransaction>;
@@ -287,6 +288,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Daily transaction operations
+  async getDailyTransaction(id: number): Promise<DailyTransaction | undefined> {
+    const [transaction] = await db.select().from(dailyTransactions).where(eq(dailyTransactions.id, id));
+    return transaction || undefined;
+  }
+
   async getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]> {
     const conditions = [eq(dailyTransactions.partnerId, partnerId)];
     
