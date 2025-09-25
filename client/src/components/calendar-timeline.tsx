@@ -175,6 +175,15 @@ export default function CalendarTimeline({
 
   // Функции для drag/swipe на timeline
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    console.log('🖱️ MouseDown triggered:', {
+      clientX: e.clientX,
+      button: e.button,
+      scrollContainer: !!scrollContainerRef.current,
+      scrollLeft: scrollContainerRef.current?.scrollLeft,
+      scrollWidth: scrollContainerRef.current?.scrollWidth,
+      clientWidth: scrollContainerRef.current?.clientWidth
+    });
+    
     if (scrollContainerRef.current) {
       setIsDragging(true);
       setDragStart(e.clientX);
@@ -183,6 +192,7 @@ export default function CalendarTimeline({
       setLastMoveX(e.clientX);
       setVelocity(0);
       e.preventDefault();
+      console.log('🖱️ MouseDown setup complete, isDragging=true');
     }
   }, []);
 
@@ -211,6 +221,15 @@ export default function CalendarTimeline({
       const deltaX = dragStart - clientX;
       const newScrollLeft = scrollStart + deltaX;
       
+      console.log('🖱️ Moving:', {
+        clientX,
+        deltaX,
+        newScrollLeft,
+        oldScrollLeft: scrollContainerRef.current.scrollLeft,
+        scrollWidth: scrollContainerRef.current.scrollWidth,
+        clientWidth: scrollContainerRef.current.clientWidth
+      });
+      
       scrollContainerRef.current.scrollLeft = newScrollLeft;
       setLastMoveTime(currentTime);
       setLastMoveX(clientX);
@@ -229,6 +248,12 @@ export default function CalendarTimeline({
   }, [handleMove]);
 
   const handleEnd = useCallback(() => {
+    console.log('🖱️ MouseEnd triggered:', {
+      isDragging,
+      velocity,
+      finalScrollLeft: scrollContainerRef.current?.scrollLeft
+    });
+    
     if (isDragging && scrollContainerRef.current) {
       setIsDragging(false);
       
@@ -237,6 +262,12 @@ export default function CalendarTimeline({
         const container = scrollContainerRef.current;
         const inertiaScroll = velocity * 200; // настраиваемый коэффициент
         const targetScroll = container.scrollLeft - inertiaScroll;
+        
+        console.log('🖱️ Applying inertia:', {
+          velocity,
+          inertiaScroll,
+          targetScroll
+        });
         
         container.scrollTo({
           left: Math.max(0, Math.min(targetScroll, container.scrollWidth - container.clientWidth)),
@@ -298,6 +329,19 @@ export default function CalendarTimeline({
   // Инициализация скроллбара при загрузке
   useEffect(() => {
     updateScrollbar();
+    
+    // Отладочная информация о состоянии overflow
+    if (scrollContainerRef.current) {
+      const container = scrollContainerRef.current;
+      console.log('📊 Timeline overflow status:', {
+        scrollWidth: container.scrollWidth,
+        clientWidth: container.clientWidth,
+        offsetWidth: container.offsetWidth,
+        hasOverflow: container.scrollWidth > container.clientWidth,
+        monthDatesCount: monthDates.length,
+        expectedWidth: monthDates.length * 320
+      });
+    }
   }, [monthDates, updateScrollbar]);
 
   // Расчет общих сумм за месяц
