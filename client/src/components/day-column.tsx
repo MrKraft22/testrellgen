@@ -51,7 +51,7 @@ export default function DayColumn({
   const weekday = getDayOfWeek(date);
 
   return (
-    <div className={`calendar-day-column min-w-[320px] h-[500px] flex-shrink-0 border-r border-gray-200 dark:border-gray-700 flex flex-col ${
+    <div className={`calendar-day-column h-[500px] border-r border-gray-200 dark:border-gray-700 flex flex-col ${
       isWeekend ? 'weekend-column' : ''
     } ${
       isToday ? 'today-column' : ''
