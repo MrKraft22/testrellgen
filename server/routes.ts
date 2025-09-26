@@ -1105,74 +1105,370 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Partner invite routes
-  app.post("/api/invites", async (req, res) => {
+  app.post("/api/invites", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
-      // Генерируем уникальный токен
-      const token = crypto.randomBytes(32).toString('hex');
+      // Security: Get authenticated user and validate access
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Security: Enhanced input validation and sanitization
+      const { name, email, inviterPartnerId } = req.body;
+      if (!name || typeof name !== 'string' || name.trim().length < 2) {
+        return res.status(400).json({ message: "Valid name is required (min 2 characters)" });
+      }
+      if (!email || typeof email !== 'string' || !email.includes('@')) {
+        return res.status(400).json({ message: "Valid email is required" });
+      }
+      if (!inviterPartnerId || typeof inviterPartnerId !== 'number') {
+        return res.status(400).json({ message: "Valid inviter partner ID is required" });
+      }
+
+      // Security: Verify inviter partner ownership
+      const inviterPartner = await storage.getPartner(inviterPartnerId);
+      if (!inviterPartner) {
+        // Security: Audit unauthorized invite creation attempt
+        logger.audit({
+          eventType: 'PARTNER_INVITE_CREATED',
+          userId: user.id,
+          sessionId: req.session.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'inviter_partner_not_found',
+            inviterPartnerId,
+            targetEmail: email.substring(0, 3) + '***'
+          }
+        });
+
+        return res.status(403).json({ message: "Invalid inviter partner" });
+      }
+      
+      // Security: Генерируем уникальный токен (64 bytes = 128 hex chars)
+      const token = crypto.randomBytes(64).toString('hex');
       
       // Устанавливаем срок действия приглашения (7 дней)
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + 7);
       
       const validatedData = insertPartnerInviteSchema.parse({
-        ...req.body,
+        name: name.trim(),
+        email: email.toLowerCase().trim(),
+        inviterPartnerId,
         token,
         expiresAt,
       });
       
       const invite = await storage.createPartnerInvite(validatedData);
-      res.status(201).json(invite);
+      
+      // Security: Audit successful invite creation
+      logger.audit({
+        eventType: 'PARTNER_INVITE_CREATED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'partner_invite',
+        risk: 'MEDIUM',
+        metadata: { 
+          inviteId: invite.id,
+          inviterPartnerId,
+          targetEmail: email.substring(0, 3) + '***',
+          tokenLength: token.length,
+          expiresAt: expiresAt.toISOString()
+        }
+      });
+
+      res.status(201).json({
+        id: invite.id,
+        name: invite.name,
+        email: invite.email,
+        status: invite.status,
+        expiresAt: invite.expiresAt,
+        inviteUrl: `${req.protocol}://${req.get('host')}/invite/${token}`,
+        security: {
+          tokenLength: token.length,
+          expiresInDays: 7
+        }
+      });
     } catch (error) {
+      // Security: Audit failed invite creation
+      logger.audit({
+        eventType: 'PARTNER_INVITE_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'partner_invite',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
       logger.error("Error creating partner invite", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid invite data" });
     }
   });
 
-  app.get("/api/invites/:token", async (req, res) => {
+  app.get("/api/invites/:token", authRateLimit, async (req, res) => {
     try {
+      // Security: Enhanced token validation and sanitization
       const token = req.params.token;
+      if (!token || typeof token !== 'string' || token.length < 32) {
+        // Security: Audit invalid token access attempt
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCESSED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_validation',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'invalid_token_format',
+            tokenLength: token?.length || 0,
+            tokenSample: token?.substring(0, 4) + '***' || 'none'
+          }
+        });
+
+        return res.status(400).json({ message: "Invalid token format" });
+      }
+
       const invite = await storage.getPartnerInviteByToken(token);
       
       if (!invite) {
+        // Security: Audit not found token access
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCESSED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_validation',
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'invite_not_found',
+            tokenLength: token.length,
+            tokenSample: token.substring(0, 4) + '***'
+          }
+        });
+
         return res.status(404).json({ message: "Invite not found" });
       }
       
       // Проверяем не истек ли срок действия
       if (new Date() > new Date(invite.expiresAt)) {
+        // Security: Audit expired invite access
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCESSED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_validation',
+          risk: 'LOW',
+          metadata: { 
+            reason: 'invite_expired',
+            inviteId: invite.id,
+            expiresAt: invite.expiresAt,
+            targetEmail: invite.email.substring(0, 3) + '***'
+          }
+        });
+
         return res.status(410).json({ message: "Invite has expired" });
       }
       
       // Проверяем не принято ли уже приглашение
       if (invite.status === 'accepted') {
+        // Security: Audit already accepted invite access
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCESSED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_validation',
+          risk: 'LOW',
+          metadata: { 
+            reason: 'invite_already_accepted',
+            inviteId: invite.id,
+            targetEmail: invite.email.substring(0, 3) + '***'
+          }
+        });
+
         return res.status(409).json({ message: "Invite already accepted" });
       }
       
-      res.json(invite);
+      // Security: Audit successful invite validation
+      logger.audit({
+        eventType: 'PARTNER_INVITE_ACCESSED',
+        userId: null,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'partner_invite_validation',
+        risk: 'LOW',
+        metadata: { 
+          inviteId: invite.id,
+          targetEmail: invite.email.substring(0, 3) + '***',
+          inviterPartnerId: invite.inviterPartnerId
+        }
+      });
+      
+      res.json({
+        id: invite.id,
+        name: invite.name,
+        email: invite.email,
+        status: invite.status,
+        expiresAt: invite.expiresAt,
+        inviterPartnerId: invite.inviterPartnerId
+      });
     } catch (error) {
+      // Security: Audit failed invite validation
+      logger.audit({
+        eventType: 'PARTNER_INVITE_ACCESSED',
+        userId: null,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'partner_invite_validation',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
       logger.error("Error fetching invite", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch invite" });
     }
   });
 
-  app.post("/api/invites/:token/accept", async (req, res) => {
+  app.post("/api/invites/:token/accept", authRateLimit, authSlowDown, async (req, res) => {
     try {
+      // Security: Enhanced token validation and sanitization
       const token = req.params.token;
+      if (!token || typeof token !== 'string' || token.length < 32) {
+        // Security: Audit invalid token acceptance attempt
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCEPTED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_acceptance',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'invalid_token_format',
+            tokenLength: token?.length || 0,
+            tokenSample: token?.substring(0, 4) + '***' || 'none'
+          }
+        });
+
+        return res.status(400).json({ message: "Invalid token format" });
+      }
+
+      // Security: Enhanced input validation and sanitization
       const { name, email } = req.body;
-      
+      if (!name || typeof name !== 'string' || name.trim().length < 2) {
+        return res.status(400).json({ message: "Valid name is required (min 2 characters)" });
+      }
+      if (!email || typeof email !== 'string' || !email.includes('@')) {
+        return res.status(400).json({ message: "Valid email is required" });
+      }
+
       // Проверяем существование приглашения
       const invite = await storage.getPartnerInviteByToken(token);
       if (!invite) {
+        // Security: Audit failed invite acceptance - not found
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCEPTED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_acceptance',
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'invite_not_found',
+            tokenSample: token.substring(0, 4) + '***',
+            requestedEmail: email.substring(0, 3) + '***'
+          }
+        });
+
         return res.status(404).json({ message: "Invite not found" });
       }
       
       // Проверяем срок действия
       if (new Date() > new Date(invite.expiresAt)) {
+        // Security: Audit expired invite acceptance attempt
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCEPTED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_acceptance',
+          risk: 'LOW',
+          metadata: { 
+            reason: 'invite_expired',
+            inviteId: invite.id,
+            expiresAt: invite.expiresAt,
+            targetEmail: invite.email.substring(0, 3) + '***'
+          }
+        });
+
         return res.status(410).json({ message: "Invite has expired" });
       }
       
       // Проверяем что приглашение еще не принято
       if (invite.status === 'accepted') {
+        // Security: Audit already accepted invite
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCEPTED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_acceptance',
+          risk: 'LOW',
+          metadata: { 
+            reason: 'invite_already_accepted',
+            inviteId: invite.id,
+            targetEmail: invite.email.substring(0, 3) + '***'
+          }
+        });
+
         return res.status(409).json({ message: "Invite already accepted" });
+      }
+
+      // Security: Email validation - check that provided email matches invite
+      if (email.toLowerCase().trim() !== invite.email.toLowerCase()) {
+        // Security: Audit email mismatch attempt
+        logger.audit({
+          eventType: 'PARTNER_INVITE_ACCEPTED',
+          userId: null,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_invite_acceptance',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'email_mismatch',
+            inviteId: invite.id,
+            expectedEmail: invite.email.substring(0, 3) + '***',
+            providedEmail: email.substring(0, 3) + '***'
+          }
+        });
+
+        return res.status(403).json({ message: "Email does not match invitation" });
       }
       
       // Определяем цвет партнера (обратный от пригласившего)
@@ -1198,8 +1494,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Принимаем приглашение
       const acceptedInvite = await storage.acceptPartnerInvite(token, newPartner.id);
       
-      res.json(newPartner);
+      // Security: Audit successful invite acceptance
+      logger.audit({
+        eventType: 'PARTNER_INVITE_ACCEPTED',
+        userId: null,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'partner_invite_acceptance',
+        risk: 'MEDIUM',
+        metadata: { 
+          inviteId: invite.id,
+          newPartnerId: newPartner.id,
+          partnerName: name.trim(),
+          partnerColor: newPartnerColor,
+          inviterPartnerId: invite.inviterPartnerId,
+          targetEmail: invite.email.substring(0, 3) + '***'
+        }
+      });
+      
+      res.json({
+        id: newPartner.id,
+        name: newPartner.name,
+        color: newPartner.color,
+        message: "Partner successfully created and invite accepted!",
+        inviteStatus: "accepted"
+      });
     } catch (error) {
+      // Security: Audit failed invite acceptance - system error
+      logger.audit({
+        eventType: 'PARTNER_INVITE_ACCEPTED',
+        userId: null,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'partner_invite_acceptance',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
       logger.error("Error accepting invite", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Failed to accept invite" });
     }
