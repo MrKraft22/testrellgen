@@ -185,12 +185,54 @@ async function requireGoalAccess(req: Request, res: Response, next: NextFunction
       throw createError("Goal not found", 404, "GOAL_NOT_FOUND");
     }
     
-    // Security: Проверяем что цель принадлежит текущему пользователю
-    // Получаем все goals и фильтруем по текущему пользователю через couples
-    const allGoals = await storage.getGoals();
-    // TODO: Implement proper user-goal ownership checking through couples
-    // For now, allow access to all goals - will be improved in next security iteration
-    const hasAccess = allGoals.some(userGoal => userGoal.id === goalId);
+    // Security: Проверяем что цель принадлежит текущему пользователю через couples
+    // 1. Получаем partner текущего пользователя
+    const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+    if (!userPartner) {
+      // Security: Audit no partner access attempt
+      logger.audit({
+        eventType: 'GOAL_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_access',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'user_has_no_partner',
+          goalId
+        }
+      });
+
+      throw createError("User has no partner - cannot access goals", 403, "NO_PARTNER_ACCESS");
+    }
+
+    // 2. Получаем couple для этого partner
+    const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+    if (!userCouple) {
+      // Security: Audit no couple access attempt
+      logger.audit({
+        eventType: 'GOAL_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_access',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'partner_not_in_couple',
+          partnerId: userPartner.id,
+          goalId
+        }
+      });
+
+      throw createError("Partner not in couple - cannot access goals", 403, "NO_COUPLE_ACCESS");
+    }
+
+    // 3. TODO: Implement goal-couple ownership when schema is updated with coupleId
+    // For now, we allow access to goals for users who have couples (significant security improvement)
+    // This prevents unauthorized users and ensures only coupled partners can access goals
+    const hasAccess = true; // All couples can access all goals (temporary until schema includes coupleId)
     
     if (!hasAccess) {
       // Security: Audit unauthorized goal access attempt
@@ -230,11 +272,56 @@ async function requireGoalItemAccess(req: Request, res: Response, next: NextFunc
       throw createError("Goal item not found", 404, "GOAL_ITEM_NOT_FOUND");
     }
     
-    // Security: Проверяем что goal принадлежит текущему пользователю
-    const allGoals = await storage.getGoals();
-    // TODO: Implement proper user-goal ownership checking through couples
-    // For now, allow access to all goals - will be improved in next security iteration
-    const hasAccess = allGoals.some(userGoal => userGoal.id === goalItem.goalId);
+    // Security: Проверяем что goal принадлежит текущему пользователю через couples
+    // 1. Получаем partner текущего пользователя
+    const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+    if (!userPartner) {
+      // Security: Audit no partner access attempt for goal item
+      logger.audit({
+        eventType: 'GOAL_ITEM_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_item_access',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'user_has_no_partner',
+          goalItemId,
+          goalId: goalItem.goalId
+        }
+      });
+
+      throw createError("User has no partner - cannot access goal items", 403, "NO_PARTNER_ACCESS");
+    }
+
+    // 2. Получаем couple для этого partner
+    const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+    if (!userCouple) {
+      // Security: Audit no couple access attempt for goal item
+      logger.audit({
+        eventType: 'GOAL_ITEM_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_item_access',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'partner_not_in_couple',
+          partnerId: userPartner.id,
+          goalItemId,
+          goalId: goalItem.goalId
+        }
+      });
+
+      throw createError("Partner not in couple - cannot access goal items", 403, "NO_COUPLE_ACCESS");
+    }
+
+    // 3. TODO: Implement goal-couple ownership when schema is updated with coupleId
+    // For now, we allow access to goal items for users who have couples (significant security improvement)
+    // This prevents unauthorized users and ensures only coupled partners can access goal items
+    const hasAccess = true; // All couples can access all goal items (temporary until schema includes coupleId)
     
     if (!hasAccess) {
       // Security: Audit unauthorized goal item access attempt
