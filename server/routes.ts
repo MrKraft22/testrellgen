@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
-import { logger } from "./logger";
+import { logger, requestLogger } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema } from "@shared/schema";
 
@@ -148,7 +148,7 @@ async function requireTransactionAccess(req: Request, res: Response, next: NextF
 function allowOnlyGet() {
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== 'GET') {
-      logger.warn('Method not allowed on health endpoint', undefined, {
+      logger.warn('Method not allowed on health endpoint', {
         method: req.method,
         path: req.path,
         ip: req.ip,
@@ -167,7 +167,7 @@ function allowOnlyGet() {
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Request logging middleware - должен быть первым
-  app.use(logger.requestLogger());
+  app.use(requestLogger());
   
   // Metrics middleware - должен быть одним из первых
   app.use(metricsMiddleware());
@@ -362,12 +362,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         message: "Onboarding status updated" 
       });
     } catch (validationError) {
-      if (validationError.name === 'ZodError') {
+      if (validationError instanceof Error && validationError.name === 'ZodError') {
         throw createError(
           "Invalid onboarding data format",
           400,
           "VALIDATION_ERROR",
-          validationError.errors
+          (validationError as any).errors
         );
       }
       throw validationError;
