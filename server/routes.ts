@@ -229,10 +229,48 @@ async function requireGoalAccess(req: Request, res: Response, next: NextFunction
       throw createError("Partner not in couple - cannot access goals", 403, "NO_COUPLE_ACCESS");
     }
 
-    // 3. TODO: Implement goal-couple ownership when schema is updated with coupleId
-    // For now, we allow access to goals for users who have couples (significant security improvement)
-    // This prevents unauthorized users and ensures only coupled partners can access goals
-    const hasAccess = true; // All couples can access all goals (temporary until schema includes coupleId)
+    // 3. REAL ownership validation: Проверяем что goal принадлежит couple пользователя
+    if (goal.coupleId === null) {
+      // Goal без coupleId (legacy data) - apply temporary access for coupled users
+      // Security: Audit legacy goal access
+      logger.audit({
+        eventType: 'LEGACY_GOAL_ACCESS',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'goal_access',
+        risk: 'LOW',
+        metadata: { 
+          reason: 'legacy_goal_without_couple_id',
+          goalId,
+          userCoupleId: userCouple.id
+        }
+      });
+      // Allow access to legacy goals for any coupled user (backward compatibility)
+    } else if (goal.coupleId !== userCouple.id) {
+      // Goal принадлежит другой couple - DENY ACCESS
+      logger.audit({
+        eventType: 'GOAL_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_access',
+        risk: 'HIGH',
+        metadata: { 
+          reason: 'goal_belongs_to_different_couple',
+          goalId,
+          goalCoupleId: goal.coupleId,
+          userCoupleId: userCouple.id
+        }
+      });
+
+      throw createError("Access denied - goal belongs to different couple", 403, "WRONG_COUPLE_ACCESS");
+    }
+
+    // Goal принадлежит правильной couple или legacy goal - ALLOW ACCESS
+    const hasAccess = true;
     
     if (!hasAccess) {
       // Security: Audit unauthorized goal access attempt
@@ -1054,8 +1092,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/goals", requireAuth, async (req, res) => {
     try {
+      // Security: Проверяем что user имеет partner и couple для создания goals
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        // Security: Audit goal creation attempt without partner
+        logger.audit({
+          eventType: 'GOAL_CREATION_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'goal_creation',
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'user_has_no_partner'
+          }
+        });
+
+        return res.status(403).json({ message: "User has no partner - cannot create goals" });
+      }
+
+      // Получаем couple для этого partner
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+      if (!userCouple) {
+        // Security: Audit goal creation attempt without couple
+        logger.audit({
+          eventType: 'GOAL_CREATION_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'goal_creation',
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'partner_not_in_couple',
+            partnerId: userPartner.id
+          }
+        });
+
+        return res.status(403).json({ message: "Partner not in couple - cannot create goals" });
+      }
+
+      // Валидируем данные и автоматически добавляем coupleId
       const validatedData = insertGoalSchema.parse(req.body);
-      const goal = await storage.createGoal(validatedData);
+      const goalWithCouple = {
+        ...validatedData,
+        coupleId: userCouple.id, // Автоматически устанавливаем ownership
+      };
+
+      const goal = await storage.createGoal(goalWithCouple);
+
+      // Security: Audit successful goal creation
+      logger.audit({
+        eventType: 'GOAL_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'goal_creation',
+        risk: 'LOW',
+        metadata: { 
+          goalId: goal.id,
+          coupleId: userCouple.id,
+          goalName: goal.name
+        }
+      });
+
       res.status(201).json(goal);
     } catch (error) {
       logger.error("Error creating goal", error instanceof Error ? error : new Error(String(error)));

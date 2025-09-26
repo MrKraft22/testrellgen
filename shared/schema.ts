@@ -38,6 +38,7 @@ export const partners = pgTable("partners", {
 
 export const goals = pgTable("goals", {
   id: serial("id").primaryKey(),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   description: text("description"),
   targetDate: text("target_date").notNull(),
