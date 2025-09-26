@@ -511,7 +511,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
-      logger.error("Login error", error);
+      logger.error("Login error", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Login failed" });
     }
   });
@@ -573,7 +573,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         partner: { id: partner.id, name: partner.name, color: partner.color }
       });
     } catch (error) {
-      logger.error("Auth check error", error);
+      logger.error("Auth check error", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Authentication check failed" });
     }
   });
@@ -592,7 +592,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         message: "Use this token only for Telegram bot authentication"
       });
     } catch (error) {
-      logger.error("Telegram token request error", error);
+      logger.error("Telegram token request error", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to get Telegram token" });
     }
   });
@@ -666,7 +666,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.getPartnerByUserId(req.session.userId!);
       res.json(partner ? [partner] : []);
     } catch (error) {
-      logger.error("Error fetching partners", error);
+      logger.error("Error fetching partners", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch partners" });
     }
   });
@@ -676,7 +676,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Партнер уже проверен в middleware
       res.json((req as any).partner);
     } catch (error) {
-      logger.error("Error fetching partner", error);
+      logger.error("Error fetching partner", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch partner" });
     }
   });
@@ -696,7 +696,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.createPartner(validatedData);
       res.status(201).json(partner);
     } catch (error) {
-      logger.error("Error creating partner", error);
+      logger.error("Error creating partner", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid partner data" });
     }
   });
@@ -708,7 +708,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.updatePartner(id, validatedData);
       res.json(partner);
     } catch (error) {
-      logger.error("Error updating partner", error);
+      logger.error("Error updating partner", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid partner data" });
     }
   });
@@ -719,7 +719,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goals = await storage.getGoals();
       res.json(goals);
     } catch (error) {
-      logger.error("Error fetching goals", error);
+      logger.error("Error fetching goals", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch goals" });
     }
   });
@@ -733,7 +733,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(goal);
     } catch (error) {
-      logger.error("Error fetching goal", error);
+      logger.error("Error fetching goal", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch goal" });
     }
   });
@@ -744,7 +744,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goal = await storage.createGoal(validatedData);
       res.status(201).json(goal);
     } catch (error) {
-      logger.error("Error creating goal", error);
+      logger.error("Error creating goal", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid goal data" });
     }
   });
@@ -756,7 +756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goal = await storage.updateGoal(id, validatedData);
       res.json(goal);
     } catch (error) {
-      logger.error("Error updating goal", error);
+      logger.error("Error updating goal", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid goal data" });
     }
   });
@@ -767,7 +767,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteGoal(id);
       res.status(204).send();
     } catch (error) {
-      logger.error("Error deleting goal", error);
+      logger.error("Error deleting goal", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to delete goal" });
     }
   });
@@ -779,7 +779,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const items = await storage.getGoalItems(goalId);
       res.json(items);
     } catch (error) {
-      logger.error("Error fetching goal items", error);
+      logger.error("Error fetching goal items", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch goal items" });
     }
   });
@@ -794,7 +794,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const item = await storage.createGoalItem(validatedData);
       res.status(201).json(item);
     } catch (error) {
-      logger.error("Error creating goal item", error);
+      logger.error("Error creating goal item", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid goal item data" });
     }
   });
@@ -806,7 +806,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const item = await storage.updateGoalItem(id, validatedData);
       res.json(item);
     } catch (error) {
-      logger.error("Error updating goal item", error);
+      logger.error("Error updating goal item", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid goal item data" });
     }
   });
@@ -817,7 +817,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteGoalItem(id);
       res.status(204).send();
     } catch (error) {
-      logger.error("Error deleting goal item", error);
+      logger.error("Error deleting goal item", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to delete goal item" });
     }
   });
@@ -834,7 +834,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       res.json(transactions);
     } catch (error) {
-      logger.error("Error fetching daily transactions", error);
+      logger.error("Error fetching daily transactions", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch daily transactions" });
     }
   });
@@ -849,7 +849,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transaction = await storage.createDailyTransaction(validatedData);
       res.status(201).json(transaction);
     } catch (error) {
-      logger.error("Error creating daily transaction", error);
+      logger.error("Error creating daily transaction", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid transaction data" });
     }
   });
@@ -861,7 +861,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transaction = await storage.updateDailyTransaction(id, validatedData);
       res.json(transaction);
     } catch (error) {
-      logger.error("Error updating daily transaction", error);
+      logger.error("Error updating daily transaction", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid transaction data" });
     }
   });
@@ -872,7 +872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteDailyTransaction(id);
       res.status(204).send();
     } catch (error) {
-      logger.error("Error deleting daily transaction", error);
+      logger.error("Error deleting daily transaction", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to delete daily transaction" });
     }
   });
@@ -896,7 +896,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const invite = await storage.createPartnerInvite(validatedData);
       res.status(201).json(invite);
     } catch (error) {
-      logger.error("Error creating partner invite", error);
+      logger.error("Error creating partner invite", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Invalid invite data" });
     }
   });
@@ -922,7 +922,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(invite);
     } catch (error) {
-      logger.error("Error fetching invite", error);
+      logger.error("Error fetching invite", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch invite" });
     }
   });
@@ -973,7 +973,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(newPartner);
     } catch (error) {
-      logger.error("Error accepting invite", error);
+      logger.error("Error accepting invite", error instanceof Error ? error : new Error(String(error)));
       res.status(400).json({ message: "Failed to accept invite" });
     }
   });
@@ -984,7 +984,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const invites = await storage.getPartnerInvites(partnerId);
       res.json(invites);
     } catch (error) {
-      logger.error("Error fetching partner invites", error);
+      logger.error("Error fetching partner invites", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch partner invites" });
     }
   });
