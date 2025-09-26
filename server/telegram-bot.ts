@@ -201,6 +201,204 @@ export function initializeTelegramBot() {
     }
   });
 
+  // Команда /help для справки
+  bot.onText(/\/help/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const isAuthenticated = telegramUserMap.has(telegramUserId);
+    
+    const helpMessage = isAuthenticated 
+      ? `📚 Справка по командам TogetherBudget:
+
+📝 **Добавление расходов:**
+• "кофе 200₽" или "coffee $5"
+• "продукты 1500 рублей"
+• "потратил 20 долларов на такси"
+• 🎙️ Голосовые сообщения
+
+💡 **Команды:**
+/status - статус аккаунта
+/stats - статистика за сегодня
+/week - статистика за неделю
+/help - эта справка
+
+💱 **Валюты:** поддерживаются ₽ (рубли) и $ (доллары)
+🔄 **Конвертация:** автоматическая по текущему курсу`
+      : `📚 Справка по TogetherBudget:
+
+🔐 **Для начала работы:**
+1. Войдите на сайт TogetherBudget
+2. Скопируйте токен авторизации  
+3. Используйте /auth <токен>
+
+📝 **После авторизации:**
+• Отправляйте расходы: "кофе 200₽"
+• Используйте голосовые сообщения
+• Просматривайте статистику: /stats
+
+❓ **Нужна помощь?** Напишите /help после авторизации`;
+
+    bot.sendMessage(chatId, helpMessage);
+  });
+
+  // Команда /status для проверки статуса
+  bot.onText(/\/status/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, `❌ Вы не авторизованы
+      
+🔐 Для авторизации:
+1. Получите токен в веб-приложении
+2. Используйте /auth <токен>`);
+      return;
+    }
+    
+    try {
+      const user = await storage.getUser(appUserId);
+      const partner = await storage.getPartnerByUserId(appUserId);
+      
+      if (!user) {
+        telegramUserMap.delete(telegramUserId);
+        bot.sendMessage(chatId, '❌ Пользователь не найден. Повторите авторизацию.');
+        return;
+      }
+      
+      const statusMessage = `✅ Статус аккаунта:
+
+👤 Email: ${user.email}
+💼 Партнер: ${partner ? partner.name : 'Не создан'}
+🔗 Telegram: подключен
+
+${partner ? '📝 Готов к добавлению расходов!' : '⚠️ Создайте профиль партнера в веб-приложении'}`;
+
+      bot.sendMessage(chatId, statusMessage);
+      
+    } catch (error) {
+      logger.error('Error checking status', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при проверке статуса');
+    }
+  });
+
+  // Команда /stats для статистики за сегодня
+  bot.onText(/\/stats/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const transactions = await storage.getDailyTransactions(partner.id, today, today);
+      
+      const expenses = transactions.filter(t => t.type === 'expense');
+      const incomes = transactions.filter(t => t.type === 'income');
+      
+      const totalExpenses = expenses.reduce((sum, t) => sum + Number(t.amount), 0);
+      const totalIncomes = incomes.reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      const statsMessage = `📊 Статистика за сегодня (${today}):
+
+💸 **Расходы:** $${totalExpenses.toFixed(2)} (${expenses.length} транзакций)
+💰 **Доходы:** $${totalIncomes.toFixed(2)} (${incomes.length} транзакций)
+📈 **Баланс:** $${(totalIncomes - totalExpenses).toFixed(2)}
+
+${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${expenses.slice(-3).map(t => `\n• $${Number(t.amount).toFixed(2)} - ${t.description}`).join('')}`;
+
+      bot.sendMessage(chatId, statsMessage);
+      
+    } catch (error) {
+      logger.error('Error getting stats', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении статистики');
+    }
+  });
+
+  // Команда /week для статистики за неделю
+  bot.onText(/\/week/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const today = new Date();
+      const weekAgo = new Date(today);
+      weekAgo.setDate(today.getDate() - 7);
+      
+      const startDate = weekAgo.toISOString().split('T')[0];
+      const endDate = today.toISOString().split('T')[0];
+      
+      const transactions = await storage.getDailyTransactions(partner.id, startDate, endDate);
+      
+      const expenses = transactions.filter(t => t.type === 'expense');
+      const incomes = transactions.filter(t => t.type === 'income');
+      
+      const totalExpenses = expenses.reduce((sum, t) => sum + Number(t.amount), 0);
+      const totalIncomes = incomes.reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      // Группировка по категориям
+      const expensesByCategory = expenses.reduce((acc, t) => {
+        const category = t.category || 'Разное';
+        acc[category] = (acc[category] || 0) + Number(t.amount);
+        return acc;
+      }, {} as Record<string, number>);
+      
+      const topCategories = Object.entries(expensesByCategory)
+        .sort(([,a], [,b]) => b - a)
+        .slice(0, 3);
+      
+      const statsMessage = `📊 Статистика за неделю (${startDate} - ${endDate}):
+
+💸 **Расходы:** $${totalExpenses.toFixed(2)} (${expenses.length} транзакций)
+💰 **Доходы:** $${totalIncomes.toFixed(2)} (${incomes.length} транзакций)
+📈 **Баланс:** $${(totalIncomes - totalExpenses).toFixed(2)}
+
+📊 **Топ категории расходов:**${topCategories.map(([cat, amount]) => `\n• ${cat}: $${amount.toFixed(2)}`).join('')}
+
+📅 **Средний расход в день:** $${(totalExpenses / 7).toFixed(2)}`;
+
+      bot.sendMessage(chatId, statsMessage);
+      
+    } catch (error) {
+      logger.error('Error getting week stats', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении статистики за неделю');
+    }
+  });
+
 
   // Обработчик текстовых сообщений
   bot.on('message', async (msg) => {
@@ -587,7 +785,21 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 
   } catch (error) {
     logger.error('Error processing expense message', error instanceof Error ? error : new Error(String(error)));
-    bot.sendMessage(chatId, '❌ Ошибка при сохранении расхода. Попробуйте еще раз.');
+    
+    // Более информативная обработка ошибок для пользователя
+    let errorMessage = '❌ Ошибка при сохранении расхода. Попробуйте еще раз.';
+    
+    if (error instanceof Error) {
+      if (error.message.includes('validation')) {
+        errorMessage = '❌ Ошибка валидации данных. Проверьте корректность суммы и описания.';
+      } else if (error.message.includes('database') || error.message.includes('connect')) {
+        errorMessage = '❌ Проблема с базой данных. Попробуйте через несколько минут.';
+      } else if (error.message.includes('rate limit')) {
+        errorMessage = '❌ Слишком много запросов. Подождите немного и попробуйте снова.';
+      }
+    }
+    
+    bot.sendMessage(chatId, errorMessage);
   }
 }
 

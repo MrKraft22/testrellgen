@@ -15,6 +15,9 @@ declare module 'express-session' {
 
 const app = express();
 
+// Security: Настройка trust proxy для корректной работы с reverse proxy и rate limiting
+app.set('trust proxy', 1);
+
 // Security: Request size limits to prevent DoS attacks
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));

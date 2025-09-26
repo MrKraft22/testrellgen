@@ -191,6 +191,9 @@ export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions
   updatedAt: true,
 }).extend({
   amount: z.number().positive("Сумма должна быть положительной"),
+  // Исправляем типы для валютных полей - принимаем числа и конвертируем в строки
+  originalAmount: z.number().optional().transform(val => val?.toString()),
+  exchangeRate: z.number().positive().optional().transform(val => val?.toString()),
 });
 
 export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit({
