@@ -2,11 +2,12 @@ import TelegramBot from 'node-telegram-bot-api';
 import { storage } from './storage';
 import { insertDailyTransactionSchema } from '@shared/schema';
 import { convertRubToUsd, convertUsdToRub, getExchangeRateInfo } from './currency-service';
+import { logger } from './logger';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
 if (!token) {
-  console.error('TELEGRAM_BOT_TOKEN not found in environment variables');
+  logger.error('TELEGRAM_BOT_TOKEN not found in environment variables');
   process.exit(1);
 }
 
@@ -38,9 +39,9 @@ function startPolling() {
     bot.startPolling();
     isPollingStarted = true;
     restartAttempts = 0;
-    console.log('✅ Telegram bot polling started');
+    logger.info('Telegram bot polling started');
   } catch (error) {
-    console.error('Failed to start polling:', error);
+    logger.error('Failed to start polling', error instanceof Error ? error : new Error(String(error)));
     scheduleRestart();
   }
 }
@@ -52,24 +53,24 @@ function stopPolling() {
   try {
     bot.stopPolling();
     isPollingStarted = false;
-    console.log('🔄 Telegram bot polling stopped');
+    logger.info('Telegram bot polling stopped');
   } catch (error) {
-    console.error('Error stopping polling:', error);
+    logger.error('Error stopping polling', error instanceof Error ? error : new Error(String(error)));
   }
 }
 
 // Функция для планирования перезапуска
 function scheduleRestart() {
   if (restartAttempts >= MAX_RESTART_ATTEMPTS) {
-    console.error(`❌ Максимальное количество попыток перезапуска (${MAX_RESTART_ATTEMPTS}) превышено. Остановка бота.`);
+    logger.error(`Максимальное количество попыток перезапуска (${MAX_RESTART_ATTEMPTS}) превышено. Остановка бота.`);
     return;
   }
   
   restartAttempts++;
-  console.log(`🔄 Планируется перезапуск бота через ${RESTART_DELAY}ms (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
+  logger.info(`Планируется перезапуск бота через ${RESTART_DELAY}ms (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
   
   setTimeout(() => {
-    console.log(`🔄 Перезапуск бота (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
+    logger.info(`Перезапуск бота (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
     stopPolling();
     
     // Небольшая задержка между остановкой и запуском
@@ -81,7 +82,7 @@ function scheduleRestart() {
 
 // Инициализация бота
 export function initializeTelegramBot() {
-  console.log('🤖 Telegram bot initialized');
+  logger.info('Telegram bot initialized');
   
   // Загружаем существующие связи пользователей с Telegram
   loadExistingTelegramUsers();
@@ -195,7 +196,7 @@ export function initializeTelegramBot() {
       }
       
     } catch (error) {
-      console.error('Ошибка при авторизации:', error);
+      logger.error('Ошибка при авторизации', error instanceof Error ? error : new Error(String(error)));
       bot.sendMessage(chatId, "❌ Ошибка при авторизации. Попробуйте еще раз.");
     }
   });
@@ -290,14 +291,14 @@ export function initializeTelegramBot() {
 
   // Обработчик остановки polling
   bot.on('polling_stop', () => {
-    console.log('🔄 Telegram bot polling stopped');
+    logger.info('Telegram bot polling stopped');
     isPollingStarted = false;
   });
 
   // Запускаем polling
   startPolling();
   
-  console.log('✅ Telegram bot is running and listening for messages');
+  logger.info('Telegram bot is running and listening for messages');
 }
 
 // Заглушка для обработки голосовых сообщений
@@ -320,30 +321,47 @@ async function processMockVoice(): Promise<string | null> {
   return mockPhrases[Math.floor(Math.random() * mockPhrases.length)];
 }
 
-// Улучшенный парсинг сообщения для извлечения суммы, описания и валюты
+// Security: DoS-protected парсинг сообщения для извлечения суммы, описания и валюты
 function parseExpenseMessage(text: string): { amount: number; description: string; currency: 'USD' | 'RUB' } | null {
-  // Убираем лишние пробелы
-  const cleanText = text.trim();
+  // Security: Input length limit protection against memory exhaustion attacks
+  const MAX_MESSAGE_LENGTH = 1000;
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    logger.warn(`Message too long: ${text.length} characters, truncating to ${MAX_MESSAGE_LENGTH}`);
+    text = text.substring(0, MAX_MESSAGE_LENGTH);
+  }
+
+  // Security: Input sanitization to prevent injection attacks  
+  const sanitizedText = text.replace(/[<>]/g, '');
+  const cleanText = sanitizedText.trim();
+
+  // Security: Empty or too short message check
+  if (cleanText.length < 1) {
+    return null;
+  }
   
-  // Паттерны для поиска сумм с поддержкой разных валют
+  // Security: DoS-safe паттерны для поиска сумм (защита от ReDoS атак)
   const patterns = [
-    // Доллары: "$200", "200$", "200 долларов", "200 usd"
-    { regex: /(\d+(?:[.,]\d+)?)\s*(?:\$|долларов?|долл\.?|usd|USD)/gi, currency: 'USD' as const },
-    { regex: /\$\s*(\d+(?:[.,]\d+)?)/gi, currency: 'USD' as const },
+    // Доллары: "$200", "200$", "200 долларов", "200 usd" (simplified regex to prevent ReDoS)
+    { regex: /(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
+    { regex: /\$\s*(\d+(?:[.,]\d{1,2})?)/gi, currency: 'USD' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|долл|usd)/gi, currency: 'USD' as const },
     
-    // Рубли: "200₽", "1500 рублей", "50 руб"
-    { regex: /(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)/gi, currency: 'RUB' as const },
+    // Рубли: "200₽", "1500 рублей", "50 руб" (simplified regex)
+    { regex: /(\d+(?:[.,]\d{1,2})?)\s*₽/gi, currency: 'RUB' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?)\s*(?:рублей|руб)/gi, currency: 'RUB' as const },
     
-    // "потратил/заплатил/купил X долларов/рублей"
-    { regex: /(?:потратил[а]?|заплатил[а]?|купил[а]?)\s+(\d+(?:[.,]\d+)?)\s*(?:долларов?|долл\.?|\$|usd|USD)/gi, currency: 'USD' as const },
-    { regex: /(?:потратил[а]?|заплатил[а]?|купил[а]?)\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?/gi, currency: 'RUB' as const },
+    // "потратил/заплатил/купил X долларов/рублей" (safe patterns)
+    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
+    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|usd)/gi, currency: 'USD' as const },
+    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:₽|рублей|руб)/gi, currency: 'RUB' as const },
     
-    // "за X долларов/рублей"
-    { regex: /за\s+(\d+(?:[.,]\d+)?)\s*(?:долларов?|долл\.?|\$|usd|USD)/gi, currency: 'USD' as const },
-    { regex: /за\s+(\d+(?:[.,]\d+)?)\s*(?:₽|руб\.?|рублей?|р\.?)?/gi, currency: 'RUB' as const },
+    // "за X долларов/рублей" (safe patterns)
+    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
+    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|usd)/gi, currency: 'USD' as const },
+    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*(?:₽|рублей|руб)/gi, currency: 'RUB' as const },
     
-    // Просто числа (по умолчанию считаем рублями для обратной совместимости)
-    { regex: /^(\d+(?:[.,]\d+)?)\s+|(\d+(?:[.,]\d+)?)\s*$/g, currency: 'RUB' as const }
+    // Просто числа (simplified safe pattern)
+    { regex: /^(\d+(?:[.,]\d{1,2})?)\s*$/g, currency: 'RUB' as const }
   ];
 
   let amount: number | null = null;
@@ -351,15 +369,30 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
   let description = cleanText;
   let matchedPattern = '';
 
-  // Ищем сумму по паттернам
+  // Security: Timeout protection for parsing operations to prevent DoS
+  const PARSING_TIMEOUT = 5000; // 5 seconds max
+  const startTime = Date.now();
+
+  // Ищем сумму по паттернам with timeout protection
   for (const pattern of patterns) {
+    // Security: Check timeout to prevent infinite processing
+    if (Date.now() - startTime > PARSING_TIMEOUT) {
+      logger.warn('Parsing timeout exceeded, aborting operation');
+      return null;
+    }
+
     pattern.regex.lastIndex = 0;
     const match = pattern.regex.exec(cleanText);
     if (match) {
       // Берем первое непустое значение из групп захвата
       const amountStr = match[1] || match[2];
       if (amountStr) {
-        amount = parseFloat(amountStr.replace(',', '.'));
+        // Security: Validate numeric input to prevent overflow
+        const parsedAmount = parseFloat(amountStr.replace(',', '.'));
+        if (isNaN(parsedAmount) || parsedAmount < 0 || parsedAmount > 1000000) {
+          continue; // Skip invalid or extreme values
+        }
+        amount = parsedAmount;
         currency = pattern.currency;
         matchedPattern = match[0];
         break;
@@ -367,13 +400,30 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     }
   }
 
-  // Если не нашли цифрами, ищем словами (считаем рублями)
+  // Если не нашли цифрами, ищем словами (считаем рублями) with timeout protection
   if (!amount) {
-    const result = parseWrittenNumbers(cleanText);
-    if (result) {
-      amount = result.amount;
-      currency = 'RUB';
-      matchedPattern = result.matched;
+    // Security: Check timeout before calling potentially expensive operation
+    if (Date.now() - startTime > PARSING_TIMEOUT) {
+      logger.warn('Parsing timeout exceeded before parseWrittenNumbers, aborting');
+      return null;
+    }
+
+    try {
+      const result = parseWrittenNumbers(cleanText);
+      if (result) {
+        // Security: Validate result from parseWrittenNumbers
+        if (isNaN(result.amount) || result.amount < 0 || result.amount > 1000000) {
+          logger.warn(`Invalid amount from parseWrittenNumbers: ${result.amount}`);
+          return null;
+        }
+        amount = result.amount;
+        currency = 'RUB';
+        matchedPattern = result.matched;
+      }
+    } catch (error) {
+      // Security: Catch any errors from parseWrittenNumbers to prevent crashes
+      logger.error('Error in parseWrittenNumbers', error instanceof Error ? error : new Error(String(error)));
+      return null;
     }
   }
 
@@ -533,10 +583,10 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 
     bot.sendMessage(chatId, confirmMessage);
 
-    console.log(`✅ Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}"`);
+    logger.info(`Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}"`);
 
   } catch (error) {
-    console.error('Error processing expense message:', error);
+    logger.error('Error processing expense message', error instanceof Error ? error : new Error(String(error)));
     bot.sendMessage(chatId, '❌ Ошибка при сохранении расхода. Попробуйте еще раз.');
   }
 }
@@ -582,16 +632,16 @@ async function loadExistingTelegramUsers() {
       }
     }
     
-    console.log(`📱 Loaded ${loadedCount} existing Telegram user connections`);
+    logger.info(`Loaded ${loadedCount} existing Telegram user connections`);
   } catch (error) {
-    console.error('Error loading existing Telegram users:', error);
+    logger.error('Error loading existing Telegram users', error instanceof Error ? error : new Error(String(error)));
   }
 }
 
 // Graceful shutdown обработчик
 function setupGracefulShutdown() {
   const cleanup = () => {
-    console.log('\n🔄 Graceful shutdown initiated...');
+    logger.info('Graceful shutdown initiated...');
     stopPolling();
     process.exit(0);
   };

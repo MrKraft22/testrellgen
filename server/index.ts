@@ -1,8 +1,17 @@
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
+import crypto from "crypto";
+import { doubleCsrf } from "csrf-csrf";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { initializeTelegramBot } from "./telegram-bot";
+
+// Security: Extend session type for CSRF secret
+declare module 'express-session' {
+  interface SessionData {
+    csrfSecret?: string;
+  }
+}
 
 const app = express();
 
@@ -28,9 +37,51 @@ app.use(session({
   },
   // Security: Generate new session ID on login
   genid: () => {
-    return require('crypto').randomBytes(32).toString('hex');
+    return crypto.randomBytes(32).toString('hex');
   }
 }));
+
+// Security: CSRF Protection
+const {
+  generateToken: csrfGenerateToken,
+  validateRequest: csrfValidateRequest,
+  doubleCsrfProtection,
+} = doubleCsrf({
+  getSecret: (req) => req?.session?.csrfSecret || '',
+  cookieName: "x-csrf-token",
+  cookieOptions: {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isProduction,
+  },
+  size: 64,
+  ignoredMethods: ["GET", "HEAD", "OPTIONS"],
+  getCsrfTokenFromRequest: (req: any) => req.headers["x-csrf-token"] as string,
+});
+
+// Security: Initialize CSRF secret for each session
+app.use((req, res, next) => {
+  if (req.session && !req.session.csrfSecret) {
+    req.session.csrfSecret = crypto.randomBytes(32).toString('hex');
+  }
+  next();
+});
+
+// Security: Apply CSRF protection to all routes except health/metrics
+app.use((req, res, next) => {
+  // Skip CSRF for health endpoints and static assets
+  if (req.path.startsWith('/health') || req.path.startsWith('/metrics') || req.path.startsWith('/assets')) {
+    return next();
+  }
+  doubleCsrfProtection(req, res, next);
+});
+
+// Security: CSRF token endpoint for frontend
+app.get('/api/csrf-token', (req, res) => {
+  res.json({
+    csrfToken: csrfGenerateToken(req, res)
+  });
+});
 
 // Security: Security headers middleware
 app.use((req, res, next) => {
@@ -75,6 +126,7 @@ app.use((req, res, next) => {
 
   next();
 });
+
 
 (async () => {
   const server = await registerRoutes(app);

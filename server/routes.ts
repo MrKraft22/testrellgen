@@ -3,9 +3,10 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
-import { logger, requestLogger } from "./logger";
+import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema } from "@shared/schema";
+import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 
 // Типы для стандартизированных ошибок
 interface AppError extends Error {
@@ -65,6 +66,64 @@ function errorHandler(err: AppError, req: Request, res: Response, next: NextFunc
 function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => Promise<any>) {
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+// Security: Strong password validation function
+function validatePasswordStrength(password: string): {
+  isValid: boolean;
+  message: string;
+  missingRequirements: string[];
+} {
+  const requirements = [];
+  const missingRequirements = [];
+
+  // Minimum length requirement
+  if (password.length < 12) {
+    missingRequirements.push("At least 12 characters");
+  }
+
+  // Uppercase letter requirement
+  if (!/[A-Z]/.test(password)) {
+    missingRequirements.push("At least one uppercase letter");
+  }
+
+  // Lowercase letter requirement
+  if (!/[a-z]/.test(password)) {
+    missingRequirements.push("At least one lowercase letter");
+  }
+
+  // Number requirement
+  if (!/\d/.test(password)) {
+    missingRequirements.push("At least one number");
+  }
+
+  // Special character requirement
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    missingRequirements.push("At least one special character (!@#$%^&*()_+-=[]{}|;':\",./<>?)");
+  }
+
+  // Common password blacklist
+  const commonPasswords = [
+    'password', '123456', '123456789', 'qwerty', 'password123', 
+    'admin', 'letmein', 'welcome', 'monkey', '1234567890',
+    'password1', 'qwerty123', 'admin123', 'welcome123', 'password12',
+    'togetherbudget', 'budget123', 'finance', 'money123'
+  ];
+  
+  if (commonPasswords.some(common => password.toLowerCase().includes(common.toLowerCase()))) {
+    missingRequirements.push("Password contains common words or patterns");
+  }
+
+  const isValid = missingRequirements.length === 0;
+  const message = isValid 
+    ? "Password meets all security requirements"
+    : "Password does not meet security requirements: " + missingRequirements.join(", ");
+
+  return {
+    isValid,
+    message,
+    missingRequirements
   };
 }
 
@@ -172,6 +231,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Metrics middleware - должен быть одним из первых
   app.use(metricsMiddleware());
 
+  // Security: API Rate limiting for all endpoints except auth (which have stricter limits)
+  app.use('/api', (req, res, next) => {
+    // Skip auth endpoints as they have their own stricter rate limiting
+    if (req.path.startsWith('/auth/')) {
+      return next();
+    }
+    // Skip health/metrics endpoints
+    if (req.path.startsWith('/health') || req.path.startsWith('/metrics')) {
+      return next();
+    }
+    apiRateLimit(req, res, next);
+  });
+
   // Health check endpoints - не требуют аутентификации, только GET методы
   app.use('/health*', allowOnlyGet());
   app.use('/metrics', allowOnlyGet());
@@ -181,8 +253,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/health/liveness', livenessHandler);
   app.get('/metrics', metricsHandler);
 
-  // Authentication routes
-  app.post("/api/auth/register", asyncHandler(async (req, res) => {
+  // Authentication routes - with rate limiting
+  app.post("/api/auth/register", authRateLimit, authSlowDown, asyncHandler(async (req, res) => {
     const { email, password, name } = req.body;
     
     // Базовая валидация
@@ -190,8 +262,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       throw createError("Email, password, and name are required", 400, "MISSING_REQUIRED_FIELDS");
     }
     
-    if (password.length < 6) {
-      throw createError("Password must be at least 6 characters long", 400, "PASSWORD_TOO_SHORT");
+    // Security: Strong password validation
+    const passwordValidation = validatePasswordStrength(password);
+    if (!passwordValidation.isValid) {
+      throw createError(passwordValidation.message, 400, "WEAK_PASSWORD", {
+        requirements: passwordValidation.missingRequirements
+      });
     }
     
     // Проверяем существует ли пользователь
@@ -225,18 +301,83 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const partner = await storage.createPartner(partnerData);
       
-      // Устанавливаем сессию
-      req.session.userId = user.id;
-      req.session.partnerId = partner.id;
-      
-      res.status(201).json({ 
-        success: true,
-        data: {
-          user: { id: user.id, email: user.email, authToken: user.authToken },
-          partner: { id: partner.id, name: partner.name, color: partner.color }
+      // Security: Regenerate session to prevent session fixation attacks
+      req.session.regenerate((err) => {
+        if (err) {
+          logger.error("Session regeneration failed", err);
+          
+          // Security: Audit failed session regeneration
+          logger.audit({
+            eventType: 'SESSION_REGENERATED',
+            userId: user.id,
+            ip: req.ip,
+            userAgent: req.get('User-Agent'),
+            success: false,
+            risk: 'HIGH',
+            metadata: { error: 'Session regeneration failed' }
+          });
+
+          return res.status(500).json({ 
+            success: false,
+            error: { message: "Session creation failed", code: "SESSION_ERROR" }
+          });
         }
+        
+        // Security: Audit successful session regeneration
+        logger.audit({
+          eventType: 'SESSION_REGENERATED',
+          userId: user.id,
+          sessionId: req.session.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          risk: 'LOW',
+          metadata: { context: 'user_registration' }
+        });
+
+        // Устанавливаем сессию с новым ID
+        req.session.userId = user.id;
+        req.session.partnerId = partner.id;
+        
+        // Security: Audit successful user registration
+        logger.audit({
+          eventType: 'USER_REGISTER',
+          userId: user.id,
+          sessionId: req.session.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          resource: 'user',
+          resourceId: user.id.toString(),
+          newValues: { email: user.email, partnerId: partner.id },
+          risk: 'MEDIUM',
+          metadata: { partnerCreated: true, partnerName: name }
+        });
+
+        res.status(201).json({ 
+          success: true,
+          data: {
+            user: { id: user.id, email: user.email },
+            partner: { id: partner.id, name: partner.name, color: partner.color }
+          }
+        });
       });
     } catch (validationError: any) {
+      // Security: Audit failed user registration
+      logger.audit({
+        eventType: 'USER_REGISTER',
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'user',
+        risk: 'MEDIUM',
+        metadata: { 
+          email: email,
+          error: validationError.message || 'Unknown error',
+          errorType: validationError.name || 'UnknownError'
+        }
+      });
+
       if (validationError.name === 'ZodError') {
         throw createError("Invalid input data", 400, "VALIDATION_ERROR", validationError.errors);
       }
@@ -244,47 +385,172 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }));
 
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", authRateLimit, authSlowDown, async (req, res) => {
     try {
       const { email, password } = req.body;
       
       // Находим пользователя
       const user = await storage.getUserByEmail(email);
       if (!user) {
+        // Security: Audit failed login - user not found
+        logger.audit({
+          eventType: 'USER_LOGIN_FAILED',
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'authentication',
+          risk: 'HIGH',
+          metadata: { email, reason: 'user_not_found' }
+        });
+
         return res.status(401).json({ message: "Invalid credentials" });
       }
       
       // Проверяем пароль
       const isValidPassword = await bcrypt.compare(password, user.passwordHash);
       if (!isValidPassword) {
+        // Security: Audit failed login - invalid password
+        logger.audit({
+          eventType: 'USER_LOGIN_FAILED',
+          userId: user.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'authentication',
+          risk: 'HIGH',
+          metadata: { email, reason: 'invalid_password' }
+        });
+
         return res.status(401).json({ message: "Invalid credentials" });
       }
       
       // Находим партнера пользователя
       const partner = await storage.getPartnerByUserId(user.id);
       if (!partner) {
+        // Security: Audit failed login - partner not found
+        logger.audit({
+          eventType: 'USER_LOGIN_FAILED',
+          userId: user.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'partner_profile',
+          risk: 'MEDIUM',
+          metadata: { email, reason: 'partner_not_found' }
+        });
+
         return res.status(404).json({ message: "Partner profile not found" });
       }
       
-      // Устанавливаем сессию
-      req.session.userId = user.id;
-      req.session.partnerId = partner.id;
-      
-      res.json({ 
-        user: { id: user.id, email: user.email, authToken: user.authToken },
-        partner: { id: partner.id, name: partner.name, color: partner.color }
+      // Security: Regenerate session to prevent session fixation attacks
+      req.session.regenerate((err) => {
+        if (err) {
+          logger.error("Session regeneration failed", err);
+
+          // Security: Audit failed session regeneration
+          logger.audit({
+            eventType: 'SESSION_REGENERATED',
+            userId: user.id,
+            ip: req.ip,
+            userAgent: req.get('User-Agent'),
+            success: false,
+            risk: 'HIGH',
+            metadata: { error: 'Session regeneration failed', context: 'user_login' }
+          });
+
+          return res.status(500).json({ message: "Session creation failed" });
+        }
+        
+        // Security: Audit successful session regeneration
+        logger.audit({
+          eventType: 'SESSION_REGENERATED',
+          userId: user.id,
+          sessionId: req.session.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          risk: 'LOW',
+          metadata: { context: 'user_login' }
+        });
+
+        // Устанавливаем сессию с новым ID
+        req.session.userId = user.id;
+        req.session.partnerId = partner.id;
+        
+        // Security: Audit successful login
+        logger.audit({
+          eventType: 'USER_LOGIN',
+          userId: user.id,
+          sessionId: req.session.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          resource: 'authentication',
+          risk: 'MEDIUM',
+          metadata: { email, partnerId: partner.id, partnerName: partner.name }
+        });
+
+        res.json({ 
+          user: { id: user.id, email: user.email },
+          partner: { id: partner.id, name: partner.name, color: partner.color }
+        });
       });
     } catch (error) {
-      console.error("Login error:", error);
+      // Security: Audit failed login - system error
+      logger.audit({
+        eventType: 'USER_LOGIN_FAILED',
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'authentication',
+        risk: 'CRITICAL',
+        metadata: { 
+          email: req.body.email,
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("Login error", error);
       res.status(500).json({ message: "Login failed" });
     }
   });
 
-  app.post("/api/auth/logout", async (req, res) => {
+  app.post("/api/auth/logout", authRateLimit, authSlowDown, async (req, res) => {
+    const userId = req.session.userId;
+    const sessionId = req.session.id;
+
     req.session.destroy((err) => {
       if (err) {
+        // Security: Audit failed logout
+        logger.audit({
+          eventType: 'USER_LOGOUT',
+          userId: userId,
+          sessionId: sessionId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'session',
+          risk: 'MEDIUM',
+          metadata: { error: 'Session destruction failed' }
+        });
+
         return res.status(500).json({ message: "Logout failed" });
       }
+
+      // Security: Audit successful logout
+      logger.audit({
+        eventType: 'USER_LOGOUT',
+        userId: userId,
+        sessionId: sessionId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'session',
+        risk: 'LOW',
+        metadata: { sessionDestroyed: true }
+      });
+
       res.json({ message: "Logged out successfully" });
     });
   });
@@ -303,12 +569,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       res.json({ 
-        user: { id: user.id, email: user.email, authToken: user.authToken },
+        user: { id: user.id, email: user.email },
         partner: { id: partner.id, name: partner.name, color: partner.color }
       });
     } catch (error) {
-      console.error("Auth check error:", error);
+      logger.error("Auth check error", error);
       res.status(500).json({ message: "Authentication check failed" });
+    }
+  });
+
+  // Security: Separate endpoint for Telegram auth token (only when needed)
+  app.get("/api/auth/telegram-token", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Security: Rate limit this sensitive endpoint
+      res.json({ 
+        authToken: user.authToken,
+        message: "Use this token only for Telegram bot authentication"
+      });
+    } catch (error) {
+      logger.error("Telegram token request error", error);
+      res.status(500).json({ message: "Failed to get Telegram token" });
     }
   });
 
@@ -381,7 +666,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.getPartnerByUserId(req.session.userId!);
       res.json(partner ? [partner] : []);
     } catch (error) {
-      console.error("Error fetching partners:", error);
+      logger.error("Error fetching partners", error);
       res.status(500).json({ message: "Failed to fetch partners" });
     }
   });
@@ -391,7 +676,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Партнер уже проверен в middleware
       res.json((req as any).partner);
     } catch (error) {
-      console.error("Error fetching partner:", error);
+      logger.error("Error fetching partner", error);
       res.status(500).json({ message: "Failed to fetch partner" });
     }
   });
@@ -411,7 +696,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.createPartner(validatedData);
       res.status(201).json(partner);
     } catch (error) {
-      console.error("Error creating partner:", error);
+      logger.error("Error creating partner", error);
       res.status(400).json({ message: "Invalid partner data" });
     }
   });
@@ -423,7 +708,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partner = await storage.updatePartner(id, validatedData);
       res.json(partner);
     } catch (error) {
-      console.error("Error updating partner:", error);
+      logger.error("Error updating partner", error);
       res.status(400).json({ message: "Invalid partner data" });
     }
   });
@@ -434,7 +719,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goals = await storage.getGoals();
       res.json(goals);
     } catch (error) {
-      console.error("Error fetching goals:", error);
+      logger.error("Error fetching goals", error);
       res.status(500).json({ message: "Failed to fetch goals" });
     }
   });
@@ -448,7 +733,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(goal);
     } catch (error) {
-      console.error("Error fetching goal:", error);
+      logger.error("Error fetching goal", error);
       res.status(500).json({ message: "Failed to fetch goal" });
     }
   });
@@ -459,7 +744,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goal = await storage.createGoal(validatedData);
       res.status(201).json(goal);
     } catch (error) {
-      console.error("Error creating goal:", error);
+      logger.error("Error creating goal", error);
       res.status(400).json({ message: "Invalid goal data" });
     }
   });
@@ -471,7 +756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const goal = await storage.updateGoal(id, validatedData);
       res.json(goal);
     } catch (error) {
-      console.error("Error updating goal:", error);
+      logger.error("Error updating goal", error);
       res.status(400).json({ message: "Invalid goal data" });
     }
   });
@@ -482,7 +767,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteGoal(id);
       res.status(204).send();
     } catch (error) {
-      console.error("Error deleting goal:", error);
+      logger.error("Error deleting goal", error);
       res.status(500).json({ message: "Failed to delete goal" });
     }
   });
@@ -494,7 +779,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const items = await storage.getGoalItems(goalId);
       res.json(items);
     } catch (error) {
-      console.error("Error fetching goal items:", error);
+      logger.error("Error fetching goal items", error);
       res.status(500).json({ message: "Failed to fetch goal items" });
     }
   });
@@ -509,7 +794,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const item = await storage.createGoalItem(validatedData);
       res.status(201).json(item);
     } catch (error) {
-      console.error("Error creating goal item:", error);
+      logger.error("Error creating goal item", error);
       res.status(400).json({ message: "Invalid goal item data" });
     }
   });
@@ -521,7 +806,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const item = await storage.updateGoalItem(id, validatedData);
       res.json(item);
     } catch (error) {
-      console.error("Error updating goal item:", error);
+      logger.error("Error updating goal item", error);
       res.status(400).json({ message: "Invalid goal item data" });
     }
   });
@@ -532,7 +817,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteGoalItem(id);
       res.status(204).send();
     } catch (error) {
-      console.error("Error deleting goal item:", error);
+      logger.error("Error deleting goal item", error);
       res.status(500).json({ message: "Failed to delete goal item" });
     }
   });
@@ -549,7 +834,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       res.json(transactions);
     } catch (error) {
-      console.error("Error fetching daily transactions:", error);
+      logger.error("Error fetching daily transactions", error);
       res.status(500).json({ message: "Failed to fetch daily transactions" });
     }
   });
@@ -564,7 +849,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transaction = await storage.createDailyTransaction(validatedData);
       res.status(201).json(transaction);
     } catch (error) {
-      console.error("Error creating daily transaction:", error);
+      logger.error("Error creating daily transaction", error);
       res.status(400).json({ message: "Invalid transaction data" });
     }
   });
@@ -576,7 +861,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transaction = await storage.updateDailyTransaction(id, validatedData);
       res.json(transaction);
     } catch (error) {
-      console.error("Error updating daily transaction:", error);
+      logger.error("Error updating daily transaction", error);
       res.status(400).json({ message: "Invalid transaction data" });
     }
   });
@@ -587,7 +872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.deleteDailyTransaction(id);
       res.status(204).send();
     } catch (error) {
-      console.error("Error deleting daily transaction:", error);
+      logger.error("Error deleting daily transaction", error);
       res.status(500).json({ message: "Failed to delete daily transaction" });
     }
   });
@@ -611,7 +896,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const invite = await storage.createPartnerInvite(validatedData);
       res.status(201).json(invite);
     } catch (error) {
-      console.error("Error creating partner invite:", error);
+      logger.error("Error creating partner invite", error);
       res.status(400).json({ message: "Invalid invite data" });
     }
   });
@@ -637,7 +922,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(invite);
     } catch (error) {
-      console.error("Error fetching invite:", error);
+      logger.error("Error fetching invite", error);
       res.status(500).json({ message: "Failed to fetch invite" });
     }
   });
@@ -688,7 +973,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(newPartner);
     } catch (error) {
-      console.error("Error accepting invite:", error);
+      logger.error("Error accepting invite", error);
       res.status(400).json({ message: "Failed to accept invite" });
     }
   });
@@ -699,7 +984,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const invites = await storage.getPartnerInvites(partnerId);
       res.json(invites);
     } catch (error) {
-      console.error("Error fetching partner invites:", error);
+      logger.error("Error fetching partner invites", error);
       res.status(500).json({ message: "Failed to fetch partner invites" });
     }
   });

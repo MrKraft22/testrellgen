@@ -14,6 +14,31 @@ declare global {
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
+// Security: Audit event types for compliance and security monitoring
+export type AuditEventType = 
+  | 'USER_REGISTER' | 'USER_LOGIN' | 'USER_LOGIN_FAILED' | 'USER_LOGOUT'
+  | 'PARTNER_CREATE' | 'PARTNER_UPDATE' | 'PARTNER_DELETE' | 'PARTNER_INVITE'
+  | 'GOAL_CREATE' | 'GOAL_UPDATE' | 'GOAL_DELETE'
+  | 'TRANSACTION_CREATE' | 'TRANSACTION_UPDATE' | 'TRANSACTION_DELETE'
+  | 'SESSION_REGENERATED' | 'CSRF_VIOLATION' | 'RATE_LIMIT_EXCEEDED'
+  | 'TELEGRAM_AUTH' | 'AUTH_TOKEN_ACCESSED';
+
+export interface AuditLogEntry {
+  timestamp: string;
+  eventType: AuditEventType;
+  userId?: number;
+  sessionId?: string;
+  ip?: string;
+  userAgent?: string;
+  success: boolean;
+  resource?: string;
+  resourceId?: string;
+  oldValues?: Record<string, any>;
+  newValues?: Record<string, any>;
+  metadata?: Record<string, any>;
+  risk: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+}
+
 export interface LogEntry {
   timestamp: string;
   level: LogLevel;
@@ -334,6 +359,64 @@ class Logger {
     }
     
     this.writeLog(entry);
+  }
+
+  // Security: Audit logging for compliance and security monitoring
+  audit(auditData: {
+    eventType: AuditEventType;
+    userId?: number;
+    sessionId?: string;
+    ip?: string;
+    userAgent?: string;
+    success: boolean;
+    resource?: string;
+    resourceId?: string;
+    oldValues?: Record<string, any>;
+    newValues?: Record<string, any>;
+    metadata?: Record<string, any>;
+    risk?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  }): void {
+    const auditEntry: AuditLogEntry = {
+      timestamp: new Date().toISOString(),
+      eventType: auditData.eventType,
+      userId: auditData.userId,
+      sessionId: auditData.sessionId,
+      ip: auditData.ip,
+      userAgent: auditData.userAgent,
+      success: auditData.success,
+      resource: auditData.resource,
+      resourceId: auditData.resourceId,
+      oldValues: auditData.oldValues,
+      newValues: auditData.newValues,
+      metadata: auditData.metadata,
+      risk: auditData.risk || 'MEDIUM'
+    };
+
+    // Create structured log entry for audit trail
+    const logEntry = this.createBaseEntry(
+      auditData.success ? 'info' : 'warn',
+      `AUDIT: ${auditData.eventType} - ${auditData.success ? 'SUCCESS' : 'FAILED'}`,
+      {
+        audit: auditEntry,
+        category: 'SECURITY_AUDIT',
+        compliance: true
+      }
+    );
+
+    if (auditData.userId) {
+      logEntry.userId = auditData.userId;
+    }
+
+    this.writeLog(logEntry);
+
+    // Additionally log high-risk events as warnings
+    if (auditEntry.risk === 'HIGH' || auditEntry.risk === 'CRITICAL') {
+      this.warn(`HIGH-RISK AUDIT EVENT: ${auditData.eventType}`, {
+        userId: auditData.userId,
+        ip: auditData.ip,
+        details: auditData.metadata
+      });
+    }
   }
 }
 
