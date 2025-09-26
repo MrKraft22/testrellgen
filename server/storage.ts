@@ -613,11 +613,26 @@ export class DatabaseStorage implements IStorage {
   // Enterprise-grade secure methods for couple data isolation
 
   async getPartnersByCouple(coupleId: number): Promise<Partner[]> {
-    const partners = await db
+    // First get the couple to find partner IDs
+    const [couple] = await db
+      .select()
+      .from(couples)
+      .where(eq(couples.id, coupleId));
+    
+    if (!couple) {
+      return [];
+    }
+
+    // Get both partners by their IDs
+    const partnersData = await db
       .select()
       .from(partners)
-      .where(eq(partners.coupleId, coupleId));
-    return partners;
+      .where(or(
+        eq(partners.id, couple.partnerAId),
+        eq(partners.id, couple.partnerBId)
+      ));
+
+    return partnersData;
   }
 
   async getGoalsByCouple(coupleId: number): Promise<GoalWithItems[]> {
@@ -650,12 +665,17 @@ export class DatabaseStorage implements IStorage {
 
   async getTransactionsByCouple(coupleId: number, limit?: number): Promise<DailyTransaction[]> {
     // Security: Get only transactions from partners within the couple
-    const couplePartners = await db
-      .select({ id: partners.id })
-      .from(partners)
-      .where(eq(partners.coupleId, coupleId));
+    // First get the couple to find partner IDs
+    const [couple] = await db
+      .select()
+      .from(couples)
+      .where(eq(couples.id, coupleId));
+    
+    if (!couple) {
+      return [];
+    }
 
-    const partnerIds = couplePartners.map(p => p.id);
+    const partnerIds = [couple.partnerAId, couple.partnerBId];
     
     if (partnerIds.length === 0) {
       return [];

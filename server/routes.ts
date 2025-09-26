@@ -2226,7 +2226,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== AI ANALYSIS ROUTES =====
   // Enterprise-grade AI analysis with privacy protection and audit logging
   
-  app.post("/api/ai/analysis", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
+  app.get("/api/ai/analysis", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
       // Security: Get authenticated user and validate access
       const user = await storage.getUser(req.session.userId!);
@@ -2303,7 +2303,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/ai/tips", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
+  app.get("/api/ai/tips", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
       // Security: Get authenticated user and validate access
       const user = await storage.getUser(req.session.userId!);
@@ -2370,7 +2370,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/ai/goal-analysis/:goalId", authRateLimit, authSlowDown, requireAuth, requireGoalAccess, async (req, res) => {
+  app.get("/api/ai/goal-analysis/:goalId", authRateLimit, authSlowDown, requireAuth, requireGoalAccess, async (req, res) => {
     try {
       // Security: Get authenticated user and validated goal
       const user = await storage.getUser(req.session.userId!);

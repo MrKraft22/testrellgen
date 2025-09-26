@@ -87,7 +87,7 @@ export default function AIAnalysisPage() {
     data: goalAnalysis, 
     isLoading: goalAnalysisLoading 
   } = useQuery<GoalAnalysis>({
-    queryKey: ['/api/ai/goal-analysis', selectedGoalId],
+    queryKey: [`/api/ai/goal-analysis/${selectedGoalId}`, selectedGoalId],
     enabled: !!selectedGoalId,
     staleTime: 5 * 60 * 1000,
   });
@@ -440,9 +440,9 @@ export default function AIAnalysisPage() {
                           data-testid={`select-goal-${goal.id}`}
                         >
                           <div className="space-y-1">
-                            <p className="font-semibold">{goal.title}</p>
+                            <p className="font-semibold">{goal.name || goal.title}</p>
                             <p className="text-sm opacity-70">
-                              ${Number(goal.targetAmount).toLocaleString()} цель
+                              ${Number(goal.totalBudget || goal.total_budget || goal.targetAmount || 0).toLocaleString()} цель
                             </p>
                           </div>
                         </Button>
