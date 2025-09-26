@@ -671,21 +671,156 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Security: Separate endpoint for Telegram auth token (only when needed)
-  app.get("/api/auth/telegram-token", requireAuth, async (req, res) => {
+  app.get("/api/auth/telegram-token", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        // Security: Audit failed token access
+        logger.audit({
+          eventType: 'AUTH_TOKEN_ACCESSED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'telegram_token',
+          risk: 'HIGH',
+          metadata: { reason: 'user_not_found' }
+        });
+
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Security: Check if user has authToken
+      if (!user.authToken) {
+        // Security: Audit missing token
+        logger.audit({
+          eventType: 'AUTH_TOKEN_ACCESSED',
+          userId: user.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'telegram_token',
+          risk: 'MEDIUM',
+          metadata: { reason: 'auth_token_missing' }
+        });
+
+        return res.status(500).json({ message: "Auth token not found - please contact support" });
+      }
+
+      // Security: Audit successful token access
+      logger.audit({
+        eventType: 'AUTH_TOKEN_ACCESSED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'telegram_token',
+        risk: 'CRITICAL',
+        metadata: { 
+          tokenLength: user.authToken.length,
+          tokenPrefix: user.authToken.substring(0, 4) + '***',
+          purpose: 'telegram_bot_authentication'
+        }
+      });
+
+      // Security: Enhanced response with security warnings
+      res.json({ 
+        authToken: user.authToken,
+        message: "SECURITY WARNING: This token grants full access to your account via Telegram bot. Keep it secret!",
+        expiresIn: "This token does not expire - consider regenerating if compromised",
+        securityTips: [
+          "Never share this token with anyone",
+          "Use only in official Telegram bot @TogetherBudgetBot",
+          "Regenerate token if you suspect it's compromised"
+        ]
+      });
+    } catch (error) {
+      // Security: Audit failed token access - system error
+      logger.audit({
+        eventType: 'AUTH_TOKEN_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'telegram_token',
+        risk: 'CRITICAL',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("Telegram token request error", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to get Telegram token" });
+    }
+  });
+
+  // Security: Token rotation endpoint for enhanced Telegram security
+  app.post("/api/auth/telegram-token/regenerate", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
       const user = await storage.getUser(req.session.userId!);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
       }
       
-      // Security: Rate limit this sensitive endpoint
+      // Security: Generate new cryptographically secure token
+      const oldTokenPrefix = user.authToken?.substring(0, 4) + '***' || 'none';
+      const newAuthToken = crypto.randomBytes(32).toString('hex'); // Increased from 16 to 32 bytes
+      
+      // Security: Update user with new token
+      await storage.updateUser(user.id, { authToken: newAuthToken });
+      
+      // Security: Audit token rotation
+      logger.audit({
+        eventType: 'AUTH_TOKEN_ACCESSED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'telegram_token_rotation',
+        risk: 'HIGH',
+        metadata: { 
+          oldTokenPrefix: oldTokenPrefix,
+          newTokenPrefix: newAuthToken.substring(0, 4) + '***',
+          tokenLength: newAuthToken.length,
+          rotationReason: 'user_requested'
+        }
+      });
+
       res.json({ 
-        authToken: user.authToken,
-        message: "Use this token only for Telegram bot authentication"
+        authToken: newAuthToken,
+        message: "SUCCESS: New Telegram token generated. Your old token is now invalid.",
+        security: {
+          tokenLength: newAuthToken.length,
+          algorithm: "crypto.randomBytes(32)",
+          oldTokenRevoked: true
+        },
+        nextSteps: [
+          "Update your Telegram bot authentication with the new token",
+          "Test the new token with /auth command in Telegram",
+          "Ensure old token is no longer used anywhere"
+        ]
       });
     } catch (error) {
-      logger.error("Telegram token request error", error instanceof Error ? error : new Error(String(error)));
-      res.status(500).json({ message: "Failed to get Telegram token" });
+      // Security: Audit failed token rotation
+      logger.audit({
+        eventType: 'AUTH_TOKEN_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'telegram_token_rotation',
+        risk: 'CRITICAL',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("Token rotation error", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to regenerate token" });
     }
   });
 
