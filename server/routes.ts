@@ -2223,6 +2223,224 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }));
 
+  // ===== AI ANALYSIS ROUTES =====
+  // Enterprise-grade AI analysis with privacy protection and audit logging
+  
+  app.post("/api/ai/analysis", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
+    try {
+      // Security: Get authenticated user and validate access
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Security: Get user's partner and couple for data isolation
+      const userPartner = await storage.getPartnerByUserId(user.id);
+      if (!userPartner) {
+        return res.status(403).json({ message: "Partner profile required for AI analysis" });
+      }
+
+      const couple = await storage.getCoupleByPartnerId(userPartner.id);
+      if (!couple) {
+        return res.status(403).json({ message: "Couple required for AI analysis" });
+      }
+
+      // Security: Get only user's couple data for analysis
+      const partnersData = await storage.getPartnersByCouple(couple.id);
+      const goalsData = await storage.getGoalsByCouple(couple.id);
+      const transactionsData = await storage.getTransactionsByCouple(couple.id, 50); // Last 50 only
+
+      // Import AI service dynamically to avoid initialization issues
+      const { aiService } = await import('./ai-service.js');
+      
+      const analysis = await aiService.analyzeFinancialData(
+        partnersData,
+        goalsData,
+        transactionsData,
+        user.id
+      );
+
+      // Security: Audit successful AI analysis
+      logger.audit({
+        eventType: 'AI_ANALYSIS_REQUESTED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'ai_analysis',
+        risk: 'MEDIUM',
+        metadata: { 
+          coupleId: couple.id,
+          partnersCount: partnersData.length,
+          goalsCount: goalsData.length,
+          transactionsCount: transactionsData.length,
+          insights_generated: analysis.insights.length,
+          recommendations_generated: analysis.recommendations.length
+        }
+      });
+
+      res.json(analysis);
+
+    } catch (error) {
+      // Security: Audit failed AI analysis attempt
+      logger.audit({
+        eventType: 'AI_ANALYSIS_REQUESTED',
+        userId: req.session.userId || 0,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'ai_analysis',
+        risk: 'HIGH',
+        metadata: { 
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("AI Analysis failed", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "AI analysis temporarily unavailable" });
+    }
+  });
+
+  app.post("/api/ai/tips", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
+    try {
+      // Security: Get authenticated user and validate access
+      const user = await storage.getUser(req.session.userId!);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Security: Get user's partner and couple for data isolation
+      const userPartner = await storage.getPartnerByUserId(user.id);
+      if (!userPartner) {
+        return res.status(403).json({ message: "Partner profile required for AI tips" });
+      }
+
+      const couple = await storage.getCoupleByPartnerId(userPartner.id);
+      if (!couple) {
+        return res.status(403).json({ message: "Couple required for AI tips" });
+      }
+
+      // Security: Get only user's couple transactions
+      const transactionsData = await storage.getTransactionsByCouple(couple.id, 30); // Last 30 only
+
+      // Import AI service dynamically
+      const { aiService } = await import('./ai-service.js');
+      
+      const tips = await aiService.generateSmartTips(transactionsData, user.id);
+
+      // Security: Audit successful AI tips generation
+      logger.audit({
+        eventType: 'AI_TIPS_REQUESTED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'ai_tips',
+        risk: 'LOW',
+        metadata: { 
+          coupleId: couple.id,
+          transactionsCount: transactionsData.length,
+          tips_generated: tips.length
+        }
+      });
+
+      res.json({ tips });
+
+    } catch (error) {
+      // Security: Audit failed AI tips attempt
+      logger.audit({
+        eventType: 'AI_TIPS_REQUESTED',
+        userId: req.session.userId || 0,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'ai_tips',
+        risk: 'MEDIUM',
+        metadata: { 
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("AI Tips generation failed", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "AI tips temporarily unavailable" });
+    }
+  });
+
+  app.post("/api/ai/goal-analysis/:goalId", authRateLimit, authSlowDown, requireAuth, requireGoalAccess, async (req, res) => {
+    try {
+      // Security: Get authenticated user and validated goal
+      const user = await storage.getUser(req.session.userId!);
+      const goalId = parseInt(req.params.goalId);
+      const goal = await storage.getGoal(goalId);
+      
+      if (!user || !goal) {
+        return res.status(404).json({ message: "Goal not found or access denied" });
+      }
+
+      // Security: Get user's partner data for analysis
+      const userPartner = await storage.getPartnerByUserId(user.id);
+      if (!userPartner) {
+        return res.status(403).json({ message: "Partner profile required for goal analysis" });
+      }
+
+      const couple = await storage.getCoupleByPartnerId(userPartner.id);
+      if (!couple) {
+        return res.status(403).json({ message: "Couple required for goal analysis" });
+      }
+
+      const partnersData = await storage.getPartnersByCouple(couple.id);
+
+      // Import AI service dynamically
+      const { aiService } = await import('./ai-service.js');
+      
+      const analysis = await aiService.analyzeGoalFeasibility(goal, partnersData, user.id);
+
+      // Security: Audit successful AI goal analysis
+      logger.audit({
+        eventType: 'AI_GOAL_ANALYSIS_REQUESTED',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'ai_goal_analysis',
+        risk: 'LOW',
+        metadata: { 
+          goalId: goal.id,
+          coupleId: couple.id,
+          feasible: analysis.feasible,
+          recommendedTimeframe: analysis.recommendedTimeframe
+        }
+      });
+
+      res.json(analysis);
+
+    } catch (error) {
+      // Security: Audit failed AI goal analysis attempt
+      logger.audit({
+        eventType: 'AI_GOAL_ANALYSIS_REQUESTED',
+        userId: req.session.userId || 0,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'ai_goal_analysis',
+        risk: 'MEDIUM',
+        metadata: { 
+          goalId: req.params.goalId,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+
+      logger.error("AI Goal Analysis failed", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "AI goal analysis temporarily unavailable" });
+    }
+  });
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 

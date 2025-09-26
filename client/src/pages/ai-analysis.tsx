@@ -1,0 +1,540 @@
+import { useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { 
+  Brain, 
+  TrendingUp, 
+  TrendingDown, 
+  Target,
+  Lightbulb,
+  DollarSign,
+  AlertTriangle,
+  CheckCircle2,
+  Zap,
+  PieChart,
+  Calendar,
+  Calculator
+} from "lucide-react";
+
+interface FinancialAnalysis {
+  insights: string[];
+  recommendations: string[];
+  expenseOptimization: Array<{
+    category: string;
+    currentAmount: number;
+    recommendedAmount: number;
+    potentialSavings: number;
+    reasoning: string;
+  }>;
+  goalRecommendations: Array<{
+    goalId: number;
+    suggestion: string;
+    priority: 'high' | 'medium' | 'low';
+    estimatedTimeframe: string;
+  }>;
+}
+
+interface SmartTips {
+  tips: string[];
+}
+
+interface GoalAnalysis {
+  feasible: boolean;
+  recommendedTimeframe: string;
+  monthlyContributionNeeded: number;
+  suggestions: string[];
+}
+
+export default function AIAnalysisPage() {
+  const [selectedGoalId, setSelectedGoalId] = useState<number | null>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Main AI Analysis Query
+  const { 
+    data: analysis, 
+    isLoading: analysisLoading, 
+    refetch: refetchAnalysis 
+  } = useQuery<FinancialAnalysis>({
+    queryKey: ['/api/ai/analysis'],
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  // Smart Tips Query
+  const { 
+    data: smartTips, 
+    isLoading: tipsLoading, 
+    refetch: refetchTips 
+  } = useQuery<SmartTips>({
+    queryKey: ['/api/ai/tips'],
+    staleTime: 10 * 60 * 1000, // 10 minutes
+  });
+
+  // Goals Query for Goal Analysis
+  const { data: goals } = useQuery({
+    queryKey: ['/api/goals'],
+    staleTime: 1 * 60 * 1000,
+  });
+
+  // Goal Analysis Query (conditional)
+  const { 
+    data: goalAnalysis, 
+    isLoading: goalAnalysisLoading 
+  } = useQuery<GoalAnalysis>({
+    queryKey: ['/api/ai/goal-analysis', selectedGoalId],
+    enabled: !!selectedGoalId,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Refresh Analysis Mutation
+  const refreshAnalysisMutation = useMutation({
+    mutationFn: async () => {
+      const [analysisRes, tipsRes] = await Promise.all([
+        refetchAnalysis(),
+        refetchTips()
+      ]);
+      return { analysis: analysisRes.data, tips: tipsRes.data };
+    },
+    onSuccess: () => {
+      toast({
+        title: "✨ Анализ обновлен",
+        description: "Получены новые AI рекомендации на основе ваших данных",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "⚠️ Ошибка обновления",
+        description: "Не удалось обновить AI анализ. Попробуйте позже.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const getPriorityColor = (priority: 'high' | 'medium' | 'low') => {
+    switch (priority) {
+      case 'high': return 'bg-red-500';
+      case 'medium': return 'bg-yellow-500';
+      case 'low': return 'bg-green-500';
+      default: return 'bg-gray-500';
+    }
+  };
+
+  const getPriorityText = (priority: 'high' | 'medium' | 'low') => {
+    switch (priority) {
+      case 'high': return 'Высокий';
+      case 'medium': return 'Средний';
+      case 'low': return 'Низкий';
+      default: return 'Неизвестно';
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
+      <div className="container mx-auto p-6 space-y-8">
+        {/* Header */}
+        <div className="text-center space-y-4">
+          <div className="flex items-center justify-center space-x-3">
+            <Brain className="h-8 w-8 text-indigo-600" />
+            <h1 className="text-4xl font-bold text-gray-900 dark:text-white">
+              AI Финансовый Анализ
+            </h1>
+          </div>
+          <p className="text-lg text-gray-600 dark:text-gray-300">
+            Персональные рекомендации и инсайты на основе ваших финансовых данных
+          </p>
+          
+          <Button 
+            onClick={() => refreshAnalysisMutation.mutate()} 
+            disabled={refreshAnalysisMutation.isPending}
+            className="bg-indigo-600 hover:bg-indigo-700"
+            data-testid="refresh-analysis-button"
+          >
+            {refreshAnalysisMutation.isPending ? (
+              <>
+                <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2" />
+                Анализирую...
+              </>
+            ) : (
+              <>
+                <Zap className="h-4 w-4 mr-2" />
+                Обновить анализ
+              </>
+            )}
+          </Button>
+        </div>
+
+        <Tabs defaultValue="analysis" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="analysis" data-testid="tab-analysis">
+              <PieChart className="h-4 w-4 mr-2" />
+              Основной анализ
+            </TabsTrigger>
+            <TabsTrigger value="tips" data-testid="tab-tips">
+              <Lightbulb className="h-4 w-4 mr-2" />
+              Умные советы
+            </TabsTrigger>
+            <TabsTrigger value="goals" data-testid="tab-goals">
+              <Target className="h-4 w-4 mr-2" />
+              Анализ целей
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Main Analysis Tab */}
+          <TabsContent value="analysis" className="space-y-6">
+            {analysisLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {[1, 2, 3, 4].map((i) => (
+                  <Card key={i}>
+                    <CardHeader>
+                      <Skeleton className="h-6 w-3/4" />
+                      <Skeleton className="h-4 w-1/2" />
+                    </CardHeader>
+                    <CardContent>
+                      <Skeleton className="h-20 w-full" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : analysis ? (
+              <>
+                {/* Insights Section */}
+                <Card className="border-blue-200 dark:border-blue-800">
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <TrendingUp className="h-5 w-5 mr-2 text-blue-600" />
+                      Ключевые инсайты
+                    </CardTitle>
+                    <CardDescription>
+                      AI анализ вашего финансового состояния
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {analysis.insights.map((insight, index) => (
+                        <div 
+                          key={index} 
+                          className="p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border-l-4 border-blue-500"
+                          data-testid={`insight-${index}`}
+                        >
+                          <p className="text-gray-700 dark:text-gray-300">{insight}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Recommendations Section */}
+                <Card className="border-green-200 dark:border-green-800">
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <CheckCircle2 className="h-5 w-5 mr-2 text-green-600" />
+                      Рекомендации
+                    </CardTitle>
+                    <CardDescription>
+                      Действенные советы для улучшения финансов
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {analysis.recommendations.map((recommendation, index) => (
+                        <div 
+                          key={index} 
+                          className="p-4 bg-green-50 dark:bg-green-950/20 rounded-lg border-l-4 border-green-500"
+                          data-testid={`recommendation-${index}`}
+                        >
+                          <p className="text-gray-700 dark:text-gray-300">{recommendation}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Expense Optimization */}
+                {analysis.expenseOptimization.length > 0 && (
+                  <Card className="border-orange-200 dark:border-orange-800">
+                    <CardHeader>
+                      <CardTitle className="flex items-center">
+                        <Calculator className="h-5 w-5 mr-2 text-orange-600" />
+                        Оптимизация расходов
+                      </CardTitle>
+                      <CardDescription>
+                        Возможности для экономии и перераспределения бюджета
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-4">
+                        {analysis.expenseOptimization.map((optimization, index) => (
+                          <div 
+                            key={index} 
+                            className="p-4 bg-orange-50 dark:bg-orange-950/20 rounded-lg"
+                            data-testid={`optimization-${index}`}
+                          >
+                            <div className="flex justify-between items-start mb-3">
+                              <h4 className="font-semibold text-gray-900 dark:text-white">
+                                {optimization.category}
+                              </h4>
+                              <Badge className="bg-orange-600">
+                                Экономия: ${optimization.potentialSavings.toLocaleString()}
+                              </Badge>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4 mb-3">
+                              <div>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">Текущий расход:</p>
+                                <p className="font-semibold text-red-600">
+                                  ${optimization.currentAmount.toLocaleString()}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-sm text-gray-600 dark:text-gray-400">Рекомендуемый:</p>
+                                <p className="font-semibold text-green-600">
+                                  ${optimization.recommendedAmount.toLocaleString()}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="text-gray-700 dark:text-gray-300 text-sm">
+                              {optimization.reasoning}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Goal Recommendations */}
+                {analysis.goalRecommendations.length > 0 && (
+                  <Card className="border-purple-200 dark:border-purple-800">
+                    <CardHeader>
+                      <CardTitle className="flex items-center">
+                        <Target className="h-5 w-5 mr-2 text-purple-600" />
+                        Рекомендации по целям
+                      </CardTitle>
+                      <CardDescription>
+                        Персональные советы для достижения ваших финансовых целей
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-4">
+                        {analysis.goalRecommendations.map((goalRec, index) => (
+                          <div 
+                            key={index} 
+                            className="p-4 bg-purple-50 dark:bg-purple-950/20 rounded-lg"
+                            data-testid={`goal-recommendation-${index}`}
+                          >
+                            <div className="flex justify-between items-start mb-3">
+                              <h4 className="font-semibold text-gray-900 dark:text-white">
+                                Цель #{goalRec.goalId}
+                              </h4>
+                              <div className="flex items-center space-x-2">
+                                <Badge className={getPriorityColor(goalRec.priority)}>
+                                  {getPriorityText(goalRec.priority)}
+                                </Badge>
+                                <Badge variant="outline">
+                                  <Calendar className="h-3 w-3 mr-1" />
+                                  {goalRec.estimatedTimeframe}
+                                </Badge>
+                              </div>
+                            </div>
+                            <p className="text-gray-700 dark:text-gray-300">
+                              {goalRec.suggestion}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </>
+            ) : (
+              <Card>
+                <CardContent className="text-center py-8">
+                  <Brain className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Нажмите "Обновить анализ" для получения персональных рекомендаций
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          {/* Smart Tips Tab */}
+          <TabsContent value="tips" className="space-y-6">
+            {tipsLoading ? (
+              <Card>
+                <CardHeader>
+                  <Skeleton className="h-6 w-1/2" />
+                  <Skeleton className="h-4 w-3/4" />
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </CardContent>
+              </Card>
+            ) : smartTips?.tips ? (
+              <Card className="border-yellow-200 dark:border-yellow-800">
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Lightbulb className="h-5 w-5 mr-2 text-yellow-600" />
+                    Умные советы по расходам
+                  </CardTitle>
+                  <CardDescription>
+                    Персональные рекомендации на основе ваших транзакций
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {smartTips.tips.map((tip, index) => (
+                      <div 
+                        key={index} 
+                        className="flex items-start p-4 bg-yellow-50 dark:bg-yellow-950/20 rounded-lg"
+                        data-testid={`tip-${index}`}
+                      >
+                        <Lightbulb className="h-5 w-5 text-yellow-600 mt-0.5 mr-3 flex-shrink-0" />
+                        <p className="text-gray-700 dark:text-gray-300">{tip}</p>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="text-center py-8">
+                  <Lightbulb className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Советы будут доступны после анализа ваших транзакций
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          {/* Goal Analysis Tab */}
+          <TabsContent value="goals" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <Target className="h-5 w-5 mr-2 text-indigo-600" />
+                  Анализ достижимости целей
+                </CardTitle>
+                <CardDescription>
+                  Выберите цель для получения детального AI анализа
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {goals && goals.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {goals.map((goal: any) => (
+                        <Button
+                          key={goal.id}
+                          variant={selectedGoalId === goal.id ? "default" : "outline"}
+                          className="p-4 h-auto text-left justify-start"
+                          onClick={() => setSelectedGoalId(goal.id)}
+                          data-testid={`select-goal-${goal.id}`}
+                        >
+                          <div className="space-y-1">
+                            <p className="font-semibold">{goal.title}</p>
+                            <p className="text-sm opacity-70">
+                              ${Number(goal.targetAmount).toLocaleString()} цель
+                            </p>
+                          </div>
+                        </Button>
+                      ))}
+                    </div>
+
+                    {selectedGoalId && (
+                      <div className="mt-6">
+                        {goalAnalysisLoading ? (
+                          <Card>
+                            <CardContent className="py-8">
+                              <div className="flex items-center justify-center space-x-3">
+                                <div className="animate-spin h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full" />
+                                <p>Анализирую достижимость цели...</p>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ) : goalAnalysis ? (
+                          <Card className="border-indigo-200 dark:border-indigo-800">
+                            <CardHeader>
+                              <CardTitle className="flex items-center">
+                                {goalAnalysis.feasible ? (
+                                  <CheckCircle2 className="h-5 w-5 mr-2 text-green-600" />
+                                ) : (
+                                  <AlertTriangle className="h-5 w-5 mr-2 text-orange-600" />
+                                )}
+                                Результат анализа
+                              </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="p-4 bg-gray-50 dark:bg-gray-900 rounded-lg text-center">
+                                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                                    Достижимость
+                                  </p>
+                                  <p className={`font-semibold text-lg ${
+                                    goalAnalysis.feasible ? 'text-green-600' : 'text-orange-600'
+                                  }`}>
+                                    {goalAnalysis.feasible ? 'Реально' : 'Сложно'}
+                                  </p>
+                                </div>
+                                <div className="p-4 bg-gray-50 dark:bg-gray-900 rounded-lg text-center">
+                                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                                    Рекомендуемый срок
+                                  </p>
+                                  <p className="font-semibold text-lg text-blue-600">
+                                    {goalAnalysis.recommendedTimeframe}
+                                  </p>
+                                </div>
+                                <div className="p-4 bg-gray-50 dark:bg-gray-900 rounded-lg text-center">
+                                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                                    Ежемесячно нужно
+                                  </p>
+                                  <p className="font-semibold text-lg text-indigo-600">
+                                    ${goalAnalysis.monthlyContributionNeeded.toLocaleString()}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="space-y-3">
+                                <h4 className="font-semibold text-gray-900 dark:text-white">
+                                  Рекомендации:
+                                </h4>
+                                {goalAnalysis.suggestions.map((suggestion, index) => (
+                                  <div 
+                                    key={index} 
+                                    className="p-3 bg-indigo-50 dark:bg-indigo-950/20 rounded-lg"
+                                    data-testid={`goal-suggestion-${index}`}
+                                  >
+                                    <p className="text-gray-700 dark:text-gray-300">{suggestion}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <Target className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                    <p className="text-gray-600 dark:text-gray-400">
+                      Сначала создайте финансовые цели для анализа
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

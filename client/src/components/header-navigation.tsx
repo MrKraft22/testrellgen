@@ -1,4 +1,4 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -48,6 +48,21 @@ export default function HeaderNavigation() {
       label: "Общие цели",
       description: "Совместные планы",
       active: location === "/goals"
+    },
+    {
+      path: "/planning",
+      icon: TrendingUp,
+      label: "Планирование",
+      description: "Прогнозы и планы",
+      active: location === "/planning"
+    },
+    {
+      path: "/ai-analysis",
+      icon: Brain,
+      label: "AI Анализ",
+      description: "Умные рекомендации",
+      active: location === "/ai-analysis",
+      badge: "AI"
     },
     {
       path: "/telegram-bot",

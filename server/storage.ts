@@ -112,6 +112,11 @@ export interface IStorage {
   updateRecurringTransaction(id: number, transaction: UpdateRecurringTransaction): Promise<RecurringTransaction>;
   deleteRecurringTransaction(id: number): Promise<void>;
   
+  // AI Analysis Support - SECURE methods for couple data isolation
+  getPartnersByCouple(coupleId: number): Promise<Partner[]>;
+  getGoalsByCouple(coupleId: number): Promise<GoalWithItems[]>;
+  getTransactionsByCouple(coupleId: number, limit?: number): Promise<DailyTransaction[]>;
+  
   // Budget Forecasts
   getBudgetForecasts(partnerId: number): Promise<BudgetForecast[]>;
   getBudgetForecast(id: number): Promise<BudgetForecast | undefined>;
@@ -602,6 +607,71 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSavingsPlan(id: number): Promise<void> {
     await db.delete(savingsPlans).where(eq(savingsPlans.id, id));
+  }
+
+  // ===== AI ANALYSIS SUPPORT METHODS =====
+  // Enterprise-grade secure methods for couple data isolation
+
+  async getPartnersByCouple(coupleId: number): Promise<Partner[]> {
+    const partners = await db
+      .select()
+      .from(partners)
+      .where(eq(partners.coupleId, coupleId));
+    return partners;
+  }
+
+  async getGoalsByCouple(coupleId: number): Promise<GoalWithItems[]> {
+    const goalsData = await db
+      .select()
+      .from(goals)
+      .leftJoin(goalItems, eq(goals.id, goalItems.goalId))
+      .where(eq(goals.coupleId, coupleId));
+
+    // Group goals by ID and aggregate items
+    const goalsMap = new Map<number, GoalWithItems>();
+    
+    for (const row of goalsData) {
+      const { goals: goal, goal_items: item } = row;
+      
+      if (!goalsMap.has(goal.id)) {
+        goalsMap.set(goal.id, {
+          ...goal,
+          items: []
+        });
+      }
+      
+      if (item) {
+        goalsMap.get(goal.id)!.items.push(item);
+      }
+    }
+
+    return Array.from(goalsMap.values());
+  }
+
+  async getTransactionsByCouple(coupleId: number, limit?: number): Promise<DailyTransaction[]> {
+    // Security: Get only transactions from partners within the couple
+    const couplePartners = await db
+      .select({ id: partners.id })
+      .from(partners)
+      .where(eq(partners.coupleId, coupleId));
+
+    const partnerIds = couplePartners.map(p => p.id);
+    
+    if (partnerIds.length === 0) {
+      return [];
+    }
+
+    let query = db
+      .select()
+      .from(dailyTransactions)
+      .where(or(...partnerIds.map(id => eq(dailyTransactions.partnerId, id))))
+      .orderBy(dailyTransactions.date);
+
+    if (limit) {
+      query = query.limit(limit) as any;
+    }
+
+    return await query;
   }
 }
 
