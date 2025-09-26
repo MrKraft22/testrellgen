@@ -64,6 +64,7 @@ export interface IStorage {
   
   // Goal item operations
   getGoalItems(goalId: number): Promise<GoalItem[]>;
+  getGoalItem(id: number): Promise<GoalItem | undefined>;
   createGoalItem(goalItem: InsertGoalItem): Promise<GoalItem>;
   updateGoalItem(id: number, goalItem: UpdateGoalItem): Promise<GoalItem>;
   deleteGoalItem(id: number): Promise<void>;
@@ -258,6 +259,11 @@ export class DatabaseStorage implements IStorage {
   // Goal item operations
   async getGoalItems(goalId: number): Promise<GoalItem[]> {
     return await db.select().from(goalItems).where(eq(goalItems.goalId, goalId));
+  }
+
+  async getGoalItem(id: number): Promise<GoalItem | undefined> {
+    const [goalItem] = await db.select().from(goalItems).where(eq(goalItems.id, id));
+    return goalItem || undefined;
   }
 
   async createGoalItem(goalItemData: InsertGoalItem): Promise<GoalItem> {
