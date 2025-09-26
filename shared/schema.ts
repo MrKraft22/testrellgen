@@ -179,6 +179,149 @@ export const userSettingsRelations = relations(userSettings, ({ one }) => ({
   }),
 }));
 
+// ====================== PLANNING SECTION ======================
+// Secure planning tables with enterprise-grade dual ownership verification
+
+export const recurringTransactions = pgTable("recurring_transactions", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  
+  // Security: Enterprise-grade dual ownership verification
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  
+  // Transaction details
+  title: varchar("title", { length: 100 }).notNull(),
+  description: text("description"),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(), // USD amount
+  category: varchar("category", { length: 50 }).notNull(), // income, expense, investment
+  type: varchar("type", { length: 20 }).notNull(), // monthly, weekly, yearly, custom
+  
+  // Recurrence settings
+  frequency: integer("frequency").notNull().default(1), // Every N periods
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date"), // Nullable for indefinite
+  nextOccurrence: date("next_occurrence").notNull(),
+  
+  // Planning metadata
+  isActive: boolean("is_active").default(true),
+  tags: text("tags").array().default(sql`ARRAY[]::text[]`), // Searchable tags
+  
+  // Original currency metadata for audit trail
+  originalCurrency: varchar("original_currency", { length: 3 }).default("USD"),
+  originalAmount: decimal("original_amount", { precision: 10, scale: 2 }),
+  exchangeRate: decimal("exchange_rate", { precision: 10, scale: 6 }).default("1.0"),
+});
+
+export const budgetForecasts = pgTable("budget_forecasts", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  
+  // Security: Enterprise-grade dual ownership verification
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  
+  // Forecast parameters
+  title: varchar("title", { length: 100 }).notNull(),
+  forecastType: varchar("forecast_type", { length: 20 }).notNull(), // personal, couple, goal-based
+  timeHorizon: integer("time_horizon").notNull(), // months (12, 24, 36, 48, 60)
+  
+  // Financial projections (all in USD)
+  projectedIncome: decimal("projected_income", { precision: 12, scale: 2 }).notNull(),
+  projectedExpenses: decimal("projected_expenses", { precision: 12, scale: 2 }).notNull(),
+  projectedSavings: decimal("projected_savings", { precision: 12, scale: 2 }).notNull(),
+  projectedInvestments: decimal("projected_investments", { precision: 12, scale: 2 }).notNull(),
+  
+  // Risk assessment
+  confidenceLevel: integer("confidence_level").default(75), // 1-100%
+  riskFactors: text("risk_factors").array().default(sql`ARRAY[]::text[]`),
+  
+  // Scenario analysis
+  optimisticProjection: decimal("optimistic_projection", { precision: 12, scale: 2 }),
+  pessimisticProjection: decimal("pessimistic_projection", { precision: 12, scale: 2 }),
+  
+  // Metadata
+  isActive: boolean("is_active").default(true),
+  notes: text("notes"),
+});
+
+export const savingsPlans = pgTable("savings_plans", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  
+  // Security: Enterprise-grade dual ownership verification
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  
+  // Plan details
+  title: varchar("title", { length: 100 }).notNull(),
+  description: text("description"),
+  targetAmount: decimal("target_amount", { precision: 12, scale: 2 }).notNull(), // USD
+  currentAmount: decimal("current_amount", { precision: 12, scale: 2 }).default("0.00"),
+  
+  // Timeline
+  targetDate: date("target_date").notNull(),
+  monthlyContribution: decimal("monthly_contribution", { precision: 10, scale: 2 }),
+  
+  // Plan type and priority
+  planType: varchar("plan_type", { length: 30 }).notNull(), // emergency, goal, investment, retirement
+  priority: varchar("priority", { length: 10 }).default("medium"), // low, medium, high, critical
+  
+  // Progress tracking
+  progressPercentage: decimal("progress_percentage", { precision: 5, scale: 2 }).default("0.00"),
+  isCompleted: boolean("is_completed").default(false),
+  completedAt: timestamp("completed_at"),
+  
+  // Linked entities
+  linkedGoalId: integer("linked_goal_id").references(() => goals.id, { onDelete: "set null" }), // Optional goal link
+  
+  // Metadata
+  isActive: boolean("is_active").default(true),
+  tags: text("tags").array().default(sql`ARRAY[]::text[]`),
+  notes: text("notes"),
+});
+
+// Planning Relations
+export const recurringTransactionsRelations = relations(recurringTransactions, ({ one }) => ({
+  partner: one(partners, {
+    fields: [recurringTransactions.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [recurringTransactions.coupleId],
+    references: [couples.id],
+  }),
+}));
+
+export const budgetForecastsRelations = relations(budgetForecasts, ({ one }) => ({
+  partner: one(partners, {
+    fields: [budgetForecasts.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [budgetForecasts.coupleId],
+    references: [couples.id],
+  }),
+}));
+
+export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
+  partner: one(partners, {
+    fields: [savingsPlans.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [savingsPlans.coupleId],
+    references: [couples.id],
+  }),
+  linkedGoal: one(goals, {
+    fields: [savingsPlans.linkedGoalId],
+    references: [goals.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -240,6 +383,51 @@ export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
   updatedAt: true,
 });
 
+// Planning insert schemas - SECURE validation
+export const insertRecurringTransactionSchema = createInsertSchema(recurringTransactions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Название обязательно").max(100, "Название слишком длинное"),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+  category: z.enum(["income", "expense", "investment"], { message: "Выберите категорию" }),
+  type: z.enum(["monthly", "weekly", "yearly", "custom"], { message: "Выберите тип повтора" }),
+  frequency: z.number().min(1, "Частота должна быть больше 0"),
+  startDate: z.string().min(1, "Дата начала обязательна"),
+  nextOccurrence: z.string().min(1, "Дата следующего повтора обязательна"),
+});
+
+export const insertBudgetForecastSchema = createInsertSchema(budgetForecasts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  title: z.string().min(1, "Название прогноза обязательно").max(100, "Название слишком длинное"),
+  forecastType: z.enum(["personal", "couple", "goal-based"], { message: "Выберите тип прогноза" }),
+  timeHorizon: z.number().min(12, "Минимум 12 месяцев").max(60, "Максимум 60 месяцев"),
+  projectedIncome: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат дохода"),
+  projectedExpenses: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат расходов"),
+  projectedSavings: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат накоплений"),
+  projectedInvestments: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат инвестиций"),
+  confidenceLevel: z.number().min(1, "Минимум 1%").max(100, "Максимум 100%").optional(),
+});
+
+export const insertSavingsPlanSchema = createInsertSchema(savingsPlans).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  completedAt: true,
+}).extend({
+  title: z.string().min(1, "Название плана обязательно").max(100, "Название слишком длинное"),
+  targetAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат целевой суммы"),
+  currentAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат текущей суммы").optional(),
+  targetDate: z.string().min(1, "Целевая дата обязательна"),
+  planType: z.enum(["emergency", "goal", "investment", "retirement"], { message: "Выберите тип плана" }),
+  priority: z.enum(["low", "medium", "high", "critical"], { message: "Выберите приоритет" }).optional(),
+  monthlyContribution: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат месячного взноса").optional(),
+});
+
 // Update schemas
 export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
@@ -249,6 +437,11 @@ export const updateGoalItemSchema = insertGoalItemSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
 export const updateUserSettingsSchema = insertUserSettingsSchema.partial();
+
+// Planning update schemas
+export const updateRecurringTransactionSchema = insertRecurringTransactionSchema.partial();
+export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
+export const updateSavingsPlanSchema = insertSavingsPlanSchema.partial();
 
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
@@ -291,6 +484,19 @@ export type UpdatePartnerInvite = z.infer<typeof updatePartnerInviteSchema>;
 export type UserSettings = typeof userSettings.$inferSelect;
 export type InsertUserSettings = z.infer<typeof insertUserSettingsSchema>;
 export type UpdateUserSettings = z.infer<typeof updateUserSettingsSchema>;
+
+// Planning types - Enterprise-grade typing
+export type RecurringTransaction = typeof recurringTransactions.$inferSelect;
+export type InsertRecurringTransaction = z.infer<typeof insertRecurringTransactionSchema>;
+export type UpdateRecurringTransaction = z.infer<typeof updateRecurringTransactionSchema>;
+
+export type BudgetForecast = typeof budgetForecasts.$inferSelect;
+export type InsertBudgetForecast = z.infer<typeof insertBudgetForecastSchema>;
+export type UpdateBudgetForecast = z.infer<typeof updateBudgetForecastSchema>;
+
+export type SavingsPlan = typeof savingsPlans.$inferSelect;
+export type InsertSavingsPlan = z.infer<typeof insertSavingsPlanSchema>;
+export type UpdateSavingsPlan = z.infer<typeof updateSavingsPlanSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
