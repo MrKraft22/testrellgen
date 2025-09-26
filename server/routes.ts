@@ -1938,6 +1938,291 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }));
 
+  // ================= PLANNING API ENDPOINTS - ENTERPRISE SECURITY =================
+  // All Planning endpoints require authentication and ownership verification
+
+  // Recurring Transactions API - SECURE with couple isolation
+  app.get("/api/planning/recurring-transactions", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      // Security: Get current user's partner with ownership verification
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'recurring_transactions',
+          risk: 'MEDIUM',
+          metadata: { reason: 'user_has_no_partner' }
+        });
+        throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const transactions = await storage.getRecurringTransactions(userPartner.id);
+
+      logger.audit({
+        eventType: 'PLANNING_TRANSACTIONS_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'recurring_transactions',
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          transactionCount: transactions.length
+        }
+      });
+
+      res.json(transactions);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/planning/recurring-transactions", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      // Validate request body with Zod schema
+      const transactionData = insertRecurringTransactionSchema.parse(req.body);
+
+      // Security: Get current user's partner
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_CREATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'recurring_transactions',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedTransaction: transactionData
+          }
+        });
+        throw createError("User has no partner - cannot create planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Get couple for security isolation
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+
+      // Create transaction with ownership assignment
+      const newTransaction = await storage.createRecurringTransaction({
+        ...transactionData,
+        partnerId: userPartner.id,
+        coupleId: userCouple?.id || null,
+      });
+
+      logger.audit({
+        eventType: 'PLANNING_TRANSACTION_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'recurring_transactions',
+        resourceId: newTransaction.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          coupleId: userCouple?.id || null,
+          transactionType: transactionData.type,
+          category: transactionData.category
+        }
+      });
+
+      res.status(201).json(newTransaction);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  // Budget Forecasts API - SECURE with couple isolation
+  app.get("/api/planning/budget-forecasts", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_forecasts',
+          risk: 'MEDIUM',
+          metadata: { reason: 'user_has_no_partner' }
+        });
+        throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const forecasts = await storage.getBudgetForecasts(userPartner.id);
+
+      logger.audit({
+        eventType: 'PLANNING_FORECASTS_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_forecasts',
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          forecastCount: forecasts.length
+        }
+      });
+
+      res.json(forecasts);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/planning/budget-forecasts", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const forecastData = insertBudgetForecastSchema.parse(req.body);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_CREATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_forecasts',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedForecast: forecastData
+          }
+        });
+        throw createError("User has no partner - cannot create planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+
+      const newForecast = await storage.createBudgetForecast({
+        ...forecastData,
+        partnerId: userPartner.id,
+        coupleId: userCouple?.id || null,
+      });
+
+      logger.audit({
+        eventType: 'PLANNING_FORECAST_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_forecasts',
+        resourceId: newForecast.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          forecastType: forecastData.forecastType,
+          timeHorizon: forecastData.timeHorizon
+        }
+      });
+
+      res.status(201).json(newForecast);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  // Savings Plans API - SECURE with couple isolation
+  app.get("/api/planning/savings-plans", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'savings_plans',
+          risk: 'MEDIUM',
+          metadata: { reason: 'user_has_no_partner' }
+        });
+        throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const plans = await storage.getSavingsPlans(userPartner.id);
+
+      logger.audit({
+        eventType: 'PLANNING_SAVINGS_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'savings_plans',
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          planCount: plans.length
+        }
+      });
+
+      res.json(plans);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/planning/savings-plans", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const planData = insertSavingsPlanSchema.parse(req.body);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_CREATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'savings_plans',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedPlan: planData
+          }
+        });
+        throw createError("User has no partner - cannot create planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+
+      const newPlan = await storage.createSavingsPlan({
+        ...planData,
+        partnerId: userPartner.id,
+        coupleId: userCouple?.id || null,
+      });
+
+      logger.audit({
+        eventType: 'PLANNING_SAVINGS_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'savings_plans',
+        resourceId: newPlan.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          planType: planData.planType,
+          targetAmount: planData.targetAmount
+        }
+      });
+
+      res.status(201).json(newPlan);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 

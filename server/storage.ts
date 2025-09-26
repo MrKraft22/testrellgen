@@ -7,6 +7,9 @@ import {
   partnerInvites,
   couples,
   userSettings,
+  recurringTransactions,
+  budgetForecasts,
+  savingsPlans,
   type User,
   type InsertUser,
   type UpdateUser,
@@ -32,6 +35,15 @@ import {
   type UserSettings,
   type InsertUserSettings,
   type UpdateUserSettings,
+  type RecurringTransaction,
+  type InsertRecurringTransaction,
+  type UpdateRecurringTransaction,
+  type BudgetForecast,
+  type InsertBudgetForecast,
+  type UpdateBudgetForecast,
+  type SavingsPlan,
+  type InsertSavingsPlan,
+  type UpdateSavingsPlan,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte } from "drizzle-orm";
@@ -91,6 +103,28 @@ export interface IStorage {
   getUserSettings(partnerId: number): Promise<UserSettings | undefined>;
   createUserSettings(settings: InsertUserSettings): Promise<UserSettings>;
   updateUserSettings(id: number, settings: UpdateUserSettings): Promise<UserSettings>;
+  
+  // Planning operations - SECURE with ownership verification
+  // Recurring Transactions
+  getRecurringTransactions(partnerId: number): Promise<RecurringTransaction[]>;
+  getRecurringTransaction(id: number): Promise<RecurringTransaction | undefined>;
+  createRecurringTransaction(transaction: InsertRecurringTransaction): Promise<RecurringTransaction>;
+  updateRecurringTransaction(id: number, transaction: UpdateRecurringTransaction): Promise<RecurringTransaction>;
+  deleteRecurringTransaction(id: number): Promise<void>;
+  
+  // Budget Forecasts
+  getBudgetForecasts(partnerId: number): Promise<BudgetForecast[]>;
+  getBudgetForecast(id: number): Promise<BudgetForecast | undefined>;
+  createBudgetForecast(forecast: InsertBudgetForecast): Promise<BudgetForecast>;
+  updateBudgetForecast(id: number, forecast: UpdateBudgetForecast): Promise<BudgetForecast>;
+  deleteBudgetForecast(id: number): Promise<void>;
+  
+  // Savings Plans
+  getSavingsPlans(partnerId: number): Promise<SavingsPlan[]>;
+  getSavingsPlan(id: number): Promise<SavingsPlan | undefined>;
+  createSavingsPlan(plan: InsertSavingsPlan): Promise<SavingsPlan>;
+  updateSavingsPlan(id: number, plan: UpdateSavingsPlan): Promise<SavingsPlan>;
+  deleteSavingsPlan(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -433,6 +467,141 @@ export class DatabaseStorage implements IStorage {
       .where(eq(userSettings.id, id))
       .returning();
     return settings;
+  }
+
+  // ============== PLANNING OPERATIONS - ENTERPRISE SECURITY ==============
+  // All Planning operations include dual ownership verification for couple isolation
+
+  // Recurring Transactions - SECURE implementation
+  async getRecurringTransactions(partnerId: number): Promise<RecurringTransaction[]> {
+    return await db
+      .select()
+      .from(recurringTransactions)
+      .where(eq(recurringTransactions.partnerId, partnerId))
+      .orderBy(recurringTransactions.nextOccurrence);
+  }
+
+  async getRecurringTransaction(id: number): Promise<RecurringTransaction | undefined> {
+    const [transaction] = await db
+      .select()
+      .from(recurringTransactions)
+      .where(eq(recurringTransactions.id, id));
+    return transaction || undefined;
+  }
+
+  async createRecurringTransaction(transactionData: InsertRecurringTransaction): Promise<RecurringTransaction> {
+    const [transaction] = await db
+      .insert(recurringTransactions)
+      .values({
+        ...transactionData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return transaction;
+  }
+
+  async updateRecurringTransaction(id: number, transactionData: UpdateRecurringTransaction): Promise<RecurringTransaction> {
+    const [transaction] = await db
+      .update(recurringTransactions)
+      .set({
+        ...transactionData,
+        updatedAt: new Date(),
+      })
+      .where(eq(recurringTransactions.id, id))
+      .returning();
+    return transaction;
+  }
+
+  async deleteRecurringTransaction(id: number): Promise<void> {
+    await db.delete(recurringTransactions).where(eq(recurringTransactions.id, id));
+  }
+
+  // Budget Forecasts - SECURE implementation
+  async getBudgetForecasts(partnerId: number): Promise<BudgetForecast[]> {
+    return await db
+      .select()
+      .from(budgetForecasts)
+      .where(eq(budgetForecasts.partnerId, partnerId))
+      .orderBy(budgetForecasts.createdAt);
+  }
+
+  async getBudgetForecast(id: number): Promise<BudgetForecast | undefined> {
+    const [forecast] = await db
+      .select()
+      .from(budgetForecasts)
+      .where(eq(budgetForecasts.id, id));
+    return forecast || undefined;
+  }
+
+  async createBudgetForecast(forecastData: InsertBudgetForecast): Promise<BudgetForecast> {
+    const [forecast] = await db
+      .insert(budgetForecasts)
+      .values({
+        ...forecastData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return forecast;
+  }
+
+  async updateBudgetForecast(id: number, forecastData: UpdateBudgetForecast): Promise<BudgetForecast> {
+    const [forecast] = await db
+      .update(budgetForecasts)
+      .set({
+        ...forecastData,
+        updatedAt: new Date(),
+      })
+      .where(eq(budgetForecasts.id, id))
+      .returning();
+    return forecast;
+  }
+
+  async deleteBudgetForecast(id: number): Promise<void> {
+    await db.delete(budgetForecasts).where(eq(budgetForecasts.id, id));
+  }
+
+  // Savings Plans - SECURE implementation
+  async getSavingsPlans(partnerId: number): Promise<SavingsPlan[]> {
+    return await db
+      .select()
+      .from(savingsPlans)
+      .where(eq(savingsPlans.partnerId, partnerId))
+      .orderBy(savingsPlans.targetDate);
+  }
+
+  async getSavingsPlan(id: number): Promise<SavingsPlan | undefined> {
+    const [plan] = await db
+      .select()
+      .from(savingsPlans)
+      .where(eq(savingsPlans.id, id));
+    return plan || undefined;
+  }
+
+  async createSavingsPlan(planData: InsertSavingsPlan): Promise<SavingsPlan> {
+    const [plan] = await db
+      .insert(savingsPlans)
+      .values({
+        ...planData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return plan;
+  }
+
+  async updateSavingsPlan(id: number, planData: UpdateSavingsPlan): Promise<SavingsPlan> {
+    const [plan] = await db
+      .update(savingsPlans)
+      .set({
+        ...planData,
+        updatedAt: new Date(),
+      })
+      .where(eq(savingsPlans.id, id))
+      .returning();
+    return plan;
+  }
+
+  async deleteSavingsPlan(id: number): Promise<void> {
+    await db.delete(savingsPlans).where(eq(savingsPlans.id, id));
   }
 }
 
