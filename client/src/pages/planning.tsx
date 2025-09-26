@@ -1,0 +1,401 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Calendar, Clock, Repeat, Target, TrendingUp, DollarSign, Plus, Users } from "lucide-react";
+import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import type { RecurringTransaction, BudgetForecast, SavingsPlan, Partner } from "@shared/schema";
+
+export default function PlanningPage() {
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState("recurring");
+
+  // Получаем данные партнеров для проверки доступа
+  const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
+    queryKey: ["/api/partners"],
+  });
+
+  // Получаем данные планирования
+  const { data: recurringTransactions = [], isLoading: recurringLoading } = useQuery<RecurringTransaction[]>({
+    queryKey: ["/api/planning/recurring-transactions"],
+    enabled: partners.length > 0,
+  });
+
+  const { data: budgetForecasts = [], isLoading: forecastsLoading } = useQuery<BudgetForecast[]>({
+    queryKey: ["/api/planning/budget-forecasts"],
+    enabled: partners.length > 0,
+  });
+
+  const { data: savingsPlans = [], isLoading: savingsLoading } = useQuery<SavingsPlan[]>({
+    queryKey: ["/api/planning/savings-plans"],
+    enabled: partners.length > 0,
+  });
+
+  // Если нет партнеров, показываем приглашение к настройке
+  if (!partnersLoading && partners.length === 0) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+        <div className="container mx-auto px-4 py-12">
+          <div className="max-w-2xl mx-auto text-center">
+            <div className="w-20 h-20 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Calendar className="w-10 h-10 text-white" />
+            </div>
+            <h1 className="text-3xl font-bold text-gray-900 mb-4">Планирование бюджета</h1>
+            <p className="text-gray-600 mb-8 text-lg">
+              Создайте профиль партнера, чтобы начать планировать ваши финансы: 
+              повторяющиеся траты, бюджетные прогнозы и планы накоплений.
+            </p>
+            <Link href="/">
+              <Button size="lg" className="px-8" data-testid="button-setup-planning">
+                <Users className="w-5 h-5 mr-2" />
+                Настроить партнера
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (partnersLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+        <div className="container mx-auto px-4 py-8">
+          {/* Skeleton loading */}
+          <div className="space-y-6">
+            <div className="h-8 w-64 bg-gray-200 rounded-md animate-pulse" />
+            <div className="grid gap-6 md:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-32 bg-gray-200 rounded-lg animate-pulse" />
+              ))}
+            </div>
+            <div className="h-96 bg-gray-200 rounded-lg animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const userPartner = partners[0]; // Текущий пользователь
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+      <div className="container mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+              Планирование бюджета
+            </h1>
+            <p className="text-gray-600 mt-2">
+              Управляйте повторяющимися тратами, прогнозами и планами накоплений
+            </p>
+          </div>
+          <Badge variant="secondary" className="text-sm">
+            <Clock className="w-4 h-4 mr-1" />
+            {userPartner?.name || 'Партнер'}
+          </Badge>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid gap-6 md:grid-cols-3 mb-8">
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Повторяющиеся</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {recurringTransactions.length}
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                  <Repeat className="w-6 h-6 text-blue-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Прогнозы</p>
+                  <p className="text-2xl font-bold text-purple-600">
+                    {budgetForecasts.length}
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
+                  <TrendingUp className="w-6 h-6 text-purple-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Накопления</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {savingsPlans.length}
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+                  <Target className="w-6 h-6 text-green-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Main Content */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <TabsList className="grid w-full grid-cols-3 p-1 bg-white border">
+            <TabsTrigger 
+              value="recurring" 
+              className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
+              data-testid="tab-recurring"
+            >
+              <Repeat className="w-4 h-4 mr-2" />
+              Повторяющиеся
+            </TabsTrigger>
+            <TabsTrigger 
+              value="forecasts"
+              className="data-[state=active]:bg-purple-500 data-[state=active]:text-white"
+              data-testid="tab-forecasts"
+            >
+              <TrendingUp className="w-4 h-4 mr-2" />
+              Прогнозы
+            </TabsTrigger>
+            <TabsTrigger 
+              value="savings"
+              className="data-[state=active]:bg-green-500 data-[state=active]:text-white"
+              data-testid="tab-savings"
+            >
+              <Target className="w-4 h-4 mr-2" />
+              Накопления
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Recurring Transactions Tab */}
+          <TabsContent value="recurring" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-xl text-blue-600">Повторяющиеся операции</CardTitle>
+                    <CardDescription>
+                      Автоматически отслеживайте регулярные доходы и расходы
+                    </CardDescription>
+                  </div>
+                  <Button className="bg-blue-500 hover:bg-blue-600" data-testid="button-add-recurring">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Добавить
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {recurringLoading ? (
+                  <div className="space-y-4">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="h-16 bg-gray-100 rounded-lg animate-pulse" />
+                    ))}
+                  </div>
+                ) : recurringTransactions.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Repeat className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500 mb-4">Нет повторяющихся операций</p>
+                    <p className="text-sm text-gray-400">
+                      Добавьте регулярные доходы или расходы для автоматического отслеживания
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {recurringTransactions.map((transaction) => (
+                      <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
+                        <div className="flex items-center space-x-4">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            transaction.type === 'income' ? 'bg-green-100' : 'bg-red-100'
+                          }`}>
+                            <DollarSign className={`w-5 h-5 ${
+                              transaction.type === 'income' ? 'text-green-600' : 'text-red-600'
+                            }`} />
+                          </div>
+                          <div>
+                            <p className="font-medium">{transaction.description}</p>
+                            <p className="text-sm text-gray-500">{transaction.category}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className={`font-semibold ${
+                            transaction.type === 'income' ? 'text-green-600' : 'text-red-600'
+                          }`}>
+                            {transaction.type === 'income' ? '+' : '-'}${transaction.amount}
+                          </p>
+                          <p className="text-sm text-gray-500">
+                            {transaction.type === 'monthly' ? 'Ежемесячно' : 
+                             transaction.type === 'weekly' ? 'Еженедельно' : 
+                             transaction.type === 'yearly' ? 'Ежегодно' : 'Другое'}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Budget Forecasts Tab */}
+          <TabsContent value="forecasts" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-xl text-purple-600">Бюджетные прогнозы</CardTitle>
+                    <CardDescription>
+                      Планируйте будущие финансы на основе текущих данных
+                    </CardDescription>
+                  </div>
+                  <Button className="bg-purple-500 hover:bg-purple-600" data-testid="button-add-forecast">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Создать прогноз
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {forecastsLoading ? (
+                  <div className="space-y-4">
+                    {[1, 2].map((i) => (
+                      <div key={i} className="h-24 bg-gray-100 rounded-lg animate-pulse" />
+                    ))}
+                  </div>
+                ) : budgetForecasts.length === 0 ? (
+                  <div className="text-center py-12">
+                    <TrendingUp className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500 mb-4">Нет бюджетных прогнозов</p>
+                    <p className="text-sm text-gray-400">
+                      Создайте прогноз для планирования финансов на будущее
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {budgetForecasts.map((forecast) => (
+                      <div key={forecast.id} className="p-4 border rounded-lg hover:bg-gray-50">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="font-medium">{forecast.title}</h3>
+                          <Badge variant="outline">{forecast.timeHorizon} лет</Badge>
+                        </div>
+                        <p className="text-sm text-gray-600 mb-3">{forecast.notes || 'Нет описания'}</p>
+                        <div className="grid grid-cols-3 gap-4 text-sm">
+                          <div>
+                            <span className="text-gray-500">Доход:</span>
+                            <p className="font-medium text-green-600">
+                              ${(forecast.projectedIncome || 0).toLocaleString()}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Расходы:</span>
+                            <p className="font-medium text-red-600">
+                              ${(forecast.projectedExpenses || 0).toLocaleString()}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="text-gray-500">Прибыль:</span>
+                            <p className="font-medium text-blue-600">
+                              ${((Number(forecast.projectedIncome) || 0) - (Number(forecast.projectedExpenses) || 0)).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Savings Plans Tab */}
+          <TabsContent value="savings" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-xl text-green-600">Планы накоплений</CardTitle>
+                    <CardDescription>
+                      Достигайте финансовых целей с помощью планирования
+                    </CardDescription>
+                  </div>
+                  <Button className="bg-green-500 hover:bg-green-600" data-testid="button-add-savings">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Новый план
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {savingsLoading ? (
+                  <div className="space-y-4">
+                    {[1, 2].map((i) => (
+                      <div key={i} className="h-32 bg-gray-100 rounded-lg animate-pulse" />
+                    ))}
+                  </div>
+                ) : savingsPlans.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Target className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500 mb-4">Нет планов накоплений</p>
+                    <p className="text-sm text-gray-400">
+                      Создайте план для достижения финансовых целей
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {savingsPlans.map((plan) => {
+                      const currentAmount = Number(plan.currentAmount) || 0;
+                      const targetAmount = Number(plan.targetAmount) || 0;
+                      const progress = targetAmount > 0 ? (currentAmount / targetAmount) * 100 : 0;
+                      const remainingAmount = targetAmount - currentAmount;
+                      const daysLeft = plan.targetDate ? 
+                        Math.ceil((new Date(plan.targetDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)) : 0;
+
+                      return (
+                        <div key={plan.id} className="p-4 border rounded-lg hover:bg-gray-50">
+                          <div className="flex items-center justify-between mb-3">
+                            <div>
+                              <h3 className="font-medium">{plan.title}</h3>
+                              <p className="text-sm text-gray-600">{plan.description}</p>
+                            </div>
+                            <Badge variant={daysLeft > 30 ? "default" : "destructive"}>
+                              {daysLeft > 0 ? `${daysLeft} дней` : 'Просрочено'}
+                            </Badge>
+                          </div>
+                          
+                          <div className="space-y-3">
+                            <div className="flex justify-between text-sm">
+                              <span>${currentAmount.toLocaleString()} накоплено</span>
+                              <span>Цель: ${targetAmount.toLocaleString()}</span>
+                            </div>
+                            <Progress value={progress} className="h-2" />
+                            <div className="flex justify-between text-xs text-gray-500">
+                              <span>{progress.toFixed(1)}% выполнено</span>
+                              <span>Осталось: ${remainingAmount.toLocaleString()}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

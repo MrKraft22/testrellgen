@@ -9,6 +9,7 @@ import HeaderNavigation from "@/components/header-navigation";
 import Dashboard from "@/pages/dashboard";
 import PersonalBudgetPage from "@/pages/personal-budget";
 import GoalsPage from "@/pages/goals";
+import PlanningPage from "@/pages/planning";
 import InvitePage from "@/pages/invite";
 import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
@@ -24,6 +25,7 @@ function AuthenticatedRouter() {
         <Route path="/" component={Dashboard} />
         <Route path="/personal-budget" component={PersonalBudgetPage} />
         <Route path="/goals" component={GoalsPage} />
+        <Route path="/planning" component={PlanningPage} />
         <Route path="/telegram-bot" component={TelegramBotPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route path="/invite/:token" component={InvitePage} />
