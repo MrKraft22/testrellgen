@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 
 // Типы для стандартизированных ошибок
@@ -1740,6 +1740,203 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch partner invites" });
     }
   });
+
+  // User Settings API endpoints - SECURE with ownership verification
+  app.get("/api/settings", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      // Security: Получаем partner текущего пользователя
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        // Audit no partner access attempt
+        logger.audit({
+          eventType: 'SETTINGS_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'user_settings',
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'user_has_no_partner'
+          }
+        });
+        
+        throw createError("User has no partner - cannot access settings", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Получаем настройки пользователя ИЛИ создаем дефолтные
+      let userSettingsData = await storage.getUserSettings(userPartner.id);
+      
+      if (!userSettingsData) {
+        // Автоматически создаем дефолтные настройки для нового пользователя
+        const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+        
+        userSettingsData = await storage.createUserSettings({
+          partnerId: userPartner.id,
+          coupleId: userCouple?.id || null,
+          hideIncomeFromPartner: false,
+          showOnlyExpensesToPartner: false,
+          enableTelegramNotifications: true,
+          enableEmailNotifications: true,
+        });
+
+        // Audit successful settings creation
+        logger.audit({
+          eventType: 'SETTINGS_CREATED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          resource: 'user_settings',
+          resourceId: userSettingsData.id.toString(),
+          risk: 'LOW',
+          metadata: { 
+            partnerId: userPartner.id,
+            coupleId: userCouple?.id || null
+          }
+        });
+      }
+
+      // Audit successful settings access
+      logger.audit({
+        eventType: 'SETTINGS_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'user_settings',
+        resourceId: userSettingsData.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id
+        }
+      });
+
+      res.json(userSettingsData);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.put("/api/settings", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      // Validate request body
+      const settingsData = updateUserSettingsSchema.parse(req.body);
+
+      // Security: Получаем partner текущего пользователя
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        // Audit unauthorized access attempt
+        logger.audit({
+          eventType: 'SETTINGS_UPDATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'user_settings',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedChanges: settingsData
+          }
+        });
+        
+        throw createError("User has no partner - cannot update settings", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Получаем существующие настройки
+      let existingSettings = await storage.getUserSettings(userPartner.id);
+      
+      if (!existingSettings) {
+        // Если настроек нет, создаем их с переданными данными
+        const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+        
+        existingSettings = await storage.createUserSettings({
+          partnerId: userPartner.id,
+          coupleId: userCouple?.id || null,
+          hideIncomeFromPartner: settingsData.hideIncomeFromPartner ?? false,
+          showOnlyExpensesToPartner: settingsData.showOnlyExpensesToPartner ?? false,
+          enableTelegramNotifications: settingsData.enableTelegramNotifications ?? true,
+          enableEmailNotifications: settingsData.enableEmailNotifications ?? true,
+        });
+
+        // Audit settings creation with update
+        logger.audit({
+          eventType: 'SETTINGS_CREATED_WITH_UPDATE',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: true,
+          resource: 'user_settings',
+          resourceId: existingSettings.id.toString(),
+          newValues: settingsData,
+          risk: 'LOW',
+          metadata: { 
+            partnerId: userPartner.id,
+            coupleId: userCouple?.id || null
+          }
+        });
+
+        res.json(existingSettings);
+        return;
+      }
+
+      // Security: Проверяем что настройки принадлежат текущему пользователю
+      if (existingSettings.partnerId !== userPartner.id) {
+        // Critical security violation
+        logger.audit({
+          eventType: 'SETTINGS_OWNERSHIP_VIOLATION',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'user_settings',
+          resourceId: existingSettings.id.toString(),
+          risk: 'CRITICAL',
+          metadata: { 
+            reason: 'settings_not_owned_by_user',
+            settingsPartnerId: existingSettings.partnerId,
+            userPartnerId: userPartner.id,
+            attemptedChanges: settingsData
+          }
+        });
+        
+        throw createError("Settings ownership violation detected", 403, "SETTINGS_NOT_OWNED");
+      }
+
+      // Сохраняем старые значения для аудита
+      const oldValues = {
+        hideIncomeFromPartner: existingSettings.hideIncomeFromPartner,
+        showOnlyExpensesToPartner: existingSettings.showOnlyExpensesToPartner,
+        enableTelegramNotifications: existingSettings.enableTelegramNotifications,
+        enableEmailNotifications: existingSettings.enableEmailNotifications,
+      };
+
+      // Обновляем настройки
+      const updatedSettings = await storage.updateUserSettings(existingSettings.id, settingsData);
+
+      // Audit successful update with old/new values
+      logger.audit({
+        eventType: 'SETTINGS_UPDATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'user_settings',
+        resourceId: updatedSettings.id.toString(),
+        oldValues,
+        newValues: settingsData,
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id
+        }
+      });
+
+      res.json(updatedSettings);
+    } catch (error) {
+      throw error;
+    }
+  }));
 
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);

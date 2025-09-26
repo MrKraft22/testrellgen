@@ -6,6 +6,7 @@ import {
   dailyTransactions,
   partnerInvites,
   couples,
+  userSettings,
   type User,
   type InsertUser,
   type UpdateUser,
@@ -28,6 +29,9 @@ import {
   type PartnerInvite,
   type InsertPartnerInvite,
   type UpdatePartnerInvite,
+  type UserSettings,
+  type InsertUserSettings,
+  type UpdateUserSettings,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte } from "drizzle-orm";
@@ -82,6 +86,11 @@ export interface IStorage {
   createPartnerInvite(invite: InsertPartnerInvite): Promise<PartnerInvite>;
   acceptPartnerInvite(token: string, partnerId: number): Promise<PartnerInvite>;
   updatePartnerInvite(id: number, invite: UpdatePartnerInvite): Promise<PartnerInvite>;
+  
+  // User settings operations
+  getUserSettings(partnerId: number): Promise<UserSettings | undefined>;
+  createUserSettings(settings: InsertUserSettings): Promise<UserSettings>;
+  updateUserSettings(id: number, settings: UpdateUserSettings): Promise<UserSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -392,6 +401,38 @@ export class DatabaseStorage implements IStorage {
       .where(eq(partnerInvites.id, id))
       .returning();
     return invite;
+  }
+
+  // User settings operations - SECURE implementation with ownership verification
+  async getUserSettings(partnerId: number): Promise<UserSettings | undefined> {
+    const [settings] = await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.partnerId, partnerId));
+    return settings || undefined;
+  }
+
+  async createUserSettings(settingsData: InsertUserSettings): Promise<UserSettings> {
+    const [settings] = await db
+      .insert(userSettings)
+      .values({
+        ...settingsData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return settings;
+  }
+
+  async updateUserSettings(id: number, settingsData: UpdateUserSettings): Promise<UserSettings> {
+    const [settings] = await db
+      .update(userSettings)
+      .set({
+        ...settingsData,
+        updatedAt: new Date(),
+      })
+      .where(eq(userSettings.id, id))
+      .returning();
+    return settings;
   }
 }
 

@@ -99,6 +99,22 @@ export const couples = pgTable("couples", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// User settings for privacy controls and preferences
+export const userSettings = pgTable("user_settings", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull().unique(),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }),
+  // Privacy controls
+  hideIncomeFromPartner: boolean("hide_income_from_partner").default(false),
+  showOnlyExpensesToPartner: boolean("show_only_expenses_to_partner").default(false),
+  // Notification preferences
+  enableTelegramNotifications: boolean("enable_telegram_notifications").default(true),
+  enableEmailNotifications: boolean("enable_email_notifications").default(true),
+  // Audit fields
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one }) => ({
   partner: one(partners),
@@ -111,6 +127,7 @@ export const partnersRelations = relations(partners, ({ many, one }) => ({
   }),
   dailyTransactions: many(dailyTransactions),
   sentInvites: many(partnerInvites, { relationName: "inviter" }),
+  settings: one(userSettings),
 }));
 
 export const couplesRelations = relations(couples, ({ one }) => ({
@@ -148,6 +165,17 @@ export const partnerInvitesRelations = relations(partnerInvites, ({ one }) => ({
   inviter: one(partners, {
     fields: [partnerInvites.inviterPartnerId],
     references: [partners.id],
+  }),
+}));
+
+export const userSettingsRelations = relations(userSettings, ({ one }) => ({
+  partner: one(partners, {
+    fields: [userSettings.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [userSettings.coupleId],
+    references: [couples.id],
   }),
 }));
 
@@ -206,6 +234,12 @@ export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit
   status: z.enum(["pending", "accepted", "expired"]).default("pending"),
 });
 
+export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Update schemas
 export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
@@ -214,6 +248,7 @@ export const updateGoalSchema = insertGoalSchema.partial();
 export const updateGoalItemSchema = insertGoalItemSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
+export const updateUserSettingsSchema = insertUserSettingsSchema.partial();
 
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
@@ -252,6 +287,10 @@ export type UpdateDailyTransaction = z.infer<typeof updateDailyTransactionSchema
 export type PartnerInvite = typeof partnerInvites.$inferSelect;
 export type InsertPartnerInvite = z.infer<typeof insertPartnerInviteSchema>;
 export type UpdatePartnerInvite = z.infer<typeof updatePartnerInviteSchema>;
+
+export type UserSettings = typeof userSettings.$inferSelect;
+export type InsertUserSettings = z.infer<typeof insertUserSettingsSchema>;
+export type UpdateUserSettings = z.infer<typeof updateUserSettingsSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
