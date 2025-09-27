@@ -882,10 +882,13 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
       exchangeRate = rateInfo.rate;
     }
 
+    // Используем распознанную дату или fallback на сегодня
+    const transactionDate = parsed.date || new Date();
+    
     // Создаем транзакцию с валютными метаданными
     const transactionData = {
       partnerId: partner.id,
-      date: new Date().toISOString().split('T')[0], // YYYY-MM-DD
+      date: transactionDate.toISOString().split('T')[0], // YYYY-MM-DD
       type: 'expense' as const,
       amount: usdAmount, // Всегда в USD для хранения
       description: parsed.description,
@@ -922,11 +925,11 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 💰 Сумма: ${amountDisplay}
 📝 Описание: ${parsed.description}
 👤 Партнер: ${partnerName}
-📅 Дата: ${new Date().toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}${conversionInfo}`;
+📅 Дата: ${transactionDate.toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}${conversionInfo}`;
 
     bot.sendMessage(chatId, confirmMessage);
 
-    logger.info(`Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}"`);
+    logger.info(`Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}" on ${transactionDate.toISOString().split('T')[0]}`);
 
   } catch (error) {
     logger.error('Error processing expense message', error instanceof Error ? error : new Error(String(error)));
