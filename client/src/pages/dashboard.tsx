@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { Plus, Users, Target, TrendingUp, Calendar, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 import PartnerCard from "@/components/partner-card";
@@ -40,10 +40,14 @@ export default function Dashboard() {
     queryKey: ["/api/partners"],
   });
 
-  const partnerA = partners.find(p => p.color === "blue");
-  const partnerB = partners.find(p => p.color === "pink");
+  // 🚀 OPTIMIZATION: Memoize partner finding to prevent searching on every render
+  const { partnerA, partnerB } = useMemo(() => ({
+    partnerA: partners.find(p => p.color === "blue"),
+    partnerB: partners.find(p => p.color === "pink")
+  }), [partners]);
 
-  const calculateFreeCapital = (partner: Partner) => {
+  // 🚀 OPTIMIZATION: Memoize calculateFreeCapital function 
+  const calculateFreeCapital = useCallback((partner: Partner) => {
     const totalIncome = Number(partner.activeIncome || 0) + 
                        Number(partner.passiveIncome || 0) + 
                        Number(partner.investmentReturns || 0);
@@ -51,16 +55,23 @@ export default function Dashboard() {
                          Number(partner.personalExpenses || 0) + 
                          Number(partner.investments || 0);
     return totalIncome - totalExpenses;
-  };
+  }, []);
 
-  const freeCapitalA = partnerA ? calculateFreeCapital(partnerA) : 0;
-  const freeCapitalB = partnerB ? calculateFreeCapital(partnerB) : 0;
-  const combinedFreeCapital = freeCapitalA + freeCapitalB;
+  // 🚀 OPTIMIZATION: Memoize all financial calculations
+  const financialMetrics = useMemo(() => {
+    const freeCapitalA = partnerA ? calculateFreeCapital(partnerA) : 0;
+    const freeCapitalB = partnerB ? calculateFreeCapital(partnerB) : 0;
+    const combinedFreeCapital = freeCapitalA + freeCapitalB;
 
-  const totalIncome = (partnerA ? Number(partnerA.activeIncome || 0) + Number(partnerA.passiveIncome || 0) + Number(partnerA.investmentReturns || 0) : 0) +
-                     (partnerB ? Number(partnerB.activeIncome || 0) + Number(partnerB.passiveIncome || 0) + Number(partnerB.investmentReturns || 0) : 0);
+    const totalIncome = (partnerA ? Number(partnerA.activeIncome || 0) + Number(partnerA.passiveIncome || 0) + Number(partnerA.investmentReturns || 0) : 0) +
+                       (partnerB ? Number(partnerB.activeIncome || 0) + Number(partnerB.passiveIncome || 0) + Number(partnerB.investmentReturns || 0) : 0);
 
-  const savingsRate = totalIncome > 0 ? ((combinedFreeCapital / totalIncome) * 100).toFixed(1) : "0.0";
+    const savingsRate = totalIncome > 0 ? ((combinedFreeCapital / totalIncome) * 100).toFixed(1) : "0.0";
+    
+    return { freeCapitalA, freeCapitalB, combinedFreeCapital, totalIncome, savingsRate };
+  }, [partnerA, partnerB, calculateFreeCapital]);
+
+  const { freeCapitalA, freeCapitalB, combinedFreeCapital, totalIncome, savingsRate } = financialMetrics;
 
   const handleInvitePartner = (partnerType: "A" | "B") => {
     const existingPartner = partnerType === "A" ? partnerA : partnerB;

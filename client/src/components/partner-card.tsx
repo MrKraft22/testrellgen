@@ -2,6 +2,7 @@ import { UserPlus, Settings } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useMemo } from "react";
 import type { Partner } from "@shared/schema";
 
 interface PartnerCardProps {
@@ -12,7 +13,8 @@ interface PartnerCardProps {
 }
 
 export default function PartnerCard({ partner, partnerType, onInvite, onSettings }: PartnerCardProps) {
-  const colorScheme = partnerType === "A" 
+  // 🚀 OPTIMIZATION: Memoize color scheme to prevent recalculation on every render
+  const colorScheme = useMemo(() => partnerType === "A" 
     ? { 
         primary: "text-blue-700", 
         bg: "bg-blue-50", 
@@ -24,7 +26,7 @@ export default function PartnerCard({ partner, partnerType, onInvite, onSettings
         bg: "bg-pink-50", 
         border: "border-pink-200",
         gradient: "from-pink-600 to-pink-700"
-      };
+      }, [partnerType]);
 
   if (!partner) {
     return (
@@ -56,15 +58,29 @@ export default function PartnerCard({ partner, partnerType, onInvite, onSettings
     );
   }
 
-  const totalIncome = Number(partner.activeIncome || 0) + 
-                     Number(partner.passiveIncome || 0) + 
-                     Number(partner.investmentReturns || 0);
+  // 🚀 OPTIMIZATION: Memoize financial calculations to prevent recalculation on every render
+  const financialData = useMemo(() => {
+    const totalIncome = Number(partner.activeIncome || 0) + 
+                       Number(partner.passiveIncome || 0) + 
+                       Number(partner.investmentReturns || 0);
 
-  const totalExpenses = Number(partner.basicExpenses || 0) + 
-                       Number(partner.personalExpenses || 0) + 
-                       Number(partner.investments || 0);
+    const totalExpenses = Number(partner.basicExpenses || 0) + 
+                         Number(partner.personalExpenses || 0) + 
+                         Number(partner.investments || 0);
 
-  const freeCapital = totalIncome - totalExpenses;
+    const freeCapital = totalIncome - totalExpenses;
+    
+    return { totalIncome, totalExpenses, freeCapital };
+  }, [
+    partner.activeIncome, 
+    partner.passiveIncome, 
+    partner.investmentReturns,
+    partner.basicExpenses, 
+    partner.personalExpenses, 
+    partner.investments
+  ]);
+
+  const { totalIncome, totalExpenses, freeCapital } = financialData;
 
   return (
     <Card className="overflow-hidden">
