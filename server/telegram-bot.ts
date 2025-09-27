@@ -519,8 +519,8 @@ async function processMockVoice(): Promise<string | null> {
   return mockPhrases[Math.floor(Math.random() * mockPhrases.length)];
 }
 
-// Security: DoS-protected парсинг сообщения для извлечения суммы, описания и валюты
-function parseExpenseMessage(text: string): { amount: number; description: string; currency: 'USD' | 'RUB' } | null {
+// Security: DoS-protected парсинг сообщения для извлечения суммы, описания, валюты и даты
+function parseExpenseMessage(text: string): { amount: number; description: string; currency: 'USD' | 'RUB'; date: Date | null } | null {
   // Security: Input length limit protection against memory exhaustion attacks
   const MAX_MESSAGE_LENGTH = 1000;
   if (text.length > MAX_MESSAGE_LENGTH) {
@@ -629,12 +629,23 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     return null;
   }
 
-  // Очищаем описание от найденной суммы и валютных символов
+  // Парсим дату из сообщения
+  const parsedDate = parseDateFromMessage(cleanText);
+
+  // Очищаем описание от найденной суммы, валютных символов и дат
   description = cleanText
     .replace(matchedPattern, '')
     .replace(/₽|руб\.?|рублей?|р\.?|\$|долларов?|долл\.?|usd|USD/gi, '')
     .replace(/^(потратил[а]?|заплатил[а]?|купил[а]?|потратил|за|на)\s+/gi, '')
     .replace(/\s+(потратил[а]?|заплатил[а]?|купил[а]?|потрачено)$/gi, '')
+    // Очищаем от дат - относительные даты
+    .replace(/\b(вчера|позавчера|сегодня)\b/gi, '')
+    .replace(/\b(в|во)\s+(понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)\b/gi, '')
+    .replace(/\b(понедельник|вторник|среда|четверг|пятница|суббота|воскресенье)\b/gi, '')
+    // Очищаем от дат - абсолютные даты
+    .replace(/\b\d{1,2}\.?\s*(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(\s+\d{4})?\b/gi, '')
+    .replace(/\b\d{1,2}[\.\/]\d{1,2}([\.\/]\d{4})?\b/gi, '')
+    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -646,7 +657,7 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
   // Делаем первую букву заглавной
   description = description.charAt(0).toUpperCase() + description.slice(1);
 
-  return { amount, description, currency };
+  return { amount, description, currency, date: parsedDate };
 }
 
 // Парсинг чисел, написанных словами
