@@ -75,13 +75,26 @@ export default function Dashboard() {
 
   const handleInvitePartner = (partnerType: "A" | "B") => {
     const existingPartner = partnerType === "A" ? partnerA : partnerB;
+    // 🐛 FIX: Handle inviting for MISSING partners (not existing ones!)
     if (existingPartner) {
+      // Case: Partner exists, allow re-inviting
       setInvitingPartner({
         id: existingPartner.id,
         name: existingPartner.name,
         color: existingPartner.color === "blue" ? "blue" : "pink"
       });
       setInviteDialogOpen(true);
+    } else {
+      // Case: Partner missing, create invite with current user as inviter
+      const currentUserPartner = partnerType === "A" ? partnerB : partnerA; // Get the OTHER partner
+      if (currentUserPartner) {
+        setInvitingPartner({
+          id: currentUserPartner.id,
+          name: currentUserPartner.name, 
+          color: partnerType === "A" ? "blue" : "pink" // Target color for missing partner
+        });
+        setInviteDialogOpen(true);
+      }
     }
   };
 

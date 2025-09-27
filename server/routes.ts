@@ -1084,11 +1084,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Goal routes
-  app.get("/api/goals", async (req, res) => {
+  app.get("/api/goals", requireAuth, async (req, res) => {
     try {
-      const goals = await storage.getGoals();
+      // 🔒 SECURITY FIX: Apply couple isolation instead of universal access
+      // Get user's partner and couple to filter goals by ownership
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        // Security: Audit goals access attempt without partner
+        logger.audit({
+          eventType: 'GOALS_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'goals_list',
+          risk: 'MEDIUM',
+          metadata: { reason: 'user_has_no_partner' }
+        });
+        
+        return res.json([]); // Return empty array for users without partners
+      }
+
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+      if (!userCouple) {
+        // Security: Audit goals access attempt without couple
+        logger.audit({
+          eventType: 'GOALS_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'goals_list', 
+          risk: 'MEDIUM',
+          metadata: { 
+            reason: 'partner_not_in_couple',
+            partnerId: userPartner.id
+          }
+        });
+        
+        return res.json([]); // Return empty array for users not in couples
+      }
+
+      // 🔒 SECURITY: Get only goals belonging to user's couple
+      const goals = await storage.getGoalsByCouple(userCouple.id);
+      
+      // Security: Audit successful goals access
+      logger.audit({
+        eventType: 'GOALS_ACCESS_GRANTED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'goals_list',
+        risk: 'LOW',
+        metadata: { 
+          coupleId: userCouple.id,
+          goalsCount: goals.length
+        }
+      });
+      
       res.json(goals);
     } catch (error) {
+      // Security: Audit failed goals access - system error
+      logger.audit({
+        eventType: 'GOALS_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goals_list',
+        risk: 'HIGH',
+        metadata: { 
+          reason: 'system_error',
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+      
       logger.error("Error fetching goals", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch goals" });
     }
@@ -1325,8 +1396,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!name || typeof name !== 'string' || name.trim().length < 2) {
         return res.status(400).json({ message: "Valid name is required (min 2 characters)" });
       }
-      if (!email || typeof email !== 'string' || !email.includes('@')) {
-        return res.status(400).json({ message: "Valid email is required" });
+      // 🐛 FIX: Make email optional to match UI behavior  
+      if (email && (typeof email !== 'string' || !email.includes('@'))) {
+        return res.status(400).json({ message: "Valid email format required when provided" });
       }
       if (!inviterPartnerId || typeof inviterPartnerId !== 'number') {
         return res.status(400).json({ message: "Valid inviter partner ID is required" });
@@ -1348,7 +1420,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { 
             reason: 'inviter_partner_not_found',
             inviterPartnerId,
-            targetEmail: email.substring(0, 3) + '***'
+            targetEmail: email ? email.substring(0, 3) + '***' : 'not_provided'
           }
         });
 
@@ -1362,9 +1434,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + 7);
       
+      // 🐛 FIX: Correct field mapping for insertPartnerInviteSchema
       const validatedData = insertPartnerInviteSchema.parse({
-        name: name.trim(),
-        email: email.toLowerCase().trim(),
+        inviteeName: name.trim(),
+        inviteeEmail: email ? email.toLowerCase().trim() : null,
+        inviterName: inviterPartner.name, // 🐛 FIX: Missing required field
         inviterPartnerId,
         token,
         expiresAt,
@@ -1385,7 +1459,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         metadata: { 
           inviteId: invite.id,
           inviterPartnerId,
-          targetEmail: email.substring(0, 3) + '***',
+          targetEmail: email ? email.substring(0, 3) + '***' : 'not_provided',
           tokenLength: token.length,
           expiresAt: expiresAt.toISOString()
         }
