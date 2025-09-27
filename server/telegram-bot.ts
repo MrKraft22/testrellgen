@@ -683,6 +683,140 @@ function parseWrittenNumbers(text: string): { amount: number; matched: string } 
   return null;
 }
 
+// Парсинг даты из сообщения с поддержкой относительных и абсолютных форматов
+function parseDateFromMessage(text: string): Date | null {
+  // Security: Input length limit protection
+  const MAX_MESSAGE_LENGTH = 1000;
+  if (text.length > MAX_MESSAGE_LENGTH) {
+    text = text.substring(0, MAX_MESSAGE_LENGTH);
+  }
+
+  const cleanText = text.toLowerCase().trim();
+  const today = new Date();
+
+  // Относительные даты
+  if (cleanText.includes('сегодня') || cleanText.includes('today')) {
+    return today;
+  }
+
+  if (cleanText.includes('вчера') || cleanText.includes('yesterday')) {
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    return yesterday;
+  }
+
+  if (cleanText.includes('позавчера')) {
+    const dayBeforeYesterday = new Date(today);
+    dayBeforeYesterday.setDate(today.getDate() - 2);
+    return dayBeforeYesterday;
+  }
+
+  // Дни недели (ищем ближайший такой день в прошлом)
+  const weekdays: { [key: string]: number } = {
+    'понедельник': 1, 'вторник': 2, 'среда': 3, 'четверг': 4,
+    'пятница': 5, 'суббота': 6, 'воскресенье': 0
+  };
+
+  for (const [dayName, dayNumber] of Object.entries(weekdays)) {
+    const patterns = [
+      new RegExp(`\\bв\\s+${dayName}\\b`, 'i'),
+      new RegExp(`\\b${dayName}\\b`, 'i')
+    ];
+
+    for (const pattern of patterns) {
+      if (pattern.test(cleanText)) {
+        const targetDate = new Date(today);
+        const currentDay = today.getDay();
+        let daysBack = currentDay - dayNumber;
+        
+        // Если день еще не прошел на этой неделе, берем предыдущую неделю
+        if (daysBack <= 0) {
+          daysBack += 7;
+        }
+        
+        targetDate.setDate(today.getDate() - daysBack);
+        return targetDate;
+      }
+    }
+  }
+
+  // Абсолютные даты
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1; // getMonth() returns 0-11
+
+  // Месяцы на русском языке
+  const months: { [key: string]: number } = {
+    'января': 1, 'февраля': 2, 'марта': 3, 'апреля': 4,
+    'мая': 5, 'июня': 6, 'июля': 7, 'августа': 8,
+    'сентября': 9, 'октября': 10, 'ноября': 11, 'декабря': 12,
+    'январь': 1, 'февраль': 2, 'март': 3, 'апрель': 4,
+    'май': 5, 'июнь': 6, 'июль': 7, 'август': 8,
+    'сентябрь': 9, 'октябрь': 10, 'ноябрь': 11, 'декабрь': 12
+  };
+
+  // Формат: "25 сентября" или "1 октября 2025"
+  const dateWithMonthPattern = /(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(\d{4}))?/gi;
+  let match = dateWithMonthPattern.exec(cleanText);
+  if (match) {
+    const day = parseInt(match[1]);
+    const monthName = match[2];
+    const year = match[3] ? parseInt(match[3]) : currentYear;
+    const month = months[monthName];
+
+    if (month && day >= 1 && day <= 31) {
+      const date = new Date(year, month - 1, day);
+      // Проверяем что дата валидна
+      if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) {
+        return date;
+      }
+    }
+  }
+
+  // Формат: "25.09", "25/09", "25.09.2025", "25/09/2025"
+  const numericDatePatterns = [
+    /(\d{1,2})\.(\d{1,2})\.(\d{4})/g,  // 25.09.2025
+    /(\d{1,2})\/(\d{1,2})\/(\d{4})/g,  // 25/09/2025
+    /(\d{1,2})\.(\d{1,2})/g,           // 25.09
+    /(\d{1,2})\/(\d{1,2})/g            // 25/09
+  ];
+
+  for (const pattern of numericDatePatterns) {
+    pattern.lastIndex = 0; // Reset regex state
+    match = pattern.exec(cleanText);
+    if (match) {
+      const day = parseInt(match[1]);
+      const month = parseInt(match[2]);
+      const year = match[3] ? parseInt(match[3]) : currentYear;
+
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        const date = new Date(year, month - 1, day);
+        // Проверяем что дата валидна
+        if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) {
+          return date;
+        }
+      }
+    }
+  }
+
+  // Формат ISO: "2025-09-27"
+  const isoDatePattern = /(\d{4})-(\d{1,2})-(\d{1,2})/g;
+  match = isoDatePattern.exec(cleanText);
+  if (match) {
+    const year = parseInt(match[1]);
+    const month = parseInt(match[2]);
+    const day = parseInt(match[3]);
+
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const date = new Date(year, month - 1, day);
+      if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) {
+        return date;
+      }
+    }
+  }
+
+  return null; // Дата не найдена
+}
+
 // Обработка сообщения о расходе
 async function processExpenseMessage(chatId: number, telegramUserId: number, text: string, isVoice: boolean = false) {
   try {
