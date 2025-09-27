@@ -175,7 +175,7 @@ Provide amounts in USD format. Ensure all recommendations are realistic and achi
         const cleanedResponse = responseText.replace(/```json\n?|\n?```/g, '').trim();
         analysisResult = JSON.parse(cleanedResponse);
       } catch (parseError) {
-        logger.error('AI Response Parse Error', { auditId, errorMessage: parseError instanceof Error ? parseError.message : 'Parse error' });
+        logger.error('AI Response Parse Error', parseError instanceof Error ? parseError : new Error('Parse error'), { auditId });
         throw new Error('Failed to parse AI analysis response');
       }
 
@@ -192,10 +192,9 @@ Provide amounts in USD format. Ensure all recommendations are realistic and achi
       return analysisResult;
 
     } catch (error) {
-      logger.error('AI Analysis Failed', {
+      logger.error('AI Analysis Failed', error instanceof Error ? error : new Error('Unknown error'), {
         auditId,
-        userId,
-        errorMessage: error instanceof Error ? error.message : 'Unknown error'
+        userId
       });
       
       // Return fallback analysis on error
@@ -262,7 +261,7 @@ Format: ["Tip 1", "Tip 2", "Tip 3"]
       return Array.isArray(tips) ? tips : [];
 
     } catch (error) {
-      logger.error('AI Tips Generation Failed', { auditId, userId, errorMessage: error instanceof Error ? error.message : 'Unknown error' });
+      logger.error('AI Tips Generation Failed', error instanceof Error ? error : new Error('Unknown error'), { auditId, userId });
       
       return [
         "Track your largest expense categories to identify saving opportunities",
@@ -331,7 +330,7 @@ Consider current income, expenses, and existing savings capacity.
       return analysis;
 
     } catch (error) {
-      logger.error('AI Goal Analysis Failed', { auditId, userId, goalId: goal.id, errorMessage: error instanceof Error ? error.message : 'Unknown error' });
+      logger.error('AI Goal Analysis Failed', error instanceof Error ? error : new Error('Unknown error'), { auditId, userId, goalId: goal.id });
 
       return {
         feasible: true,

@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 
 // Типы для стандартизированных ошибок
@@ -1375,8 +1375,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json({
         id: invite.id,
-        name: invite.name,
-        email: invite.email,
+        name: invite.inviteeName,
+        email: invite.inviteeEmail,
         status: invite.status,
         expiresAt: invite.expiresAt,
         inviteUrl: `${req.protocol}://${req.get('host')}/invite/${token}`,
@@ -1414,7 +1414,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit invalid token access attempt
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCESSED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1436,7 +1436,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit not found token access
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCESSED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1457,7 +1457,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit expired invite access
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCESSED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1467,7 +1467,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             reason: 'invite_expired',
             inviteId: invite.id,
             expiresAt: invite.expiresAt,
-            targetEmail: invite.email.substring(0, 3) + '***'
+            targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***'
           }
         });
 
@@ -1479,7 +1479,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit already accepted invite access
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCESSED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1488,7 +1488,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { 
             reason: 'invite_already_accepted',
             inviteId: invite.id,
-            targetEmail: invite.email.substring(0, 3) + '***'
+            targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***'
           }
         });
 
@@ -1498,7 +1498,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Security: Audit successful invite validation
       logger.audit({
         eventType: 'PARTNER_INVITE_ACCESSED',
-        userId: null,
+        userId: undefined,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         success: true,
@@ -1506,15 +1506,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         risk: 'LOW',
         metadata: { 
           inviteId: invite.id,
-          targetEmail: invite.email.substring(0, 3) + '***',
+          targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***',
           inviterPartnerId: invite.inviterPartnerId
         }
       });
       
       res.json({
         id: invite.id,
-        name: invite.name,
-        email: invite.email,
+        name: invite.inviteeName,
+        email: invite.inviteeEmail,
         status: invite.status,
         expiresAt: invite.expiresAt,
         inviterPartnerId: invite.inviterPartnerId
@@ -1523,7 +1523,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Security: Audit failed invite validation
       logger.audit({
         eventType: 'PARTNER_INVITE_ACCESSED',
-        userId: null,
+        userId: undefined,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         success: false,
@@ -1548,7 +1548,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit invalid token acceptance attempt
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCEPTED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1579,7 +1579,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit failed invite acceptance - not found
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCEPTED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1600,7 +1600,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit expired invite acceptance attempt
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCEPTED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1610,7 +1610,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             reason: 'invite_expired',
             inviteId: invite.id,
             expiresAt: invite.expiresAt,
-            targetEmail: invite.email.substring(0, 3) + '***'
+            targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***'
           }
         });
 
@@ -1622,7 +1622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Security: Audit already accepted invite
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCEPTED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1631,7 +1631,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { 
             reason: 'invite_already_accepted',
             inviteId: invite.id,
-            targetEmail: invite.email.substring(0, 3) + '***'
+            targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***'
           }
         });
 
@@ -1639,11 +1639,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Security: Email validation - check that provided email matches invite
-      if (email.toLowerCase().trim() !== invite.email.toLowerCase()) {
+      if (!invite.inviteeEmail || email.toLowerCase().trim() !== invite.inviteeEmail.toLowerCase()) {
         // Security: Audit email mismatch attempt
         logger.audit({
           eventType: 'PARTNER_INVITE_ACCEPTED',
-          userId: null,
+          userId: undefined,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
           success: false,
@@ -1652,7 +1652,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { 
             reason: 'email_mismatch',
             inviteId: invite.id,
-            expectedEmail: invite.email.substring(0, 3) + '***',
+            expectedEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***',
             providedEmail: email.substring(0, 3) + '***'
           }
         });
@@ -1686,7 +1686,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Security: Audit successful invite acceptance
       logger.audit({
         eventType: 'PARTNER_INVITE_ACCEPTED',
-        userId: null,
+        userId: undefined,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         success: true,
@@ -1698,7 +1698,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           partnerName: name.trim(),
           partnerColor: newPartnerColor,
           inviterPartnerId: invite.inviterPartnerId,
-          targetEmail: invite.email.substring(0, 3) + '***'
+          targetEmail: (invite.inviteeEmail?.substring(0, 3) || 'usr') + '***'
         }
       });
       
@@ -1713,7 +1713,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Security: Audit failed invite acceptance - system error
       logger.audit({
         eventType: 'PARTNER_INVITE_ACCEPTED',
-        userId: null,
+        userId: undefined,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         success: false,
