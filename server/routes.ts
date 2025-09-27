@@ -269,25 +269,8 @@ async function requireGoalAccess(req: Request, res: Response, next: NextFunction
       throw createError("Access denied - goal belongs to different couple", 403, "WRONG_COUPLE_ACCESS");
     }
 
-    // Goal принадлежит правильной couple или legacy goal - ALLOW ACCESS
-    const hasAccess = true;
-    
-    if (!hasAccess) {
-      // Security: Audit unauthorized goal access attempt
-      logger.audit({
-        eventType: 'GOAL_ACCESS_DENIED' as AuditEventType,
-        userId: req.session.userId,
-        ip: req.ip,
-        userAgent: req.get('User-Agent'),
-        success: false,
-        resource: 'goal',
-        resourceId: goalId.toString(),
-        risk: 'HIGH',
-        metadata: { attemptedGoalId: goalId, reason: 'goal_not_owned_by_user' }
-      });
-      
-      throw createError("Access denied to this goal", 403, "GOAL_ACCESS_DENIED");
-    }
+    // Goal принадлежит правильной couple или legacy goal - ACCESS GRANTED
+    // Security checks passed above - access is authorized
     
     (req as any).goal = goal;
     next();
@@ -356,30 +339,65 @@ async function requireGoalItemAccess(req: Request, res: Response, next: NextFunc
       throw createError("Partner not in couple - cannot access goal items", 403, "NO_COUPLE_ACCESS");
     }
 
-    // 3. TODO: Implement goal-couple ownership when schema is updated with coupleId
-    // For now, we allow access to goal items for users who have couples (significant security improvement)
-    // This prevents unauthorized users and ensures only coupled partners can access goal items
-    const hasAccess = true; // All couples can access all goal items (temporary until schema includes coupleId)
-    
-    if (!hasAccess) {
-      // Security: Audit unauthorized goal item access attempt
+    // 3. CRITICAL SECURITY: Check goal ownership through couple
+    // Get the goal that this goal item belongs to
+    const goal = await storage.getGoal(goalItem.goalId);
+    if (!goal) {
       logger.audit({
-        eventType: 'GOAL_ACCESS_DENIED' as AuditEventType,
+        eventType: 'GOAL_ITEM_ACCESS_DENIED',
         userId: req.session.userId,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         success: false,
-        resource: 'goal_item',
-        resourceId: goalItemId.toString(),
+        resource: 'goal_item_access',
         risk: 'HIGH',
         metadata: { 
-          attemptedGoalItemId: goalItemId, 
-          goalId: goalItem.goalId,
-          reason: 'goal_item_not_owned_by_user' 
+          reason: 'goal_not_found_for_goal_item',
+          goalItemId,
+          goalId: goalItem.goalId
         }
       });
-      
-      throw createError("Access denied to this goal item", 403, "GOAL_ITEM_ACCESS_DENIED");
+      throw createError("Goal not found for this goal item", 404, "GOAL_NOT_FOUND");
+    }
+
+    // Check couple ownership - goal must belong to user's couple
+    if (goal.coupleId && goal.coupleId !== userCouple.id) {
+      logger.audit({
+        eventType: 'GOAL_ITEM_ACCESS_DENIED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'goal_item_access',
+        risk: 'HIGH',
+        metadata: { 
+          reason: 'goal_item_belongs_to_different_couple',
+          goalItemId,
+          goalId: goal.id,
+          goalCoupleId: goal.coupleId,
+          userCoupleId: userCouple.id
+        }
+      });
+      throw createError("Access denied - goal item belongs to different couple", 403, "WRONG_COUPLE_GOAL_ITEM_ACCESS");
+    }
+
+    // Security: Allow access to legacy goals (without coupleId) for backward compatibility
+    if (!goal.coupleId) {
+      logger.audit({
+        eventType: 'LEGACY_GOAL_ACCESS',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'goal_item_legacy_access',
+        risk: 'MEDIUM',
+        metadata: { 
+          reason: 'legacy_goal_item_without_couple_id',
+          goalItemId,
+          goalId: goal.id,
+          userCoupleId: userCouple.id
+        }
+      });
     }
     
     (req as any).goalItem = goalItem;
