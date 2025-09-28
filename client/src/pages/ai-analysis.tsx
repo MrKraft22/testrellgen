@@ -198,6 +198,27 @@ export default function AIAnalysisPage() {
   const hasAIAccess = !analysisError && !tipsError;
   const aiErrorInfo = getErrorMessage(analysisError || tipsError);
 
+  // Check data completeness for meaningful AI analysis
+  const checkDataCompleteness = () => {
+    // No goals means limited analysis
+    if (!goals || goals.length === 0) {
+      return {
+        level: 'minimal',
+        message: 'Для более полного анализа добавьте финансовые цели',
+        suggestions: ['Создайте общие цели в разделе "Общие цели"']
+      };
+    }
+
+    // Can add more checks for partners data, transactions etc.
+    return {
+      level: 'complete',
+      message: 'Данные готовы для полного AI анализа',
+      suggestions: []
+    };
+  };
+
+  const dataCompleteness = checkDataCompleteness();
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
       <div className="container mx-auto p-6 space-y-8">
@@ -455,9 +476,35 @@ export default function AIAnalysisPage() {
               <Card>
                 <CardContent className="text-center py-8">
                   <Brain className="h-12 w-12 mx-auto text-gray-400 mb-4" />
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Нажмите "Обновить анализ" для получения персональных рекомендаций
-                  </p>
+                  <div className="space-y-4">
+                    <p className="text-gray-600 dark:text-gray-400">
+                      Нажмите "Обновить анализ" для получения персональных рекомендаций
+                    </p>
+                    
+                    {dataCompleteness.level === 'minimal' && (
+                      <div className="p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                        <div className="flex items-start space-x-3">
+                          <Target className="h-5 w-5 text-blue-600 mt-0.5" />
+                          <div className="text-left">
+                            <h4 className="font-medium text-blue-900 dark:text-blue-100 mb-2">
+                              💡 Совет для лучшего анализа
+                            </h4>
+                            <p className="text-sm text-blue-700 dark:text-blue-300 mb-2">
+                              {dataCompleteness.message}
+                            </p>
+                            <ul className="text-sm text-blue-600 dark:text-blue-400 space-y-1">
+                              {dataCompleteness.suggestions.map((suggestion, index) => (
+                                <li key={index} className="flex items-center">
+                                  <CheckCircle2 className="h-3 w-3 mr-2" />
+                                  {suggestion}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             )}
