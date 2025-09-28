@@ -12,6 +12,7 @@ import CalendarTimeline from "./calendar-timeline";
 import CalendarGridView from "./calendar-grid-view";
 import TodayDetailView from "./today-detail-view";
 import TimelineViewSwitcher, { ViewType } from "./timeline-view-switcher";
+import EnhancedStatistics from "./enhanced-statistics";
 import { TransactionDetailSkeleton } from "./skeletons";
 import type { DailyTransaction, Partner } from "@shared/schema";
 
@@ -334,6 +335,9 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
             />
           )}
         </div>
+
+        {/* Секция расширенной статистики */}
+        <EnhancedStatistics partner={partner} />
       </div>
 
       {/* Диалог добавления/редактирования транзакции */}

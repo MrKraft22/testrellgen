@@ -92,6 +92,53 @@ export interface IStorage {
   updateDailyTransaction(id: number, transaction: UpdateDailyTransaction): Promise<DailyTransaction>;
   deleteDailyTransaction(id: number): Promise<void>;
   
+  // Statistics operations
+  getPartnerStatistics(partnerId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
+    categoryTrends: Array<{
+      category: string;
+      periods: Array<{
+        period: string;
+        income: number;
+        expense: number;
+        count: number;
+      }>;
+    }>;
+    timeTrends: Array<{
+      period: string;
+      totalIncome: number;
+      totalExpense: number;
+      netBalance: number;
+      transactionCount: number;
+    }>;
+    topCategories: Array<{
+      category: string;
+      totalAmount: number;
+      percentage: number;
+      transactionCount: number;
+    }>;
+  }>;
+  getPartnerAnalytics(partnerId: number, startDate: string, endDate: string): Promise<{
+    weeklyAverages: Array<{
+      weekStart: string;
+      avgIncome: number;
+      avgExpense: number;
+      avgBalance: number;
+    }>;
+    monthlyTrends: Array<{
+      month: string;
+      income: number;
+      expense: number;
+      balance: number;
+      transactionCount: number;
+    }>;
+    categoryBreakdown: Array<{
+      category: string;
+      amount: number;
+      percentage: number;
+      count: number;
+    }>;
+  }>;
+  
   // Partner invite operations
   getPartnerInvites(partnerId: number): Promise<PartnerInvite[]>;
   getPartnerInviteByToken(token: string): Promise<PartnerInvite | undefined>;
@@ -394,6 +441,293 @@ export class DatabaseStorage implements IStorage {
 
   async deleteDailyTransaction(id: number): Promise<void> {
     await db.delete(dailyTransactions).where(eq(dailyTransactions.id, id));
+  }
+
+  // Statistics operations implementation
+  async getPartnerStatistics(partnerId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
+    categoryTrends: Array<{
+      category: string;
+      periods: Array<{
+        period: string;
+        income: number;
+        expense: number;
+        count: number;
+      }>;
+    }>;
+    timeTrends: Array<{
+      period: string;
+      totalIncome: number;
+      totalExpense: number;
+      netBalance: number;
+      transactionCount: number;
+    }>;
+    topCategories: Array<{
+      category: string;
+      totalAmount: number;
+      percentage: number;
+      transactionCount: number;
+    }>;
+  }> {
+    // Определяем период для запроса данных
+    const now = new Date();
+    let startDate: string;
+    let periods: string[] = [];
+    
+    switch (period) {
+      case 'week':
+        startDate = new Date(now.getTime() - 12 * 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]; // 12 недель
+        // Генерируем недели
+        for (let i = 11; i >= 0; i--) {
+          const weekStart = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
+          periods.push(`Week ${weekStart.getDate()}/${weekStart.getMonth() + 1}`);
+        }
+        break;
+      case 'month':
+        startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1).toISOString().split('T')[0]; // 12 месяцев
+        // Генерируем месяцы
+        for (let i = 11; i >= 0; i--) {
+          const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          periods.push(`${month.getFullYear()}-${(month.getMonth() + 1).toString().padStart(2, '0')}`);
+        }
+        break;
+      case 'quarter':
+        startDate = new Date(now.getFullYear() - 2, 0, 1).toISOString().split('T')[0]; // 3 года / 12 кварталов
+        // Генерируем кварталы
+        for (let i = 11; i >= 0; i--) {
+          const quarterDate = new Date(now.getFullYear(), now.getMonth() - i * 3, 1);
+          const quarter = Math.floor(quarterDate.getMonth() / 3) + 1;
+          periods.push(`Q${quarter} ${quarterDate.getFullYear()}`);
+        }
+        break;
+      case 'year':
+        startDate = new Date(now.getFullYear() - 4, 0, 1).toISOString().split('T')[0]; // 5 лет
+        // Генерируем годы
+        for (let i = 4; i >= 0; i--) {
+          periods.push((now.getFullYear() - i).toString());
+        }
+        break;
+    }
+
+    // Получаем все транзакции за период
+    const transactions = await this.getDailyTransactions(partnerId, startDate);
+    
+    // Группируем по категориям и периодам
+    const categoryMap = new Map<string, Map<string, { income: number; expense: number; count: number }>>();
+    const timeMap = new Map<string, { totalIncome: number; totalExpense: number; transactionCount: number }>();
+    const categoryTotals = new Map<string, { totalAmount: number; count: number }>();
+
+    transactions.forEach(transaction => {
+      const transactionDate = new Date(transaction.date);
+      const amount = parseFloat(transaction.amount);
+      const category = transaction.category || 'Без категории';
+      
+      // Определяем период для транзакции
+      let transactionPeriod: string;
+      switch (period) {
+        case 'week':
+          const weekStart = new Date(transactionDate.getTime() - transactionDate.getDay() * 24 * 60 * 60 * 1000);
+          transactionPeriod = `Week ${weekStart.getDate()}/${weekStart.getMonth() + 1}`;
+          break;
+        case 'month':
+          transactionPeriod = `${transactionDate.getFullYear()}-${(transactionDate.getMonth() + 1).toString().padStart(2, '0')}`;
+          break;
+        case 'quarter':
+          const quarter = Math.floor(transactionDate.getMonth() / 3) + 1;
+          transactionPeriod = `Q${quarter} ${transactionDate.getFullYear()}`;
+          break;
+        case 'year':
+          transactionPeriod = transactionDate.getFullYear().toString();
+          break;
+      }
+
+      // Агрегируем данные по категориям
+      if (!categoryMap.has(category)) {
+        categoryMap.set(category, new Map());
+      }
+      const categoryPeriods = categoryMap.get(category)!;
+      if (!categoryPeriods.has(transactionPeriod)) {
+        categoryPeriods.set(transactionPeriod, { income: 0, expense: 0, count: 0 });
+      }
+      const periodData = categoryPeriods.get(transactionPeriod)!;
+      
+      if (transaction.type === 'income') {
+        periodData.income += amount;
+      } else {
+        periodData.expense += amount;
+      }
+      periodData.count++;
+
+      // Агрегируем данные по времени
+      if (!timeMap.has(transactionPeriod)) {
+        timeMap.set(transactionPeriod, { totalIncome: 0, totalExpense: 0, transactionCount: 0 });
+      }
+      const timeData = timeMap.get(transactionPeriod)!;
+      
+      if (transaction.type === 'income') {
+        timeData.totalIncome += amount;
+      } else {
+        timeData.totalExpense += amount;
+      }
+      timeData.transactionCount++;
+
+      // Агрегируем топ категории
+      if (!categoryTotals.has(category)) {
+        categoryTotals.set(category, { totalAmount: 0, count: 0 });
+      }
+      const categoryTotal = categoryTotals.get(category)!;
+      categoryTotal.totalAmount += amount;
+      categoryTotal.count++;
+    });
+
+    // Формируем результат
+    const categoryTrends = Array.from(categoryMap.entries()).map(([category, periodsMap]) => ({
+      category,
+      periods: periods.map(period => ({
+        period,
+        income: periodsMap.get(period)?.income || 0,
+        expense: periodsMap.get(period)?.expense || 0,
+        count: periodsMap.get(period)?.count || 0,
+      }))
+    }));
+
+    const timeTrends = periods.map(period => {
+      const data = timeMap.get(period) || { totalIncome: 0, totalExpense: 0, transactionCount: 0 };
+      return {
+        period,
+        totalIncome: data.totalIncome,
+        totalExpense: data.totalExpense,
+        netBalance: data.totalIncome - data.totalExpense,
+        transactionCount: data.transactionCount,
+      };
+    });
+
+    const totalAmount = Array.from(categoryTotals.values()).reduce((sum, cat) => sum + cat.totalAmount, 0);
+    const topCategories = Array.from(categoryTotals.entries())
+      .map(([category, data]) => ({
+        category,
+        totalAmount: data.totalAmount,
+        percentage: totalAmount > 0 ? (data.totalAmount / totalAmount) * 100 : 0,
+        transactionCount: data.count,
+      }))
+      .sort((a, b) => b.totalAmount - a.totalAmount)
+      .slice(0, 10); // Топ 10 категорий
+
+    return {
+      categoryTrends,
+      timeTrends,
+      topCategories,
+    };
+  }
+
+  async getPartnerAnalytics(partnerId: number, startDate: string, endDate: string): Promise<{
+    weeklyAverages: Array<{
+      weekStart: string;
+      avgIncome: number;
+      avgExpense: number;
+      avgBalance: number;
+    }>;
+    monthlyTrends: Array<{
+      month: string;
+      income: number;
+      expense: number;
+      balance: number;
+      transactionCount: number;
+    }>;
+    categoryBreakdown: Array<{
+      category: string;
+      amount: number;
+      percentage: number;
+      count: number;
+    }>;
+  }> {
+    const transactions = await this.getDailyTransactions(partnerId, startDate, endDate);
+    
+    // Недельные средние
+    const weeklyMap = new Map<string, { income: number; expense: number; count: number }>();
+    
+    // Месячные тренды
+    const monthlyMap = new Map<string, { income: number; expense: number; count: number }>();
+    
+    // Разбивка по категориям
+    const categoryMap = new Map<string, { amount: number; count: number }>();
+
+    transactions.forEach(transaction => {
+      const transactionDate = new Date(transaction.date);
+      const amount = parseFloat(transaction.amount);
+      const category = transaction.category || 'Без категории';
+      
+      // Неделя (понедельник как начало)
+      const weekStart = new Date(transactionDate);
+      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+      const weekKey = weekStart.toISOString().split('T')[0];
+      
+      if (!weeklyMap.has(weekKey)) {
+        weeklyMap.set(weekKey, { income: 0, expense: 0, count: 0 });
+      }
+      const weekData = weeklyMap.get(weekKey)!;
+      
+      if (transaction.type === 'income') {
+        weekData.income += amount;
+      } else {
+        weekData.expense += amount;
+      }
+      weekData.count++;
+
+      // Месяц
+      const monthKey = `${transactionDate.getFullYear()}-${(transactionDate.getMonth() + 1).toString().padStart(2, '0')}`;
+      
+      if (!monthlyMap.has(monthKey)) {
+        monthlyMap.set(monthKey, { income: 0, expense: 0, count: 0 });
+      }
+      const monthData = monthlyMap.get(monthKey)!;
+      
+      if (transaction.type === 'income') {
+        monthData.income += amount;
+      } else {
+        monthData.expense += amount;
+      }
+      monthData.count++;
+
+      // Категория
+      if (!categoryMap.has(category)) {
+        categoryMap.set(category, { amount: 0, count: 0 });
+      }
+      const catData = categoryMap.get(category)!;
+      catData.amount += amount;
+      catData.count++;
+    });
+
+    // Формируем результат
+    const weeklyAverages = Array.from(weeklyMap.entries()).map(([weekStart, data]) => ({
+      weekStart,
+      avgIncome: data.income / 7, // Средний доход в день
+      avgExpense: data.expense / 7, // Средний расход в день  
+      avgBalance: (data.income - data.expense) / 7, // Средний баланс в день
+    }));
+
+    const monthlyTrends = Array.from(monthlyMap.entries()).map(([month, data]) => ({
+      month,
+      income: data.income,
+      expense: data.expense,
+      balance: data.income - data.expense,
+      transactionCount: data.count,
+    }));
+
+    const totalAmount = Array.from(categoryMap.values()).reduce((sum, cat) => sum + cat.amount, 0);
+    const categoryBreakdown = Array.from(categoryMap.entries())
+      .map(([category, data]) => ({
+        category,
+        amount: data.amount,
+        percentage: totalAmount > 0 ? (data.amount / totalAmount) * 100 : 0,
+        count: data.count,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    return {
+      weeklyAverages,
+      monthlyTrends,
+      categoryBreakdown,
+    };
   }
 
   // Partner invite operations

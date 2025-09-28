@@ -1382,6 +1382,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Statistics routes for enhanced analytics
+  app.get("/api/partners/:partnerId/statistics", requireAuth, requirePartnerAccess, async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      const period = (req.query.period as 'week' | 'month' | 'quarter' | 'year') || 'month';
+      
+      // Validate period parameter
+      if (!['week', 'month', 'quarter', 'year'].includes(period)) {
+        return res.status(400).json({ message: "Invalid period. Must be one of: week, month, quarter, year" });
+      }
+      
+      const statistics = await storage.getPartnerStatistics(partnerId, period);
+      res.json(statistics);
+    } catch (error) {
+      logger.error("Error fetching partner statistics", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to fetch partner statistics" });
+    }
+  });
+
+  app.get("/api/partners/:partnerId/analytics", requireAuth, requirePartnerAccess, async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      const { startDate, endDate } = req.query;
+      
+      // Validate required parameters
+      if (!startDate || !endDate) {
+        return res.status(400).json({ message: "startDate and endDate query parameters are required" });
+      }
+      
+      // Validate date format (basic validation)
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+      if (!dateRegex.test(startDate as string) || !dateRegex.test(endDate as string)) {
+        return res.status(400).json({ message: "Dates must be in YYYY-MM-DD format" });
+      }
+      
+      const analytics = await storage.getPartnerAnalytics(partnerId, startDate as string, endDate as string);
+      res.json(analytics);
+    } catch (error) {
+      logger.error("Error fetching partner analytics", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to fetch partner analytics" });
+    }
+  });
+
   // Partner invite routes
   app.post("/api/invites", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
