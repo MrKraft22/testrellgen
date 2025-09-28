@@ -61,20 +61,32 @@ export default function AIAnalysisPage() {
   const { 
     data: analysis, 
     isLoading: analysisLoading, 
+    error: analysisError,
     refetch: refetchAnalysis 
   } = useQuery<FinancialAnalysis>({
     queryKey: ['/api/ai/analysis'],
     staleTime: 5 * 60 * 1000, // 5 minutes
+    retry: (failureCount, error: any) => {
+      // Don't retry on 403 (permission issues)
+      if (error?.status === 403) return false;
+      return failureCount < 2;
+    },
   });
 
   // Smart Tips Query
   const { 
     data: smartTips, 
     isLoading: tipsLoading, 
+    error: tipsError,
     refetch: refetchTips 
   } = useQuery<SmartTips>({
     queryKey: ['/api/ai/tips'],
     staleTime: 10 * 60 * 1000, // 10 minutes
+    retry: (failureCount, error: any) => {
+      // Don't retry on 403 (permission issues)
+      if (error?.status === 403) return false;
+      return failureCount < 2;
+    },
   });
 
   // Goals Query for Goal Analysis
@@ -90,11 +102,17 @@ export default function AIAnalysisPage() {
   // Goal Analysis Query (conditional)
   const { 
     data: goalAnalysis, 
-    isLoading: goalAnalysisLoading 
+    isLoading: goalAnalysisLoading,
+    error: goalAnalysisError 
   } = useQuery<GoalAnalysis>({
     queryKey: [`/api/ai/goal-analysis/${selectedGoalId}`, selectedGoalId],
     enabled: !!selectedGoalId,
     staleTime: 5 * 60 * 1000,
+    retry: (failureCount, error: any) => {
+      // Don't retry on 403 (permission issues)
+      if (error?.status === 403) return false;
+      return failureCount < 2;
+    },
   });
 
   // Refresh Analysis Mutation
@@ -112,10 +130,11 @@ export default function AIAnalysisPage() {
         description: "Получены новые AI рекомендации на основе ваших данных",
       });
     },
-    onError: () => {
+    onError: (error: any) => {
+      const errorInfo = getErrorMessage(error);
       toast({
-        title: "⚠️ Ошибка обновления",
-        description: "Не удалось обновить AI анализ. Попробуйте позже.",
+        title: errorInfo?.title || "⚠️ Ошибка обновления",
+        description: errorInfo?.message || "Не удалось обновить AI анализ. Попробуйте позже.",
         variant: "destructive",
       });
     },
@@ -139,6 +158,46 @@ export default function AIAnalysisPage() {
     }
   };
 
+  // Function to get user-friendly error message
+  const getErrorMessage = (error: any) => {
+    if (!error) return null;
+    
+    // Handle 403 errors (most common issue)
+    if (error.status === 403) {
+      return {
+        title: "Требуется пара для AI анализа",
+        message: "Чтобы получить персональные AI рекомендации, вам нужно создать пару с партнёром.",
+        action: "Перейдите в раздел 'Главная' и пригласите партнёра или создайте пару.",
+        icon: AlertTriangle,
+        color: "text-orange-600"
+      };
+    }
+
+    // Handle other HTTP errors
+    if (error.status >= 400) {
+      return {
+        title: "Ошибка загрузки данных",
+        message: `Сервер вернул ошибку ${error.status}. Попробуйте обновить страницу.`,
+        action: "Если проблема продолжается, обратитесь в поддержку.",
+        icon: AlertTriangle,
+        color: "text-red-600"
+      };
+    }
+
+    // Handle network errors
+    return {
+      title: "Проблема с подключением",
+      message: "Не удалось загрузить данные. Проверьте интернет-соединение.",
+      action: "Попробуйте обновить страницу или повторите попытку позже.",
+      icon: AlertTriangle,
+      color: "text-red-600"
+    };
+  };
+
+  // Check if user has access to AI features
+  const hasAIAccess = !analysisError && !tipsError;
+  const aiErrorInfo = getErrorMessage(analysisError || tipsError);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
       <div className="container mx-auto p-6 space-y-8">
@@ -156,8 +215,8 @@ export default function AIAnalysisPage() {
           
           <Button 
             onClick={() => refreshAnalysisMutation.mutate()} 
-            disabled={refreshAnalysisMutation.isPending}
-            className="bg-indigo-600 hover:bg-indigo-700"
+            disabled={refreshAnalysisMutation.isPending || !hasAIAccess}
+            className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
             data-testid="refresh-analysis-button"
           >
             {refreshAnalysisMutation.isPending ? (
@@ -172,6 +231,27 @@ export default function AIAnalysisPage() {
               </>
             )}
           </Button>
+          
+          {aiErrorInfo && (
+            <Card className="border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/20">
+              <CardContent className="pt-6">
+                <div className="flex items-start space-x-3">
+                  <aiErrorInfo.icon className={`h-5 w-5 mt-0.5 ${aiErrorInfo.color}`} />
+                  <div className="space-y-2">
+                    <h3 className="font-semibold text-gray-900 dark:text-white">
+                      {aiErrorInfo.title}
+                    </h3>
+                    <p className="text-gray-700 dark:text-gray-300">
+                      {aiErrorInfo.message}
+                    </p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      {aiErrorInfo.action}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <Tabs defaultValue="analysis" className="w-full">
@@ -356,6 +436,21 @@ export default function AIAnalysisPage() {
                   </Card>
                 )}
               </>
+            ) : analysisError ? (
+              <Card className="border-red-200 dark:border-red-800">
+                <CardContent className="text-center py-8">
+                  <AlertTriangle className="h-12 w-12 mx-auto text-red-600 mb-4" />
+                  <h3 className="font-semibold text-gray-900 dark:text-white mb-2">
+                    {getErrorMessage(analysisError)?.title}
+                  </h3>
+                  <p className="text-gray-600 dark:text-gray-400 mb-2">
+                    {getErrorMessage(analysisError)?.message}
+                  </p>
+                  <p className="text-sm text-gray-500 dark:text-gray-500">
+                    {getErrorMessage(analysisError)?.action}
+                  </p>
+                </CardContent>
+              </Card>
             ) : (
               <Card>
                 <CardContent className="text-center py-8">
@@ -406,6 +501,21 @@ export default function AIAnalysisPage() {
                       </div>
                     ))}
                   </div>
+                </CardContent>
+              </Card>
+            ) : tipsError ? (
+              <Card className="border-red-200 dark:border-red-800">
+                <CardContent className="text-center py-8">
+                  <AlertTriangle className="h-12 w-12 mx-auto text-red-600 mb-4" />
+                  <h3 className="font-semibold text-gray-900 dark:text-white mb-2">
+                    {getErrorMessage(tipsError)?.title}
+                  </h3>
+                  <p className="text-gray-600 dark:text-gray-400 mb-2">
+                    {getErrorMessage(tipsError)?.message}
+                  </p>
+                  <p className="text-sm text-gray-500 dark:text-gray-500">
+                    {getErrorMessage(tipsError)?.action}
+                  </p>
                 </CardContent>
               </Card>
             ) : (
