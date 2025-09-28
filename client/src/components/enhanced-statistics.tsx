@@ -93,15 +93,36 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
   }
 
   const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
+    
+    if (active && payload && Array.isArray(payload) && payload.length > 0) {
       return (
-        <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-md">
-          <p className="font-medium text-gray-900">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={index} className="text-sm" style={{ color: entry.color }}>
-              {entry.name}: ${entry.value?.toLocaleString() || 0}
-            </p>
-          ))}
+        <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-md z-50">
+          <p className="font-medium text-gray-900 mb-2">
+            {label || 'Данные'}
+          </p>
+          {payload.map((entry: any, index: number) => {
+            const value = typeof entry.value === 'number' ? entry.value : Number(entry.value) || 0;
+            const name = entry.name || entry.dataKey || 'Значение';
+            const color = entry.color || '#666';
+            
+            return (
+              <div key={index} className="flex items-center justify-between text-sm mb-1">
+                <span className="flex items-center gap-2">
+                  <div 
+                    className="w-3 h-3 rounded-sm" 
+                    style={{ backgroundColor: color }}
+                  />
+                  {name}:
+                </span>
+                <span className="font-semibold" style={{ color }}>
+                  ${Math.abs(value).toLocaleString('en-US', { 
+                    minimumFractionDigits: 0, 
+                    maximumFractionDigits: 2 
+                  })}
+                </span>
+              </div>
+            );
+          })}
         </div>
       );
     }
@@ -109,7 +130,32 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
   };
 
   const renderTimeChart = () => {
-    if (!statistics?.timeTrends) return null;
+    if (!statistics?.timeTrends || statistics.timeTrends.length === 0) {
+      return (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5" />
+              Тренды по времени
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-center h-64 text-gray-500">
+              Недостаточно данных для отображения трендов
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Безопасная обработка данных
+    const safeTimeTrends = statistics.timeTrends.map(item => ({
+      period: item.period || 'N/A',
+      totalIncome: Number(item.totalIncome) || 0,
+      totalExpense: Number(item.totalExpense) || 0,
+      netBalance: Number(item.netBalance) || 0,
+      transactionCount: Number(item.transactionCount) || 0,
+    }));
 
     return (
       <Card>
@@ -121,7 +167,7 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={statistics.timeTrends}>
+            <AreaChart data={safeTimeTrends}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="period" />
               <YAxis />
@@ -144,11 +190,13 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
                 fillOpacity={0.6}
                 name="Расходы"
               />
-              <Line 
+              <Area 
                 type="monotone" 
                 dataKey="netBalance" 
+                stackId="3"
                 stroke={chartColor}
-                strokeWidth={3}
+                fill={chartColor}
+                fillOpacity={0.3}
                 name="Чистый баланс"
               />
             </AreaChart>
@@ -159,13 +207,37 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
   };
 
   const renderCategoryChart = () => {
-    if (!statistics?.topCategories) return null;
+    if (!statistics?.topCategories || statistics.topCategories.length === 0) {
+      return (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <PieIcon className="w-5 h-5" />
+              Топ категории
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-center h-64 text-gray-500">
+              Нет данных по категориям
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
 
-    const pieData = statistics.topCategories.slice(0, 6).map((category, index) => ({
+    const safeTopCategories = statistics.topCategories.slice(0, 6).map((category, index) => ({
+      category: category.category || 'Без категории',
+      totalAmount: Number(category.totalAmount) || 0,
+      percentage: Number(category.percentage) || 0,
+      transactionCount: Number(category.transactionCount) || 0,
+      color: COLORS[index % COLORS.length]
+    }));
+
+    const pieData = safeTopCategories.map((category, index) => ({
       name: category.category,
       value: category.totalAmount,
       percentage: category.percentage,
-      fill: COLORS[index % COLORS.length]
+      fill: category.color
     }));
 
     return (
@@ -199,12 +271,12 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
             </ResponsiveContainer>
             
             <div className="space-y-2">
-              {statistics.topCategories.slice(0, 6).map((category, index) => (
+              {safeTopCategories.map((category, index) => (
                 <div key={category.category} className="flex items-center justify-between p-2 rounded">
                   <div className="flex items-center gap-2">
                     <div 
                       className="w-3 h-3 rounded-full" 
-                      style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                      style={{ backgroundColor: category.color }}
                     />
                     <span className="text-sm font-medium">{category.category}</span>
                   </div>
@@ -222,20 +294,48 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
   };
 
   const renderCategoryTrends = () => {
-    if (!statistics?.categoryTrends || statistics.categoryTrends.length === 0) return null;
+    if (!statistics?.categoryTrends || statistics.categoryTrends.length === 0) {
+      return (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5" />
+              Тренды по категориям
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-center h-64 text-gray-500">
+              Недостаточно данных для анализа трендов
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Безопасная обработка категорий
+    const safeCategoryTrends = statistics.categoryTrends.slice(0, 5).map(category => ({
+      ...category,
+      periods: category.periods?.map(period => ({
+        period: period.period || 'N/A',
+        income: Number(period.income) || 0,
+        expense: Number(period.expense) || 0,
+        count: Number(period.count) || 0,
+      })) || []
+    }));
 
     // Берем топ 5 категорий для графика
-    const topCategoryTrends = statistics.categoryTrends.slice(0, 5);
+    const topCategoryTrends = safeCategoryTrends;
     
-    // Преобразуем данные для графика
-    const chartData = topCategoryTrends[0]?.periods.map(periodData => {
+    // Преобразуем данные для графика - проверяем наличие данных
+    const firstCategoryPeriods = topCategoryTrends[0]?.periods || [];
+    const chartData = firstCategoryPeriods.map(periodData => {
       const item: any = { period: periodData.period };
       topCategoryTrends.forEach((category, index) => {
         const categoryPeriod = category.periods.find(p => p.period === periodData.period);
         item[`category_${index}`] = categoryPeriod ? categoryPeriod.expense : 0;
       });
       return item;
-    }) || [];
+    });
 
     return (
       <Card>
