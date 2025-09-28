@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { Goal } from "@shared/schema";
 import { 
   Brain, 
   TrendingUp, 
@@ -77,7 +78,11 @@ export default function AIAnalysisPage() {
   });
 
   // Goals Query for Goal Analysis
-  const { data: goals } = useQuery({
+  const { 
+    data: goals, 
+    isLoading: goalsLoading, 
+    error: goalsError 
+  } = useQuery<Goal[]>({
     queryKey: ['/api/goals'],
     staleTime: 1 * 60 * 1000,
   });
