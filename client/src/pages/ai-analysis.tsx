@@ -20,7 +20,11 @@ import {
   Zap,
   PieChart,
   Calendar,
-  Calculator
+  Calculator,
+  ExternalLink,
+  Users,
+  PlusCircle,
+  ArrowRight
 } from "lucide-react";
 
 interface FinancialAnalysis {
@@ -122,6 +126,15 @@ export default function AIAnalysisPage() {
         refetchAnalysis(),
         refetchTips()
       ]);
+      
+      // Check if either refetch failed and throw to trigger onError
+      if (analysisRes.status === 'error') {
+        throw analysisRes.error;
+      }
+      if (tipsRes.status === 'error') {
+        throw tipsRes.error;
+      }
+      
       return { analysis: analysisRes.data, tips: tipsRes.data };
     },
     onSuccess: () => {
@@ -200,20 +213,45 @@ export default function AIAnalysisPage() {
 
   // Check data completeness for meaningful AI analysis
   const checkDataCompleteness = () => {
-    // No goals means limited analysis
+    const issues = [];
+    const suggestions = [];
+    
+    // Check for goals
     if (!goals || goals.length === 0) {
+      issues.push('Нет финансовых целей для анализа');
+      suggestions.push({
+        text: 'Создайте общие цели',
+        action: 'goals',
+        icon: Target,
+        description: 'Добавьте цели чтобы получить персональные рекомендации по их достижению'
+      });
+    }
+
+    // For now, assume we have partner data if we reach this point
+    // (since the 403 error would have caught the missing couple issue)
+
+    if (issues.length === 0) {
       return {
-        level: 'minimal',
-        message: 'Для более полного анализа добавьте финансовые цели',
-        suggestions: ['Создайте общие цели в разделе "Общие цели"']
+        level: 'complete',
+        message: 'Данные готовы для полного AI анализа',
+        suggestions: []
       };
     }
 
-    // Can add more checks for partners data, transactions etc.
+    if (issues.length <= 1) {
+      return {
+        level: 'good',
+        message: 'Ваши данные почти готовы для полного анализа',
+        issues,
+        suggestions
+      };
+    }
+
     return {
-      level: 'complete',
-      message: 'Данные готовы для полного AI анализа',
-      suggestions: []
+      level: 'minimal',
+      message: 'Для качественного AI анализа нужно дополнить данные',
+      issues,
+      suggestions
     };
   };
 
@@ -481,25 +519,62 @@ export default function AIAnalysisPage() {
                       Нажмите "Обновить анализ" для получения персональных рекомендаций
                     </p>
                     
-                    {dataCompleteness.level === 'minimal' && (
-                      <div className="p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
-                        <div className="flex items-start space-x-3">
-                          <Target className="h-5 w-5 text-blue-600 mt-0.5" />
-                          <div className="text-left">
-                            <h4 className="font-medium text-blue-900 dark:text-blue-100 mb-2">
-                              💡 Совет для лучшего анализа
-                            </h4>
-                            <p className="text-sm text-blue-700 dark:text-blue-300 mb-2">
-                              {dataCompleteness.message}
-                            </p>
-                            <ul className="text-sm text-blue-600 dark:text-blue-400 space-y-1">
-                              {dataCompleteness.suggestions.map((suggestion, index) => (
-                                <li key={index} className="flex items-center">
-                                  <CheckCircle2 className="h-3 w-3 mr-2" />
-                                  {suggestion}
-                                </li>
-                              ))}
-                            </ul>
+                    {dataCompleteness.level !== 'complete' && (
+                      <div className={`p-4 rounded-lg border ${
+                        dataCompleteness.level === 'minimal' 
+                          ? 'bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800'
+                          : 'bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800'
+                      }`}>
+                        <div className="space-y-4">
+                          <div className="flex items-start space-x-3">
+                            <Lightbulb className={`h-5 w-5 mt-0.5 ${
+                              dataCompleteness.level === 'minimal' ? 'text-orange-600' : 'text-blue-600'
+                            }`} />
+                            <div className="text-left">
+                              <h4 className={`font-medium mb-2 ${
+                                dataCompleteness.level === 'minimal' 
+                                  ? 'text-orange-900 dark:text-orange-100'
+                                  : 'text-blue-900 dark:text-blue-100'
+                              }`}>
+                                💡 Совет для лучшего анализа
+                              </h4>
+                              <p className={`text-sm mb-3 ${
+                                dataCompleteness.level === 'minimal'
+                                  ? 'text-orange-700 dark:text-orange-300'
+                                  : 'text-blue-700 dark:text-blue-300'
+                              }`}>
+                                {dataCompleteness.message}
+                              </p>
+                              
+                              {dataCompleteness.suggestions && dataCompleteness.suggestions.length > 0 && (
+                                <div className="space-y-3">
+                                  {dataCompleteness.suggestions.map((suggestion, index) => (
+                                    <div key={index} className="flex items-center justify-between p-3 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+                                      <div className="flex items-center space-x-3">
+                                        <suggestion.icon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                                        <div>
+                                          <p className="font-medium text-gray-900 dark:text-white text-sm">
+                                            {suggestion.text}
+                                          </p>
+                                          <p className="text-xs text-gray-600 dark:text-gray-400">
+                                            {suggestion.description}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <Button 
+                                        size="sm" 
+                                        variant="outline"
+                                        onClick={() => window.location.href = `/${suggestion.action}`}
+                                        className="flex items-center space-x-1"
+                                      >
+                                        <span className="text-xs">Перейти</span>
+                                        <ArrowRight className="h-3 w-3" />
+                                      </Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
