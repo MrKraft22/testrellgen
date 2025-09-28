@@ -11,6 +11,8 @@ interface DayColumnProps {
   onAddTransaction: (date: string, type: 'income' | 'expense') => void;
   onEditTransaction: (transaction: DailyTransaction) => void;
   onDeleteTransaction: (id: number) => void;
+  onConfirmTransaction: (id: number) => void;
+  onRejectTransaction: (id: number) => void;
   isWeekend: boolean;
   isToday: boolean;
 }
@@ -35,6 +37,8 @@ export default function DayColumn({
   onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
+  onConfirmTransaction,
+  onRejectTransaction,
   isWeekend,
   isToday
 }: DayColumnProps) {
@@ -158,6 +162,8 @@ export default function DayColumn({
                     color="green"
                     onEdit={() => onEditTransaction(transaction)}
                     onDelete={() => onDeleteTransaction(transaction.id)}
+                    onConfirm={() => onConfirmTransaction(transaction.id)}
+                    onReject={() => onRejectTransaction(transaction.id)}
                   />
                 ))}
                 {incomeTransactions.length === 0 && (
@@ -191,6 +197,8 @@ export default function DayColumn({
                     color="red"
                     onEdit={() => onEditTransaction(transaction)}
                     onDelete={() => onDeleteTransaction(transaction.id)}
+                    onConfirm={() => onConfirmTransaction(transaction.id)}
+                    onReject={() => onRejectTransaction(transaction.id)}
                   />
                 ))}
                 {expenseTransactions.length === 0 && (
@@ -211,18 +219,32 @@ interface TransactionCardProps {
   color: 'green' | 'red';
   onEdit: () => void;
   onDelete: () => void;
+  onConfirm?: () => void;
+  onReject?: () => void;
 }
 
-function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCardProps) {
+function TransactionCard({ transaction, color, onEdit, onDelete, onConfirm, onReject }: TransactionCardProps) {
   const [showActions, setShowActions] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  
+  // Определяем статус транзакции
+  const status = transaction.status || 'pending';
+  const isPending = status === 'pending';
+  const isConfirmed = status === 'confirmed';
+  const isRejected = status === 'rejected';
 
   return (
     <Card 
       className={`p-3 cursor-pointer transaction-card border-0 rounded-lg transition-all duration-300 ${
+        // Базовый цвет зависит от типа транзакции
         color === 'green' 
           ? 'income-card bg-gradient-to-br from-green-50 to-green-100/50 dark:from-green-950/50 dark:to-green-900/30 border-l-4 border-l-green-400' 
           : 'expense-card bg-gradient-to-br from-red-50 to-red-100/50 dark:from-red-950/50 dark:to-red-900/30 border-l-4 border-l-red-400'
+      } ${
+        // Дополнительная стилизация в зависимости от статуса
+        isConfirmed ? 'ring-2 ring-green-300 dark:ring-green-600' : 
+        isRejected ? 'opacity-50 ring-2 ring-red-300 dark:ring-red-600' : 
+        isPending ? 'ring-2 ring-yellow-300 dark:ring-yellow-600' : ''
       }`}
       style={{
         transform: isHovered ? 'scale(1.05)' : 'scale(1)',
@@ -253,33 +275,75 @@ function TransactionCard({ transaction, color, onEdit, onDelete }: TransactionCa
               ${parseFloat(transaction.amount || "0").toLocaleString('en-US')}
             </span>
           </div>
-          <div className={`action-buttons flex gap-1 flex-shrink-0 transition-opacity duration-200 ${
-            showActions ? 'opacity-100' : 'opacity-0'
-          }`}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 hover:bg-white/80 dark:hover:bg-gray-700/80 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
-              data-testid={`button-edit-transaction-${transaction.id}`}
-            >
-              <Edit3 className="h-3 w-3" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 text-red-600 hover:text-red-800 hover:bg-red-100/80 dark:hover:bg-red-900/80 rounded-full"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              data-testid={`button-delete-transaction-${transaction.id}`}
-            >
-              <Trash2 className="h-3 w-3" />
-            </Button>
+          <div className="flex items-center gap-1">
+            {/* Статус индикатор */}
+            <div className="flex items-center gap-1 mr-2">
+              {isConfirmed && <span className="text-xs">✅</span>}
+              {isRejected && <span className="text-xs">❌</span>}
+              {isPending && <span className="text-xs">⏳</span>}
+            </div>
+            
+            {/* Кнопки подтверждения для pending транзакций */}
+            {isPending && (showActions || true) && onConfirm && onReject && (
+              <div className="flex gap-1 mr-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-5 w-5 p-0 text-green-600 hover:text-green-800 hover:bg-green-100/80 dark:hover:bg-green-900/80 rounded-full"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onConfirm();
+                  }}
+                  data-testid={`button-confirm-transaction-${transaction.id}`}
+                  title="Подтвердить"
+                >
+                  <span className="text-xs">✅</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-5 w-5 p-0 text-red-600 hover:text-red-800 hover:bg-red-100/80 dark:hover:bg-red-900/80 rounded-full"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onReject();
+                  }}
+                  data-testid={`button-reject-transaction-${transaction.id}`}
+                  title="Отклонить"
+                >
+                  <span className="text-xs">❌</span>
+                </Button>
+              </div>
+            )}
+            
+            {/* Кнопки редактирования и удаления */}
+            <div className={`action-buttons flex gap-1 flex-shrink-0 transition-opacity duration-200 ${
+              showActions ? 'opacity-100' : 'opacity-0'
+            }`}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 hover:bg-white/80 dark:hover:bg-gray-700/80 rounded-full"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit();
+                }}
+                data-testid={`button-edit-transaction-${transaction.id}`}
+              >
+                <Edit3 className="h-3 w-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-red-600 hover:text-red-800 hover:bg-red-100/80 dark:hover:bg-red-900/80 rounded-full"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                data-testid={`button-delete-transaction-${transaction.id}`}
+              >
+                <Trash2 className="h-3 w-3" />
+              </Button>
+            </div>
           </div>
         </div>
         

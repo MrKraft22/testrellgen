@@ -154,6 +154,56 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
   });
 
+  // Мутация для подтверждения транзакции  
+  const confirmTransactionMutation = useMutation({
+    mutationFn: async (transactionId: number) => {
+      await apiRequest("PUT", `/api/transactions/${transactionId}`, {
+        status: "confirmed"
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ 
+        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+      });
+      toast({
+        title: "✅ Транзакция подтверждена",
+        description: "Финансовая запись успешно подтверждена.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Ошибка",
+        description: "Не удалось подтвердить транзакцию. Попробуйте снова.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Мутация для отклонения транзакции
+  const rejectTransactionMutation = useMutation({
+    mutationFn: async (transactionId: number) => {
+      await apiRequest("PUT", `/api/transactions/${transactionId}`, {
+        status: "rejected"
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ 
+        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+      });
+      toast({
+        title: "❌ Транзакция отклонена",
+        description: "Финансовая запись отклонена.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Ошибка",
+        description: "Не удалось отклонить транзакцию. Попробуйте снова.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Функция сброса формы
   const resetForm = () => {
     setFormData({
@@ -192,6 +242,14 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
 
   const handleDeleteTransaction = (transactionId: number) => {
     deleteTransactionMutation.mutate(transactionId);
+  };
+
+  const handleConfirmTransaction = (transactionId: number) => {
+    confirmTransactionMutation.mutate(transactionId);
+  };
+
+  const handleRejectTransaction = (transactionId: number) => {
+    rejectTransactionMutation.mutate(transactionId);
   };
 
   const handleMonthChange = (month: string) => {
@@ -261,6 +319,8 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
               onAddTransaction={handleAddTransaction}
               onEditTransaction={handleEditTransaction}
               onDeleteTransaction={handleDeleteTransaction}
+              onConfirmTransaction={handleConfirmTransaction}
+              onRejectTransaction={handleRejectTransaction}
               onMonthChange={handleMonthChange}
             />
           ) : (

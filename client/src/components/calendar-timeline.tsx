@@ -11,6 +11,8 @@ interface CalendarTimelineProps {
   onAddTransaction: (date: string, type: 'income' | 'expense') => void;
   onEditTransaction: (transaction: DailyTransaction) => void;
   onDeleteTransaction: (id: number) => void;
+  onConfirmTransaction: (id: number) => void;
+  onRejectTransaction: (id: number) => void;
   selectedMonth: string; // формат "YYYY-MM"
   onMonthChange: (month: string) => void;
 }
@@ -68,6 +70,8 @@ export default function CalendarTimeline({
   onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
+  onConfirmTransaction,
+  onRejectTransaction,
   selectedMonth,
   onMonthChange
 }: CalendarTimelineProps) {
@@ -285,6 +289,8 @@ export default function CalendarTimeline({
                 onAddTransaction={onAddTransaction}
                 onEditTransaction={onEditTransaction}
                 onDeleteTransaction={onDeleteTransaction}
+                onConfirmTransaction={onConfirmTransaction}
+                onRejectTransaction={onRejectTransaction}
                 isWeekend={isWeekend(date)}
                 isToday={isToday(date)}
               />

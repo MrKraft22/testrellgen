@@ -68,6 +68,7 @@ export const dailyTransactions = pgTable("daily_transactions", {
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(), // Всегда в USD
   description: text("description").notNull(),
   category: text("category"), // optional category
+  status: text("status").notNull().default("pending"), // 'pending', 'confirmed', 'rejected'
   originalCurrency: text("original_currency").default("USD"), // USD или RUB
   originalAmount: decimal("original_amount", { precision: 10, scale: 2 }), // Исходная сумма до конвертации
   exchangeRate: decimal("exchange_rate", { precision: 10, scale: 4 }), // Курс конвертации на момент записи
