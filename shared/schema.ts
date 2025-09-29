@@ -464,10 +464,50 @@ export const insertUserSchema = createInsertSchema(users).omit({
   passwordHash: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
 });
 
+// ✅ ИСПРАВЛЕНО: Надежная валидация всех финансовых полей партнера
 export const insertPartnerSchema = createInsertSchema(partners).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  // Доходы: положительные, до $99.9M (реалистичные пределы для семейных бюджетов)
+  activeIncome: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Активный доход должен быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
+  passiveIncome: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Пассивный доход должен быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
+  investmentReturns: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Инвестиционная доходность должна быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
+  // Расходы: положительные, до $99.9M
+  basicExpenses: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Базовые расходы должны быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
+  personalExpenses: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Личные расходы должны быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
+  investments: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
+      "Инвестиции должны быть от 0 до $99,999,999.99")
+    .optional()
+    .default("0"),
 });
 
 export const insertCoupleSchema = createInsertSchema(couples).omit({
@@ -488,15 +528,40 @@ export const insertGoalItemSchema = createInsertSchema(goalItems).omit({
   updatedAt: true,
 });
 
+// ✅ ИСПРАВЛЕНО: Надежная валидация daily transactions с границами и currency safety
 export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
-  amount: z.number().positive("Сумма должна быть положительной"),
-  // Исправляем типы для валютных полей - принимаем числа и конвертируем в строки
-  originalAmount: z.number().optional().transform(val => val?.toString()),
-  exchangeRate: z.number().positive().optional().transform(val => val?.toString()),
+  // Сумма транзакции: положительная, до $99.9M (предотвращаем экстремальные значения)
+  amount: z.number()
+    .positive("Сумма должна быть положительной")
+    .max(99999999.99, "Максимальная сумма $99,999,999.99")
+    .finite("Сумма должна быть конечным числом"),
+  
+  // ✅ CURRENCY SAFETY: Оригинальная сумма с валидацией
+  originalAmount: z.number()
+    .positive("Оригинальная сумма должна быть положительной")
+    .max(99999999.99, "Максимальная оригинальная сумма $99,999,999.99")
+    .finite("Оригинальная сумма должна быть конечным числом")
+    .optional()
+    .transform(val => val?.toString()),
+    
+  // ✅ EXCHANGE RATE SAFETY: Реалистичные пределы валютного курса
+  exchangeRate: z.number()
+    .positive("Курс обмена должен быть положительным")
+    .min(0.001, "Минимальный курс обмена 0.001") // Защита от нулевого курса
+    .max(10000, "Максимальный курс обмена 10,000") // Защита от экстремальных курсов
+    .finite("Курс обмена должен быть конечным числом")
+    .optional()
+    .transform(val => val?.toString()),
+    
+  // ✅ CURRENCY CODE VALIDATION: Защита от invalid currency codes
+  originalCurrency: z.string()
+    .regex(/^[A-Z]{3}$/, "Код валюты должен содержать 3 заглавные буквы (например: USD, EUR, RUB)")
+    .optional()
+    .default("USD"),
 });
 
 export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit({
@@ -547,19 +612,53 @@ export const insertUserCategoryStatsSchema = createInsertSchema(userCategoryStat
   totalPredictions: z.number().min(0, "Общее количество предсказаний не может быть отрицательным"),
 });
 
-// Planning insert schemas - SECURE validation
+// ✅ ИСПРАВЛЕНО: Безопасная валидация recurring transactions с границами и защитой от злоупотреблений
 export const insertRecurringTransactionSchema = createInsertSchema(recurringTransactions).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
   title: z.string().min(1, "Название обязательно").max(100, "Название слишком длинное"),
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+  // ✅ FINANCIAL SAFETY: Сумма с реалистичными границами
+  amount: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы (например: 1500.00)")
+    .refine(val => {
+      const num = parseFloat(val);
+      return num > 0 && num <= 99999999.99;
+    }, "Сумма должна быть от $0.01 до $99,999,999.99"),
   category: z.enum(["income", "expense", "investment"], { message: "Выберите категорию" }),
   type: z.enum(["monthly", "weekly", "yearly", "custom"], { message: "Выберите тип повтора" }),
-  frequency: z.number().min(1, "Частота должна быть больше 0"),
-  startDate: z.string().min(1, "Дата начала обязательна"),
-  nextOccurrence: z.string().min(1, "Дата следующего повтора обязательна"),
+  // ✅ FREQUENCY SAFETY: Разумные пределы частоты (предотвращаем спам-создание транзакций)
+  frequency: z.number()
+    .min(1, "Частота должна быть больше 0")
+    .max(365, "Максимальная частота 365 раз")
+    .int("Частота должна быть целым числом"),
+  // ✅ DATE VALIDATION: Проверка формата дат
+  startDate: z.string()
+    .min(1, "Дата начала обязательна")
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
+  nextOccurrence: z.string()
+    .min(1, "Дата следующего повтора обязательна")
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
+  // ✅ CURRENCY SAFETY для recurring transactions
+  originalCurrency: z.string()
+    .regex(/^[A-Z]{3}$/, "Код валюты должен содержать 3 заглавные буквы")
+    .optional()
+    .default("USD"),
+  originalAmount: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат оригинальной суммы")
+    .refine(val => {
+      const num = parseFloat(val);
+      return num > 0 && num <= 99999999.99;
+    }, "Оригинальная сумма должна быть от $0.01 до $99,999,999.99")
+    .optional(),
+  exchangeRate: z.string()
+    .regex(/^\d+(\.\d{1,4})?$/, "Неверный формат курса обмена")
+    .refine(val => {
+      const rate = parseFloat(val);
+      return rate >= 0.001 && rate <= 10000;
+    }, "Курс обмена должен быть от 0.001 до 10,000")
+    .optional(),
 });
 
 export const insertBudgetForecastSchema = createInsertSchema(budgetForecasts).omit({
