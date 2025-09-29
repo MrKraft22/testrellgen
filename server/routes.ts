@@ -2778,21 +2778,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "User not found" });
       }
 
-      // Security: Get user's partner and couple for data isolation
+      // Security: Get user's partner for data isolation
       const userPartner = await storage.getPartnerByUserId(user.id);
       if (!userPartner) {
         return res.status(403).json({ message: "Partner profile required for AI analysis" });
       }
 
+      // ✅ FIXED: Allow AI analysis for both individual partners and couples
       const couple = await storage.getCoupleByPartnerId(userPartner.id);
-      if (!couple) {
-        return res.status(403).json({ message: "Couple required for AI analysis" });
+      
+      let partnersData, goalsData, transactionsData;
+      
+      if (couple) {
+        // Partner is in a couple - get couple's data
+        partnersData = await storage.getPartnersByCouple(couple.id);
+        goalsData = await storage.getGoalsByCouple(couple.id);
+        transactionsData = await storage.getTransactionsByCouple(couple.id, 50);
+      } else {
+        // Single partner - get individual data
+        partnersData = [userPartner]; // Single partner array
+        
+        // Get goals for this partner (filter all goals to find relevant ones)
+        const allGoals = await storage.getGoals();
+        goalsData = allGoals.filter(goal => 
+          // Include goals without coupleId (legacy) or goals that might belong to this partner
+          !goal.coupleId || goal.coupleId === null
+        );
+        
+        // Get transactions for this single partner
+        transactionsData = await storage.getDailyTransactions(userPartner.id);
+        // Limit to last 50 transactions
+        transactionsData = transactionsData.slice(-50);
       }
-
-      // Security: Get only user's couple data for analysis
-      const partnersData = await storage.getPartnersByCouple(couple.id);
-      const goalsData = await storage.getGoalsByCouple(couple.id);
-      const transactionsData = await storage.getTransactionsByCouple(couple.id, 50); // Last 50 only
 
       // Import AI service dynamically to avoid initialization issues
       const { aiService } = await import('./ai-service.js');
@@ -2815,7 +2832,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         resource: 'ai_analysis',
         risk: 'MEDIUM',
         metadata: { 
-          coupleId: couple.id,
+          coupleId: couple?.id || null, // ✅ FIXED: Handle both coupled and single partners
+          analysisType: couple ? 'couple_analysis' : 'personal_analysis',
           partnersCount: partnersData.length,
           goalsCount: goalsData.length,
           transactionsCount: transactionsData.length,
