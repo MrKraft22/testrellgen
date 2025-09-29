@@ -116,6 +116,53 @@ export const userSettings = pgTable("user_settings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// ====================== SMART CATEGORIES SECTION ======================
+// System for intelligent category auto-detection and user learning
+
+// User-defined categories with auto-detection rules
+export const categories = pgTable("categories", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  name: varchar("name", { length: 50 }).notNull(),
+  description: text("description"),
+  icon: varchar("icon", { length: 30 }).default("Package"), // Lucide icon name
+  color: varchar("color", { length: 20 }).default("#3b82f6"), // Hex color code
+  type: varchar("type", { length: 20 }).notNull().default("expense"), // income, expense, investment
+  isSystem: boolean("is_system").default(false), // Predefined vs user-created
+  isActive: boolean("is_active").default(true),
+  usageCount: integer("usage_count").default(0), // For popularity ranking
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Classification rules for automatic category detection
+export const categoryRules = pgTable("category_rules", {
+  id: serial("id").primaryKey(),
+  categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }).notNull(),
+  keywords: text("keywords").array().notNull(), // Array of keywords to match
+  pattern: text("pattern"), // Optional regex pattern for advanced matching
+  priority: integer("priority").default(1), // Higher priority rules checked first
+  confidenceScore: decimal("confidence_score", { precision: 3, scale: 2 }).default("0.75"), // 0.0-1.0
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// User category learning statistics for improving accuracy
+export const userCategoryStats = pgTable("user_category_stats", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }).notNull(),
+  keyword: varchar("keyword", { length: 100 }).notNull(),
+  correctPredictions: integer("correct_predictions").default(0),
+  totalPredictions: integer("total_predictions").default(0),
+  accuracyRate: decimal("accuracy_rate", { precision: 5, scale: 2 }).default("0.00"), // 0.00-100.00%
+  lastUsed: timestamp("last_used").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one }) => ({
   partner: one(partners),
@@ -177,6 +224,38 @@ export const userSettingsRelations = relations(userSettings, ({ one }) => ({
   couple: one(couples, {
     fields: [userSettings.coupleId],
     references: [couples.id],
+  }),
+}));
+
+// Smart Categories Relations
+export const categoriesRelations = relations(categories, ({ one, many }) => ({
+  partner: one(partners, {
+    fields: [categories.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [categories.coupleId],
+    references: [couples.id],
+  }),
+  rules: many(categoryRules),
+  stats: many(userCategoryStats),
+}));
+
+export const categoryRulesRelations = relations(categoryRules, ({ one }) => ({
+  category: one(categories, {
+    fields: [categoryRules.categoryId],
+    references: [categories.id],
+  }),
+}));
+
+export const userCategoryStatsRelations = relations(userCategoryStats, ({ one }) => ({
+  partner: one(partners, {
+    fields: [userCategoryStats.partnerId],
+    references: [partners.id],
+  }),
+  category: one(categories, {
+    fields: [userCategoryStats.categoryId],
+    references: [categories.id],
   }),
 }));
 
@@ -384,6 +463,38 @@ export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
   updatedAt: true,
 });
 
+// Smart Categories insert schemas
+export const insertCategorySchema = createInsertSchema(categories).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  name: z.string().min(1, "Название категории обязательно").max(50, "Название слишком длинное"),
+  type: z.enum(["income", "expense", "investment"], { message: "Выберите тип категории" }),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Неверный формат цвета").optional(),
+  icon: z.string().max(30, "Название иконки слишком длинное").optional(),
+});
+
+export const insertCategoryRuleSchema = createInsertSchema(categoryRules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  keywords: z.array(z.string().min(1, "Ключевое слово не может быть пустым")).min(1, "Минимум одно ключевое слово"),
+  priority: z.number().min(1, "Приоритет должен быть больше 0").max(100, "Максимальный приоритет 100"),
+  confidenceScore: z.string().regex(/^(0|1|0\.\d{1,2})$/, "Неверный формат уверенности (0.00-1.00)"),
+});
+
+export const insertUserCategoryStatsSchema = createInsertSchema(userCategoryStats).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  keyword: z.string().min(1, "Ключевое слово обязательно").max(100, "Ключевое слово слишком длинное"),
+  correctPredictions: z.number().min(0, "Количество правильных предсказаний не может быть отрицательным"),
+  totalPredictions: z.number().min(0, "Общее количество предсказаний не может быть отрицательным"),
+});
+
 // Planning insert schemas - SECURE validation
 export const insertRecurringTransactionSchema = createInsertSchema(recurringTransactions).omit({
   id: true,
@@ -439,6 +550,11 @@ export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
 export const updateUserSettingsSchema = insertUserSettingsSchema.partial();
 
+// Smart Categories update schemas
+export const updateCategorySchema = insertCategorySchema.partial();
+export const updateCategoryRuleSchema = insertCategoryRuleSchema.partial();
+export const updateUserCategoryStatsSchema = insertUserCategoryStatsSchema.partial();
+
 // Planning update schemas
 export const updateRecurringTransactionSchema = insertRecurringTransactionSchema.partial();
 export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
@@ -486,6 +602,19 @@ export type UserSettings = typeof userSettings.$inferSelect;
 export type InsertUserSettings = z.infer<typeof insertUserSettingsSchema>;
 export type UpdateUserSettings = z.infer<typeof updateUserSettingsSchema>;
 
+// Smart Categories types
+export type Category = typeof categories.$inferSelect;
+export type InsertCategory = z.infer<typeof insertCategorySchema>;
+export type UpdateCategory = z.infer<typeof updateCategorySchema>;
+
+export type CategoryRule = typeof categoryRules.$inferSelect;
+export type InsertCategoryRule = z.infer<typeof insertCategoryRuleSchema>;
+export type UpdateCategoryRule = z.infer<typeof updateCategoryRuleSchema>;
+
+export type UserCategoryStats = typeof userCategoryStats.$inferSelect;
+export type InsertUserCategoryStats = z.infer<typeof insertUserCategoryStatsSchema>;
+export type UpdateUserCategoryStats = z.infer<typeof updateUserCategoryStatsSchema>;
+
 // Planning types - Enterprise-grade typing
 export type RecurringTransaction = typeof recurringTransactions.$inferSelect;
 export type InsertRecurringTransaction = z.infer<typeof insertRecurringTransactionSchema>;
@@ -506,4 +635,9 @@ export type GoalWithItems = Goal & {
 
 export type PartnerWithInvites = Partner & {
   sentInvites: PartnerInvite[];
+};
+
+export type CategoryWithRules = Category & {
+  rules: CategoryRule[];
+  stats: UserCategoryStats[];
 };
