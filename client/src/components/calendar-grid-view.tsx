@@ -32,8 +32,10 @@ const getCalendarDates = (monthString: string) => {
   endDate.setDate(lastDay.getDate() + daysToAdd);
   
   const dates = [];
-  for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-    dates.push(new Date(d).toISOString().split('T')[0]);
+  const current = new Date(startDate);
+  while (current <= endDate) {
+    dates.push(new Date(current).toISOString().split('T')[0]);
+    current.setDate(current.getDate() + 1);
   }
   return dates;
 };

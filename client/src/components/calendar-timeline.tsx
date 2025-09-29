@@ -24,8 +24,9 @@ const getMonthDates = (monthString: string) => {
   const lastDay = new Date(year, month, 0);
   
   const dates = [];
-  for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
-    dates.push(new Date(d).toISOString().split('T')[0]);
+  for (let date = 1; date <= lastDay.getDate(); date++) {
+    const currentDate = new Date(year, month - 1, date);
+    dates.push(currentDate.toISOString().split('T')[0]);
   }
   return dates;
 };
@@ -81,6 +82,7 @@ export default function CalendarTimeline({
   
   // Состояние для навигации по 3 дням
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
+  const [showFullMonth, setShowFullMonth] = useState(false);
   
   // Функции для навигации по месяцам
   const goToPreviousMonth = () => {
@@ -123,8 +125,11 @@ export default function CalendarTimeline({
     setCurrentDayIndex(prev => Math.min(monthDates.length - 3, prev + 3));
   };
 
-  // Получить текущие 3 дня для отображения
+  // Получить текущие дни для отображения (3 или все)
   const getVisibleDays = () => {
+    if (showFullMonth) {
+      return monthDates;
+    }
     return monthDates.slice(currentDayIndex, currentDayIndex + 3);
   };
 
@@ -249,39 +254,64 @@ export default function CalendarTimeline({
           </div>
         </div>
         
-        {/* Навигация по 3 дням */}
+        {/* Навигация по дням */}
         <div className="mb-3 px-2 flex items-center justify-between">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={goToPreviousThreeDays}
-            disabled={currentDayIndex === 0}
-            data-testid="button-previous-three-days"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Предыдущие
-          </Button>
+          {!showFullMonth && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={goToPreviousThreeDays}
+                disabled={currentDayIndex === 0}
+                data-testid="button-previous-three-days"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Предыдущие
+              </Button>
+              
+              <div className="text-sm text-gray-600 dark:text-gray-300">
+                Дни {currentDayIndex + 1}-{Math.min(currentDayIndex + 3, monthDates.length)} из {monthDates.length}
+              </div>
+              
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={goToNextThreeDays}
+                disabled={currentDayIndex + 3 >= monthDates.length}
+                data-testid="button-next-three-days"
+              >
+                Следующие
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </>
+          )}
           
-          <div className="text-sm text-gray-600 dark:text-gray-300">
-            Дни {currentDayIndex + 1}-{Math.min(currentDayIndex + 3, monthDates.length)} из {monthDates.length}
+          {showFullMonth && (
+            <div className="text-sm text-gray-600 dark:text-gray-300 mx-auto">
+              Показаны все {monthDates.length} дней месяца
+            </div>
+          )}
+          
+          <div className="ml-auto">
+            <Button
+              variant={showFullMonth ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowFullMonth(!showFullMonth)}
+              data-testid="button-toggle-full-month"
+              className="whitespace-nowrap"
+            >
+              {showFullMonth ? "3 дня" : "Весь месяц"}
+            </Button>
           </div>
-          
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={goToNextThreeDays}
-            disabled={currentDayIndex + 3 >= monthDates.length}
-            data-testid="button-next-three-days"
-          >
-            Следующие
-            <ChevronRight className="h-4 w-4" />
-          </Button>
         </div>
         
-        {/* Отображение 3 дней */}
-        <div className="flex gap-4 justify-center">
+        {/* Отображение дней */}
+        <div className={showFullMonth 
+          ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" 
+          : "flex gap-4 justify-center"
+        }>
           {getVisibleDays().map((date) => (
-            <div key={date} className="flex-1 max-w-xs">
+            <div key={date} className={showFullMonth ? "w-full" : "flex-1 max-w-xs"}>
               <DayColumn
                 date={date}
                 transactions={groupedTransactions[date] || []}

@@ -46,7 +46,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   });
   
-  const [viewType, setViewType] = useState<ViewType>('list');
+  const [viewType, setViewType] = useState<ViewType>('calendar');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<DailyTransaction | null>(null);
   const [formData, setFormData] = useState<TransactionFormData>({
