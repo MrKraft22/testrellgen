@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 
 // Типы для стандартизированных ошибок
@@ -2370,6 +2370,217 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.status(201).json(newPlan);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  // ===== BUDGET LIMITS ROUTES =====
+  // Enterprise-grade budget limit management with ownership verification and audit logging
+
+  app.get("/api/planning/budget-limits", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'BUDGET_LIMITS_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_limits',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner'
+          }
+        });
+        throw createError("User has no partner - cannot access budget limits", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const budgetLimits = await storage.getBudgetLimits(userPartner.id);
+
+      logger.audit({
+        eventType: 'BUDGET_LIMITS_VIEWED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_limits',
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          limitsCount: budgetLimits.length
+        }
+      });
+
+      res.json(budgetLimits);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/planning/budget-limits", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const limitData = insertBudgetLimitSchema.parse(req.body);
+      
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'BUDGET_LIMIT_CREATION_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_limits',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedLimit: limitData
+          }
+        });
+        throw createError("User has no partner - cannot create budget limits", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+
+      const newLimit = await storage.createBudgetLimit({
+        ...limitData,
+        partnerId: userPartner.id,
+        coupleId: userCouple?.id || null,
+      });
+
+      logger.audit({
+        eventType: 'BUDGET_LIMIT_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_limits',
+        resourceId: newLimit.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          categoryId: limitData.categoryId,
+          monthlyLimit: limitData.monthlyLimit
+        }
+      });
+
+      res.status(201).json(newLimit);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.put("/api/planning/budget-limits/:id", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const limitId = parseInt(req.params.id);
+      const limitData = updateBudgetLimitSchema.parse(req.body);
+      
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot update budget limits", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existingLimit = await storage.getBudgetLimit(limitId);
+      if (!existingLimit) {
+        throw createError("Budget limit not found", 404, "LIMIT_NOT_FOUND");
+      }
+      
+      if (existingLimit.partnerId !== userPartner.id) {
+        logger.audit({
+          eventType: 'BUDGET_LIMIT_UPDATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_limits',
+          resourceId: limitId.toString(),
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'ownership_violation',
+            userPartnerId: userPartner.id,
+            limitOwnerId: existingLimit.partnerId
+          }
+        });
+        throw createError("Access denied - budget limit belongs to different partner", 403, "OWNERSHIP_VIOLATION");
+      }
+
+      const updatedLimit = await storage.updateBudgetLimit(limitId, limitData);
+
+      logger.audit({
+        eventType: 'BUDGET_LIMIT_UPDATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_limits',
+        resourceId: limitId.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          changes: Object.keys(limitData)
+        }
+      });
+
+      res.json(updatedLimit);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.delete("/api/planning/budget-limits/:id", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const limitId = parseInt(req.params.id);
+      
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot delete budget limits", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existingLimit = await storage.getBudgetLimit(limitId);
+      if (!existingLimit) {
+        throw createError("Budget limit not found", 404, "LIMIT_NOT_FOUND");
+      }
+      
+      if (existingLimit.partnerId !== userPartner.id) {
+        logger.audit({
+          eventType: 'BUDGET_LIMIT_DELETE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'budget_limits',
+          resourceId: limitId.toString(),
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'ownership_violation',
+            userPartnerId: userPartner.id,
+            limitOwnerId: existingLimit.partnerId
+          }
+        });
+        throw createError("Access denied - budget limit belongs to different partner", 403, "OWNERSHIP_VIOLATION");
+      }
+
+      await storage.deleteBudgetLimit(limitId);
+
+      logger.audit({
+        eventType: 'BUDGET_LIMIT_DELETED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'budget_limits',
+        resourceId: limitId.toString(),
+        risk: 'MEDIUM',
+        metadata: { 
+          partnerId: userPartner.id,
+          categoryId: existingLimit.categoryId
+        }
+      });
+
+      res.status(204).send();
     } catch (error) {
       throw error;
     }

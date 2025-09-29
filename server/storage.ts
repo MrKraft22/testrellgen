@@ -10,6 +10,7 @@ import {
   recurringTransactions,
   budgetForecasts,
   savingsPlans,
+  budgetLimits,
   categories,
   categoryRules,
   userCategoryStats,
@@ -47,6 +48,10 @@ import {
   type SavingsPlan,
   type InsertSavingsPlan,
   type UpdateSavingsPlan,
+  type BudgetLimit,
+  type InsertBudgetLimit,
+  type UpdateBudgetLimit,
+  type BudgetLimitWithCategory,
   type Category,
   type InsertCategory,
   type UpdateCategory,
@@ -190,6 +195,14 @@ export interface IStorage {
   createSavingsPlan(plan: InsertSavingsPlan): Promise<SavingsPlan>;
   updateSavingsPlan(id: number, plan: UpdateSavingsPlan): Promise<SavingsPlan>;
   deleteSavingsPlan(id: number): Promise<void>;
+  
+  // Budget Limits operations - SECURE with ownership verification
+  getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]>;
+  getBudgetLimit(id: number): Promise<BudgetLimitWithCategory | undefined>;
+  createBudgetLimit(limit: InsertBudgetLimit): Promise<BudgetLimit>;
+  updateBudgetLimit(id: number, limit: UpdateBudgetLimit): Promise<BudgetLimit>;
+  deleteBudgetLimit(id: number): Promise<void>;
+  updateBudgetLimitSpent(categoryId: number, partnerId: number, amountSpent: number): Promise<void>;
   
   // Smart Categories operations - SECURE with ownership verification
   getCategories(partnerId: number): Promise<CategoryWithRules[]>;
@@ -1126,6 +1139,120 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSavingsPlan(id: number): Promise<void> {
     await db.delete(savingsPlans).where(eq(savingsPlans.id, id));
+  }
+
+  // ===== BUDGET LIMITS OPERATIONS =====
+  // Enterprise-grade secure methods for budget limit management
+
+  async getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]> {
+    const limits = await db
+      .select()
+      .from(budgetLimits)
+      .leftJoin(categories, eq(budgetLimits.categoryId, categories.id))
+      .where(eq(budgetLimits.partnerId, partnerId))
+      .orderBy(categories.name);
+
+    return limits.map(limit => ({
+      ...limit.budget_limits,
+      category: limit.categories!
+    }));
+  }
+
+  async getBudgetLimit(id: number): Promise<BudgetLimitWithCategory | undefined> {
+    const [limit] = await db
+      .select()
+      .from(budgetLimits)
+      .leftJoin(categories, eq(budgetLimits.categoryId, categories.id))
+      .where(eq(budgetLimits.id, id));
+
+    if (!limit) return undefined;
+
+    return {
+      ...limit.budget_limits,
+      category: limit.categories!
+    };
+  }
+
+  async createBudgetLimit(limitData: InsertBudgetLimit): Promise<BudgetLimit> {
+    const [limit] = await db
+      .insert(budgetLimits)
+      .values({
+        ...limitData,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return limit;
+  }
+
+  async updateBudgetLimit(id: number, limitData: UpdateBudgetLimit): Promise<BudgetLimit> {
+    const [limit] = await db
+      .update(budgetLimits)
+      .set({
+        ...limitData,
+        updatedAt: new Date(),
+      })
+      .where(eq(budgetLimits.id, id))
+      .returning();
+    return limit;
+  }
+
+  async deleteBudgetLimit(id: number): Promise<void> {
+    await db.delete(budgetLimits).where(eq(budgetLimits.id, id));
+  }
+
+  async updateBudgetLimitSpent(categoryId: number, partnerId: number, amountSpent: number): Promise<void> {
+    // Get current month's budget limit for this category
+    const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM format
+    
+    const [limit] = await db
+      .select()
+      .from(budgetLimits)
+      .where(
+        and(
+          eq(budgetLimits.categoryId, categoryId),
+          eq(budgetLimits.partnerId, partnerId),
+          eq(budgetLimits.isActive, true)
+        )
+      );
+
+    if (!limit) return; // No budget limit set for this category
+    
+    // Calculate new spent amount and percentage
+    const newSpent = Number(limit.currentSpent) + amountSpent;
+    const monthlyLimit = Number(limit.monthlyLimit);
+    const newPercentage = monthlyLimit > 0 ? (newSpent / monthlyLimit) * 100 : 0;
+
+    // Update the budget limit
+    await db
+      .update(budgetLimits)
+      .set({
+        currentSpent: newSpent.toString(),
+        percentageUsed: newPercentage.toFixed(2),
+        updatedAt: new Date(),
+      })
+      .where(eq(budgetLimits.id, limit.id));
+
+    // Check if we need to send alerts
+    const warningThreshold = limit.warningThreshold || 80;
+    const alertThreshold = limit.alertThreshold || 100;
+
+    if (newPercentage >= alertThreshold && !limit.lastAlertAt) {
+      // Send alert notification
+      await db
+        .update(budgetLimits)
+        .set({
+          lastAlertAt: new Date(),
+        })
+        .where(eq(budgetLimits.id, limit.id));
+    } else if (newPercentage >= warningThreshold && !limit.lastWarningAt) {
+      // Send warning notification
+      await db
+        .update(budgetLimits)
+        .set({
+          lastWarningAt: new Date(),
+        })
+        .where(eq(budgetLimits.id, limit.id));
+    }
   }
 
   // ===== AI ANALYSIS SUPPORT METHODS =====

@@ -364,6 +364,43 @@ export const savingsPlans = pgTable("savings_plans", {
   notes: text("notes"),
 });
 
+// ===================== BUDGET LIMITS SECTION =====================
+// System for setting spending limits per category and tracking overages
+
+export const budgetLimits = pgTable("budget_limits", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  
+  // Security: Enterprise-grade dual ownership verification
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  categoryId: integer("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+  
+  // Limit configuration
+  monthlyLimit: decimal("monthly_limit", { precision: 12, scale: 2 }).notNull(), // USD
+  period: varchar("period", { length: 20 }).notNull().default("monthly"), // monthly, weekly, daily
+  
+  // Tracking and status
+  currentSpent: decimal("current_spent", { precision: 12, scale: 2 }).default("0.00"),
+  percentageUsed: decimal("percentage_used", { precision: 5, scale: 2 }).default("0.00"), // 0-100%
+  lastResetDate: date("last_reset_date").notNull().default(sql`CURRENT_DATE`),
+  
+  // Alert configuration
+  warningThreshold: integer("warning_threshold").default(80), // Warn at 80%
+  alertThreshold: integer("alert_threshold").default(100), // Alert at 100%
+  lastWarningAt: timestamp("last_warning_at"),
+  lastAlertAt: timestamp("last_alert_at"),
+  
+  // Notifications settings
+  enableTelegramNotifications: boolean("enable_telegram_notifications").default(true),
+  enableEmailNotifications: boolean("enable_email_notifications").default(false),
+  
+  // Status and metadata
+  isActive: boolean("is_active").default(true),
+  notes: text("notes"),
+});
+
 // Planning Relations
 export const recurringTransactionsRelations = relations(recurringTransactions, ({ one }) => ({
   partner: one(partners, {
@@ -399,6 +436,21 @@ export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
   linkedGoal: one(goals, {
     fields: [savingsPlans.linkedGoalId],
     references: [goals.id],
+  }),
+}));
+
+export const budgetLimitsRelations = relations(budgetLimits, ({ one }) => ({
+  partner: one(partners, {
+    fields: [budgetLimits.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [budgetLimits.coupleId],
+    references: [couples.id],
+  }),
+  category: one(categories, {
+    fields: [budgetLimits.categoryId],
+    references: [categories.id],
   }),
 }));
 
@@ -540,6 +592,25 @@ export const insertSavingsPlanSchema = createInsertSchema(savingsPlans).omit({
   monthlyContribution: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат месячного взноса").optional(),
 });
 
+export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  currentSpent: true,
+  percentageUsed: true,
+  lastResetDate: true,
+  lastWarningAt: true,
+  lastAlertAt: true,
+}).extend({
+  categoryId: z.number().positive("Выберите категорию"),
+  monthlyLimit: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат лимита"),
+  period: z.enum(["monthly", "weekly", "daily"], { message: "Выберите период" }).default("monthly"),
+  warningThreshold: z.number().min(1, "Минимум 1%").max(100, "Максимум 100%").default(80),
+  alertThreshold: z.number().min(1, "Минимум 1%").max(100, "Максимум 100%").default(100),
+  enableTelegramNotifications: z.boolean().default(true),
+  enableEmailNotifications: z.boolean().default(false),
+});
+
 // Update schemas
 export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
@@ -559,6 +630,7 @@ export const updateUserCategoryStatsSchema = insertUserCategoryStatsSchema.parti
 export const updateRecurringTransactionSchema = insertRecurringTransactionSchema.partial();
 export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
 export const updateSavingsPlanSchema = insertSavingsPlanSchema.partial();
+export const updateBudgetLimitSchema = insertBudgetLimitSchema.partial();
 
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
@@ -628,6 +700,10 @@ export type SavingsPlan = typeof savingsPlans.$inferSelect;
 export type InsertSavingsPlan = z.infer<typeof insertSavingsPlanSchema>;
 export type UpdateSavingsPlan = z.infer<typeof updateSavingsPlanSchema>;
 
+export type BudgetLimit = typeof budgetLimits.$inferSelect;
+export type InsertBudgetLimit = z.infer<typeof insertBudgetLimitSchema>;
+export type UpdateBudgetLimit = z.infer<typeof updateBudgetLimitSchema>;
+
 // Extended types with relations
 export type GoalWithItems = Goal & {
   items: GoalItem[];
@@ -640,4 +716,8 @@ export type PartnerWithInvites = Partner & {
 export type CategoryWithRules = Category & {
   rules: CategoryRule[];
   stats: UserCategoryStats[];
+};
+
+export type BudgetLimitWithCategory = BudgetLimit & {
+  category: Category;
 };
