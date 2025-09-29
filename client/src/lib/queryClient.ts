@@ -9,8 +9,13 @@ export interface ApiError extends Error {
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
+    // Читаем response как текст сразу, чтобы избежать "body stream already read"
+    const responseText = await res.text();
+    let errorData: any;
+    
     try {
-      const errorData = await res.json();
+      // Пытаемся распарсить как JSON
+      errorData = JSON.parse(responseText);
       
       // Новый формат ошибок от нашего API
       if (errorData.success === false && errorData.error) {
@@ -28,15 +33,14 @@ async function throwIfResNotOk(res: Response) {
         throw error;
       }
       
-      // Fallback
+      // Fallback с JSON данными
       const error = new Error(`HTTP ${res.status}: ${JSON.stringify(errorData)}`) as ApiError;
       error.statusCode = res.status;
       throw error;
       
     } catch (parseError) {
-      // Если не удалось распарсить JSON, используем текст
-      const text = (await res.text()) || res.statusText;
-      const error = new Error(`HTTP ${res.status}: ${text}`) as ApiError;
+      // Если не удалось распарсить JSON, используем текст как есть
+      const error = new Error(`HTTP ${res.status}: ${responseText || res.statusText}`) as ApiError;
       error.statusCode = res.status;
       throw error;
     }
