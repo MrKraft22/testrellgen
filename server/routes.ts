@@ -2873,19 +2873,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "User not found" });
       }
 
-      // Security: Get user's partner and couple for data isolation
+      // Security: Get user's partner for data isolation
       const userPartner = await storage.getPartnerByUserId(user.id);
       if (!userPartner) {
         return res.status(403).json({ message: "Partner profile required for AI tips" });
       }
 
+      // ✅ FIXED: Allow AI tips for both individual partners and couples
       const couple = await storage.getCoupleByPartnerId(userPartner.id);
-      if (!couple) {
-        return res.status(403).json({ message: "Couple required for AI tips" });
+      
+      let transactionsData;
+      
+      if (couple) {
+        // Partner is in a couple - get couple's transactions
+        transactionsData = await storage.getTransactionsByCouple(couple.id, 30); // Last 30 only
+      } else {
+        // Single partner - get individual transactions
+        transactionsData = await storage.getDailyTransactions(userPartner.id);
+        // Limit to last 30 transactions
+        transactionsData = transactionsData.slice(-30);
       }
-
-      // Security: Get only user's couple transactions
-      const transactionsData = await storage.getTransactionsByCouple(couple.id, 30); // Last 30 only
 
       // Import AI service dynamically
       const { aiService } = await import('./ai-service.js');
@@ -2903,7 +2910,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         resource: 'ai_tips',
         risk: 'LOW',
         metadata: { 
-          coupleId: couple.id,
+          coupleId: couple?.id || null, // ✅ FIXED: Handle both coupled and single partners
+          tipsType: couple ? 'couple_tips' : 'personal_tips',
           transactionsCount: transactionsData.length,
           tips_generated: tips.length
         }
