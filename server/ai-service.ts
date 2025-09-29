@@ -109,18 +109,30 @@ class AIService {
         }
       });
 
+      // ✅ ENHANCED: Dynamic analysis for both personal and couple finances
+      const isPersonalAnalysis = redactedData.partners.length === 1;
+      const analysisType = isPersonalAnalysis ? 'personal financial data' : 'couples\' financial data';
+      const contextDescription = isPersonalAnalysis 
+        ? 'this individual\'s financial situation'
+        : 'both partners\' financial situation together';
+
       const analysisPrompt = `
-You are a professional financial advisor AI analyzing couples' financial data. 
+You are a professional financial advisor AI analyzing ${analysisType}. 
 Provide comprehensive insights and actionable recommendations based on the following data:
 
 PARTNERS DATA: ${JSON.stringify(redactedData.partners, null, 2)}
 GOALS DATA: ${JSON.stringify(redactedData.goals, null, 2)}
 RECENT TRANSACTIONS: ${JSON.stringify(redactedData.transactions, null, 2)}
 
+Analysis Context: ${isPersonalAnalysis ? 'PERSONAL BUDGET ANALYSIS' : 'COUPLE FINANCIAL ANALYSIS'}
+${isPersonalAnalysis ? 
+  'Focus on individual financial optimization, personal goals, and solo financial planning strategies.' :
+  'Focus on couple coordination, shared goals, and collaborative financial planning.'}
+
 Please provide a detailed analysis in JSON format with the following structure:
 {
   "insights": [
-    "Key insight about their financial health",
+    "Key insight about ${isPersonalAnalysis ? 'their' : 'their'} financial health",
     "Notable patterns or trends you observe"
   ],
   "recommendations": [
@@ -129,7 +141,7 @@ Please provide a detailed analysis in JSON format with the following structure:
   ],
   "expenseOptimization": [
     {
-      "category": "Category name",
+      "category": "Category name", 
       "currentAmount": current_monthly_amount,
       "recommendedAmount": recommended_amount,
       "potentialSavings": savings_amount,
@@ -140,7 +152,7 @@ Please provide a detailed analysis in JSON format with the following structure:
     {
       "goalId": goal_id_number,
       "suggestion": "Specific suggestion for this goal",
-      "priority": "high|medium|low",
+      "priority": "high|medium|low", 
       "estimatedTimeframe": "Time estimate to achieve"
     }
   ]
@@ -153,8 +165,11 @@ Focus on:
 4. Cash flow improvements
 5. Investment opportunities
 6. Risk management
+${isPersonalAnalysis ? 
+  '7. Personal financial independence strategies\n8. Solo emergency fund planning' :
+  '7. Couple financial coordination\n8. Shared vs individual expense strategies'}
 
-Be specific, actionable, and consider both partners' financial situation together.
+Be specific, actionable, and consider ${contextDescription}.
 Provide amounts in USD format. Ensure all recommendations are realistic and achievable.
 `;
 
