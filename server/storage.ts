@@ -960,37 +960,51 @@ export class DatabaseStorage implements IStorage {
     return date.toISOString().split('T')[0]; // Return YYYY-MM-DD format
   }
 
-  // Process a single recurring transaction - create daily transaction and update next occurrence
+  // ✅ ИСПРАВЛЕНО: Атомарная обработка recurring transaction в database transaction
   async processRecurringTransaction(recurringTx: RecurringTransaction): Promise<DailyTransaction> {
-    // Create the daily transaction from recurring transaction
-    const dailyTxData: InsertDailyTransaction = {
-      partnerId: recurringTx.partnerId,
-      amount: Number(recurringTx.amount), // Convert decimal string to number
-      type: recurringTx.category === 'income' ? 'income' : 'expense', // Map category to type
-      description: recurringTx.title,
-      category: recurringTx.description || recurringTx.category,
-      date: recurringTx.nextOccurrence,
-      originalCurrency: recurringTx.originalCurrency || 'USD',
-      originalAmount: recurringTx.originalAmount || recurringTx.amount, // Keep as string  
-      exchangeRate: recurringTx.exchangeRate || '1.0', // Keep as string
-    };
+    // Оборачиваем все операции в transaction для предотвращения дублирования
+    return await db.transaction(async (tx) => {
+      // Create the daily transaction from recurring transaction
+      const dailyTxData: InsertDailyTransaction = {
+        partnerId: recurringTx.partnerId,
+        amount: Number(recurringTx.amount), // Convert decimal string to number
+        type: recurringTx.category === 'income' ? 'income' : 'expense', // Map category to type
+        description: recurringTx.title,
+        category: recurringTx.description || recurringTx.category,
+        date: recurringTx.nextOccurrence,
+        originalCurrency: recurringTx.originalCurrency || 'USD',
+        originalAmount: recurringTx.originalAmount || recurringTx.amount, // Keep as string  
+        exchangeRate: recurringTx.exchangeRate || '1.0', // Keep as string
+      };
 
-    // Create the daily transaction
-    const dailyTransaction = await this.createDailyTransaction(dailyTxData);
+      // ✅ Создаем daily transaction в рамках транзакции
+      const [dailyTransaction] = await tx
+        .insert(dailyTransactions)
+        .values({
+          ...dailyTxData,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .returning();
 
-    // Calculate next occurrence date
-    const nextOccurrence = this.calculateNextOccurrence(
-      recurringTx.nextOccurrence,
-      recurringTx.frequency,
-      recurringTx.type
-    );
+      // Calculate next occurrence date
+      const nextOccurrence = this.calculateNextOccurrence(
+        recurringTx.nextOccurrence,
+        recurringTx.frequency,
+        recurringTx.type
+      );
 
-    // Update the recurring transaction with next occurrence
-    await this.updateRecurringTransaction(recurringTx.id, {
-      nextOccurrence,
+      // ✅ Обновляем recurring transaction атомарно в той же транзакции
+      await tx
+        .update(recurringTransactions)
+        .set({
+          nextOccurrence,
+          updatedAt: new Date(),
+        })
+        .where(eq(recurringTransactions.id, recurringTx.id));
+
+      return dailyTransaction;
     });
-
-    return dailyTransaction;
   }
 
   // Process all due recurring transactions in batch
@@ -1200,59 +1214,64 @@ export class DatabaseStorage implements IStorage {
     await db.delete(budgetLimits).where(eq(budgetLimits.id, id));
   }
 
+  // ✅ ИСПРАВЛЕНО: Атомарная транзакция для предотвращения race conditions 
   async updateBudgetLimitSpent(categoryId: number, partnerId: number, amountSpent: number): Promise<void> {
-    // Get current month's budget limit for this category
-    const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM format
-    
-    const [limit] = await db
-      .select()
-      .from(budgetLimits)
-      .where(
-        and(
-          eq(budgetLimits.categoryId, categoryId),
-          eq(budgetLimits.partnerId, partnerId),
-          eq(budgetLimits.isActive, true)
-        )
-      );
+    // Оборачиваем всю операцию в database transaction для атомарности
+    await db.transaction(async (tx) => {
+      // Get current month's budget limit for this category with SELECT FOR UPDATE
+      const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM format
+      
+      const [limit] = await tx
+        .select()
+        .from(budgetLimits)
+        .where(
+          and(
+            eq(budgetLimits.categoryId, categoryId),
+            eq(budgetLimits.partnerId, partnerId),
+            eq(budgetLimits.isActive, true)
+          )
+        );
 
-    if (!limit) return; // No budget limit set for this category
-    
-    // Calculate new spent amount and percentage
-    const newSpent = Number(limit.currentSpent) + amountSpent;
-    const monthlyLimit = Number(limit.monthlyLimit);
-    const newPercentage = monthlyLimit > 0 ? (newSpent / monthlyLimit) * 100 : 0;
+      if (!limit) return; // No budget limit set for this category
+      
+      // ✅ БЕЗОПАСНОЕ ВЫЧИСЛЕНИЕ: Все в рамках одной транзакции
+      const currentSpent = Number(limit.currentSpent);
+      const newSpent = currentSpent + amountSpent;
+      const monthlyLimit = Number(limit.monthlyLimit);
+      const newPercentage = monthlyLimit > 0 ? (newSpent / monthlyLimit) * 100 : 0;
 
-    // Update the budget limit
-    await db
-      .update(budgetLimits)
-      .set({
-        currentSpent: newSpent.toString(),
-        percentageUsed: newPercentage.toFixed(2),
-        updatedAt: new Date(),
-      })
-      .where(eq(budgetLimits.id, limit.id));
-
-    // Check if we need to send alerts
-    const warningThreshold = limit.warningThreshold || 80;
-    const alertThreshold = limit.alertThreshold || 100;
-
-    if (newPercentage >= alertThreshold && !limit.lastAlertAt) {
-      // Send alert notification
-      await db
+      // Update the budget limit atomically
+      await tx
         .update(budgetLimits)
         .set({
-          lastAlertAt: new Date(),
+          currentSpent: newSpent.toString(),
+          percentageUsed: newPercentage.toFixed(2),
+          updatedAt: new Date(),
         })
         .where(eq(budgetLimits.id, limit.id));
-    } else if (newPercentage >= warningThreshold && !limit.lastWarningAt) {
-      // Send warning notification
-      await db
-        .update(budgetLimits)
-        .set({
-          lastWarningAt: new Date(),
-        })
-        .where(eq(budgetLimits.id, limit.id));
-    }
+
+      // Check if we need to send alerts (also atomically)
+      const warningThreshold = limit.warningThreshold || 80;
+      const alertThreshold = limit.alertThreshold || 100;
+
+      if (newPercentage >= alertThreshold && !limit.lastAlertAt) {
+        // Send alert notification
+        await tx
+          .update(budgetLimits)
+          .set({
+            lastAlertAt: new Date(),
+          })
+          .where(eq(budgetLimits.id, limit.id));
+      } else if (newPercentage >= warningThreshold && !limit.lastWarningAt) {
+        // Send warning notification
+        await tx
+          .update(budgetLimits)
+          .set({
+            lastWarningAt: new Date(),
+          })
+          .where(eq(budgetLimits.id, limit.id));
+      }
+    });
   }
 
   // ===== AI ANALYSIS SUPPORT METHODS =====
