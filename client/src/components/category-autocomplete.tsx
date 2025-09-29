@@ -50,6 +50,8 @@ export default function CategoryAutocomplete({
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState(value);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [lastSuggestedCategory, setLastSuggestedCategory] = useState<string | null>(null);
+  const [lastSuggestionDescription, setLastSuggestionDescription] = useState<string>('');
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -76,16 +78,38 @@ export default function CategoryAutocomplete({
     }
   });
 
+  // Мутация для отправки feedback системе обучения
+  const learningMutation = useMutation({
+    mutationFn: async ({ categoryId, keyword, isCorrect }: { 
+      categoryId: number; 
+      keyword: string; 
+      isCorrect: boolean 
+    }) => {
+      await apiRequest("POST", `/api/categories/${categoryId}/learn`, {
+        keyword,
+        isCorrect
+      });
+    }
+  });
+
   // Получаем умные предложения при изменении описания
   useEffect(() => {
     if (transactionDescription && transactionDescription.length > 3 && !disabled) {
       const timer = setTimeout(() => {
+        setLastSuggestionDescription(transactionDescription);
         suggestionMutation.mutate(transactionDescription);
       }, 500); // Debounce 500ms
 
       return () => clearTimeout(timer);
     }
   }, [transactionDescription, disabled]);
+
+  // Обновляем последнее предложение когда приходят новые данные
+  useEffect(() => {
+    if (suggestionMutation.data?.category) {
+      setLastSuggestedCategory(suggestionMutation.data.category);
+    }
+  }, [suggestionMutation.data]);
 
   // Синхронизируем внутреннее значение с внешним
   useEffect(() => {
@@ -117,12 +141,54 @@ export default function CategoryAutocomplete({
     setIsOpen(true);
   };
 
+  // Функция отправки feedback для обучения
+  const sendLearningFeedback = (selectedCategory: string, isCorrect: boolean) => {
+    // Находим ID выбранной категории
+    const category = categories.find(cat => cat.name === selectedCategory);
+    if (!category || !lastSuggestionDescription) return;
+
+    // Извлекаем ключевые слова из описания для обучения
+    const keywords = lastSuggestionDescription
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(word => word.length > 2)
+      .slice(0, 3); // Берем первые 3 значимых слова
+
+    // Отправляем feedback для каждого ключевого слова
+    keywords.forEach(keyword => {
+      learningMutation.mutate({
+        categoryId: category.id,
+        keyword,
+        isCorrect
+      });
+    });
+  };
+
   // Обработчик выбора категории
   const handleSelectCategory = (categoryName: string) => {
+    // Если пользователь выбрал предложенную категорию - это положительный feedback
+    if (lastSuggestedCategory && categoryName === lastSuggestedCategory) {
+      sendLearningFeedback(categoryName, true);
+    } 
+    // Если пользователь выбрал другую категорию вместо предложенной - негативный feedback
+    else if (lastSuggestedCategory && categoryName !== lastSuggestedCategory) {
+      sendLearningFeedback(lastSuggestedCategory, false);
+      // И положительный feedback для фактически выбранной категории
+      sendLearningFeedback(categoryName, true);
+    }
+    // Если не было предложения, но пользователь выбрал категорию - положительный feedback
+    else if (!lastSuggestedCategory) {
+      sendLearningFeedback(categoryName, true);
+    }
+
     setInputValue(categoryName);
     onChange(categoryName);
     setIsOpen(false);
     inputRef.current?.blur();
+    
+    // Сбрасываем состояние предложения после выбора
+    setLastSuggestedCategory(null);
+    setLastSuggestionDescription('');
   };
 
   // Обработчик фокуса на поле ввода

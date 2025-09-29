@@ -1266,7 +1266,7 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // Smart classification operations
+  // Smart classification operations with user learning
   async suggestCategory(partnerId: number, description: string): Promise<{
     category: string;
     confidence: number;
@@ -1280,6 +1280,9 @@ export class DatabaseStorage implements IStorage {
     // Get all categories with their rules for this partner
     const categoriesWithRules = await this.getCategories(partnerId);
     
+    // Get user learning statistics for improving predictions
+    const userStats = await this.getUserCategoryStats(partnerId);
+    
     const suggestions: Array<{
       name: string;
       confidence: number;
@@ -1288,11 +1291,14 @@ export class DatabaseStorage implements IStorage {
     }> = [];
 
     const descriptionLower = description.toLowerCase();
+    const descriptionWords = descriptionLower.split(/\s+/).filter(word => word.length > 2);
 
     // Check each category's rules against the description
     for (const category of categoriesWithRules) {
       let maxConfidence = 0;
+      let userLearningBoost = 0;
       
+      // 1. Check system rules (keywords and patterns)
       for (const rule of category.rules) {
         if (!rule.isActive) continue;
         
@@ -1318,10 +1324,44 @@ export class DatabaseStorage implements IStorage {
         }
       }
 
-      if (maxConfidence > 0) {
+      // 2. Check user learning statistics for personalization
+      const categoryStats = userStats.filter(stat => stat.categoryId === category.id);
+      
+      for (const stat of categoryStats) {
+        const accuracy = parseFloat(stat.accuracyRate || '0') / 100; // Convert percentage to decimal
+        const minSamples = 3; // Require at least 3 samples for statistical relevance
+        
+        if ((stat.totalPredictions || 0) >= minSamples) {
+          // Check if any description words match learned keywords
+          for (const word of descriptionWords) {
+            if (word.includes(stat.keyword.toLowerCase()) || stat.keyword.toLowerCase().includes(word)) {
+              // Weight user learning by accuracy and sample size
+              const sampleWeight = Math.min((stat.totalPredictions || 0) / 10, 1); // Cap at 10 samples
+              const learningConfidence = accuracy * sampleWeight * 0.9; // Max 90% from learning
+              userLearningBoost = Math.max(userLearningBoost, learningConfidence);
+            }
+          }
+        }
+      }
+
+      // 3. Combine system confidence with user learning
+      let finalConfidence = 0;
+      
+      if (maxConfidence > 0 && userLearningBoost > 0) {
+        // Both system and user data agree - highest confidence
+        finalConfidence = Math.min(maxConfidence + userLearningBoost * 0.3, 1.0);
+      } else if (maxConfidence > 0) {
+        // Only system rules match
+        finalConfidence = maxConfidence;
+      } else if (userLearningBoost > 0) {
+        // Only user learning suggests this category
+        finalConfidence = userLearningBoost;
+      }
+
+      if (finalConfidence > 0) {
         suggestions.push({
           name: category.name,
-          confidence: maxConfidence,
+          confidence: finalConfidence,
           icon: category.icon || 'Package',
           color: category.color || '#3b82f6'
         });
