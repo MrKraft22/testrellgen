@@ -16,6 +16,7 @@ import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
 import TelegramBotPage from "@/pages/telegram-bot";
 import SettingsPage from "@/pages/settings";
+import CategoriesPage from "@/pages/categories";
 import NotFound from "@/pages/not-found";
 
 function AuthenticatedRouter() {
@@ -29,6 +30,7 @@ function AuthenticatedRouter() {
         <Route path="/planning" component={PlanningPage} />
         <Route path="/ai-analysis" component={AIAnalysisPage} />
         <Route path="/telegram-bot" component={TelegramBotPage} />
+        <Route path="/categories" component={CategoriesPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route path="/invite/:token" component={InvitePage} />
         <Route component={NotFound} />

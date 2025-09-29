@@ -1,4 +1,4 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -41,6 +41,13 @@ export default function HeaderNavigation() {
       label: "Персональные бюджеты",
       description: "Календарь расходов",
       active: location === "/personal-budget"
+    },
+    {
+      path: "/categories",
+      icon: Tag,
+      label: "Категории",
+      description: "Управление категориями",
+      active: location === "/categories"
     },
     {
       path: "/goals",
