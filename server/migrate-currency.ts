@@ -4,6 +4,7 @@ import { db } from "./db";
 import { dailyTransactions, partners } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { convertRubToUsd, getExchangeRateInfo } from "./currency-service";
+import { Decimal } from 'decimal.js';
 
 /**
  * Скрипт миграции данных с рублей на доллары
@@ -43,8 +44,9 @@ async function migrateRublesToDollars() {
     // Обрабатываем транзакции пакетами
     for (const transaction of existingTransactions) {
       try {
-        // Текущая сумма в базе считается рублями
-        const originalRubAmount = parseFloat(transaction.amount);
+        // ✅ ИСПРАВЛЕНО: Используем Decimal.js для точного парсинга финансовых данных
+        const originalRubAmountDecimal = new Decimal(transaction.amount);
+        const originalRubAmount = originalRubAmountDecimal.toNumber();
         totalOriginalRub += originalRubAmount;
         
         // Конвертируем в доллары
@@ -100,23 +102,37 @@ async function migratePartnerData(exchangeRate: number) {
     console.log(`👥 Найдено ${allPartners.length} партнеров для миграции`);
     
     for (const partner of allPartners) {
-      // Конвертируем все финансовые поля
-      const activeIncomeUsd = parseFloat(partner.activeIncome || '0') / exchangeRate;
-      const passiveIncomeUsd = parseFloat(partner.passiveIncome || '0') / exchangeRate;
-      const investmentReturnsUsd = parseFloat(partner.investmentReturns || '0') / exchangeRate;
-      const basicExpensesUsd = parseFloat(partner.basicExpenses || '0') / exchangeRate;
-      const personalExpensesUsd = parseFloat(partner.personalExpenses || '0') / exchangeRate;
-      const investmentsUsd = parseFloat(partner.investments || '0') / exchangeRate;
+      // ✅ ИСПРАВЛЕНО: Используем Decimal.js для точных финансовых расчетов
+      const exchangeRateDecimal = new Decimal(exchangeRate);
+      
+      const activeIncomeDecimal = new Decimal(partner.activeIncome || '0');
+      const activeIncomeUsd = activeIncomeDecimal.dividedBy(exchangeRateDecimal);
+      
+      const passiveIncomeDecimal = new Decimal(partner.passiveIncome || '0');
+      const passiveIncomeUsd = passiveIncomeDecimal.dividedBy(exchangeRateDecimal);
+      
+      const investmentReturnsDecimal = new Decimal(partner.investmentReturns || '0');
+      const investmentReturnsUsd = investmentReturnsDecimal.dividedBy(exchangeRateDecimal);
+      
+      const basicExpensesDecimal = new Decimal(partner.basicExpenses || '0');
+      const basicExpensesUsd = basicExpensesDecimal.dividedBy(exchangeRateDecimal);
+      
+      const personalExpensesDecimal = new Decimal(partner.personalExpenses || '0');
+      const personalExpensesUsd = personalExpensesDecimal.dividedBy(exchangeRateDecimal);
+      
+      const investmentsDecimal = new Decimal(partner.investments || '0');
+      const investmentsUsd = investmentsDecimal.dividedBy(exchangeRateDecimal);
       
       await db
         .update(partners)
         .set({
-          activeIncome: (Math.round(activeIncomeUsd * 100) / 100).toString(),
-          passiveIncome: (Math.round(passiveIncomeUsd * 100) / 100).toString(),
-          investmentReturns: (Math.round(investmentReturnsUsd * 100) / 100).toString(),
-          basicExpenses: (Math.round(basicExpensesUsd * 100) / 100).toString(),
-          personalExpenses: (Math.round(personalExpensesUsd * 100) / 100).toString(),
-          investments: (Math.round(investmentsUsd * 100) / 100).toString(),
+          // ✅ ИСПРАВЛЕНО: Точное округление через Decimal.js
+          activeIncome: activeIncomeUsd.toDecimalPlaces(2).toString(),
+          passiveIncome: passiveIncomeUsd.toDecimalPlaces(2).toString(),
+          investmentReturns: investmentReturnsUsd.toDecimalPlaces(2).toString(),
+          basicExpenses: basicExpensesUsd.toDecimalPlaces(2).toString(),
+          personalExpenses: personalExpensesUsd.toDecimalPlaces(2).toString(),
+          investments: investmentsUsd.toDecimalPlaces(2).toString(),
         })
         .where(eq(partners.id, partner.id));
       

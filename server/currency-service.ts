@@ -1,6 +1,8 @@
 // Сервис конвертации валют для TogetherBudget
 // Работает с ExchangeRate-API для получения актуальных курсов USD/RUB
 
+import { Decimal } from 'decimal.js';
+
 // Интерфейс для курса валют
 interface ExchangeRate {
   rate: number;
@@ -180,10 +182,14 @@ export async function convertRubToUsd(rubAmount: number): Promise<number> {
   if (rubAmount <= 0) return 0;
   
   const usdRubRate = await fetchUsdRubRate();
-  const usdAmount = rubAmount / usdRubRate;
   
-  // Округляем до 2 знаков после запятой
-  return Math.round(usdAmount * 100) / 100;
+  // ✅ ИСПРАВЛЕНО: Используем Decimal.js для точных финансовых расчетов
+  const rubAmountDecimal = new Decimal(rubAmount);
+  const usdRubRateDecimal = new Decimal(usdRubRate);
+  const usdAmountDecimal = rubAmountDecimal.dividedBy(usdRubRateDecimal);
+  
+  // Округляем до 2 знаков после запятой без потери точности
+  return usdAmountDecimal.toDecimalPlaces(2).toNumber();
 }
 
 /**
@@ -193,10 +199,14 @@ export async function convertUsdToRub(usdAmount: number): Promise<number> {
   if (usdAmount <= 0) return 0;
   
   const usdRubRate = await fetchUsdRubRate();
-  const rubAmount = usdAmount * usdRubRate;
   
-  // Округляем до 2 знаков после запятой
-  return Math.round(rubAmount * 100) / 100;
+  // ✅ ИСПРАВЛЕНО: Используем Decimal.js для точных финансовых расчетов
+  const usdAmountDecimal = new Decimal(usdAmount);
+  const usdRubRateDecimal = new Decimal(usdRubRate);
+  const rubAmountDecimal = usdAmountDecimal.times(usdRubRateDecimal);
+  
+  // Округляем до 2 знаков после запятой без потери точности
+  return rubAmountDecimal.toDecimalPlaces(2).toNumber();
 }
 
 /**
@@ -320,7 +330,9 @@ export function parseAmountWithCurrency(text: string): {
     if (match) {
       const amountStr = match[1] || match[2];
       if (amountStr) {
-        amount = parseFloat(amountStr.replace(',', '.'));
+        // ✅ ИСПРАВЛЕНО: Используем Decimal.js для точного парсинга финансовых сумм
+        const amountDecimal = new Decimal(amountStr.replace(',', '.'));
+        amount = amountDecimal.toNumber();
         matchedPattern = match[0];
         break;
       }
