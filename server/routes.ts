@@ -641,7 +641,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { email, reason: 'user_not_found' }
         });
 
-        return res.status(401).json({ message: "Invalid credentials" });
+        return res.status(401).json({ message: "Неправильный email или пароль" });
       }
       
       // Проверяем пароль
@@ -659,7 +659,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { email, reason: 'invalid_password' }
         });
 
-        return res.status(401).json({ message: "Invalid credentials" });
+        return res.status(401).json({ message: "Неправильный email или пароль" });
       }
       
       // Находим партнера пользователя
