@@ -14,6 +14,7 @@ import TodayDetailView from "./today-detail-view";
 import TimelineViewSwitcher, { ViewType } from "./timeline-view-switcher";
 import EnhancedStatistics from "./enhanced-statistics";
 import { TransactionDetailSkeleton } from "./skeletons";
+import CategoryAutocomplete from "./category-autocomplete";
 import type { DailyTransaction, Partner } from "@shared/schema";
 
 interface PersonalBudgetProps {
@@ -397,13 +398,14 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
               />
             </div>
             <div>
-              <Label htmlFor="category">Категория (опционально)</Label>
-              <Input
-                id="category"
-                placeholder="Категория"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                data-testid="input-transaction-category"
+              <CategoryAutocomplete
+                value={formData.category || ''}
+                onChange={(value) => setFormData({ ...formData, category: value })}
+                transactionDescription={formData.description}
+                transactionType={formData.type}
+                partnerId={partner.id}
+                placeholder="Выберите или введите категорию"
+                disabled={createTransactionMutation.isPending || updateTransactionMutation.isPending}
               />
             </div>
             <Button 
