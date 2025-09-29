@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Calendar, Clock, Repeat, Target, TrendingUp, DollarSign, Plus, Users } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Calendar, Clock, Repeat, Target, TrendingUp, DollarSign, Plus, Users, Edit3, Trash2, MoreVertical } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,12 +9,21 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { RecurringTransactionForm } from "@/components/recurring-transaction-form";
 import type { RecurringTransaction, BudgetForecast, SavingsPlan, Partner } from "@shared/schema";
 
 export default function PlanningPage() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("recurring");
+  
+  // Dialog states for recurring transactions
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<RecurringTransaction | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
   // Получаем данные партнеров для проверки доступа
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
@@ -36,6 +45,39 @@ export default function PlanningPage() {
     queryKey: ["/api/planning/savings-plans"],
     enabled: partners.length > 0,
   });
+
+  // Удаление recurring transaction  
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return apiRequest("DELETE", `/api/planning/recurring-transactions/${id}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Успешно!",
+        description: "Повторяющаяся операция удалена",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/planning/recurring-transactions"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка",
+        description: error.message || "Не удалось удалить операцию",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Функции для управления диалогами
+  const handleEditTransaction = (transaction: RecurringTransaction) => {
+    setEditingTransaction(transaction);
+    setIsEditDialogOpen(true);
+  };
+
+  const handleDeleteTransaction = (id: number) => {
+    if (window.confirm("Вы уверены, что хотите удалить эту операцию?")) {
+      deleteMutation.mutate(id);
+    }
+  };
 
   // Если нет партнеров, показываем приглашение к настройке
   if (!partnersLoading && partners.length === 0) {
@@ -194,10 +236,20 @@ export default function PlanningPage() {
                       Автоматически отслеживайте регулярные доходы и расходы
                     </CardDescription>
                   </div>
-                  <Button className="bg-blue-500 hover:bg-blue-600" data-testid="button-add-recurring">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Добавить
-                  </Button>
+                  <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="bg-blue-500 hover:bg-blue-600" data-testid="button-add-recurring">
+                        <Plus className="w-4 h-4 mr-2" />
+                        Добавить
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                      <RecurringTransactionForm
+                        partner={userPartner}
+                        onClose={() => setIsCreateDialogOpen(false)}
+                      />
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CardHeader>
               <CardContent>
@@ -221,28 +273,58 @@ export default function PlanningPage() {
                       <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
                         <div className="flex items-center space-x-4">
                           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                            transaction.type === 'income' ? 'bg-green-100' : 'bg-red-100'
+                            transaction.category === 'income' ? 'bg-green-100' : 
+                            transaction.category === 'expense' ? 'bg-red-100' : 'bg-blue-100'
                           }`}>
                             <DollarSign className={`w-5 h-5 ${
-                              transaction.type === 'income' ? 'text-green-600' : 'text-red-600'
+                              transaction.category === 'income' ? 'text-green-600' : 
+                              transaction.category === 'expense' ? 'text-red-600' : 'text-blue-600'
                             }`} />
                           </div>
                           <div>
-                            <p className="font-medium">{transaction.description}</p>
-                            <p className="text-sm text-gray-500">{transaction.category}</p>
+                            <p className="font-medium">{transaction.title}</p>
+                            <p className="text-sm text-gray-500">{transaction.description}</p>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <p className={`font-semibold ${
-                            transaction.type === 'income' ? 'text-green-600' : 'text-red-600'
-                          }`}>
-                            {transaction.type === 'income' ? '+' : '-'}${transaction.amount}
-                          </p>
-                          <p className="text-sm text-gray-500">
-                            {transaction.type === 'monthly' ? 'Ежемесячно' : 
-                             transaction.type === 'weekly' ? 'Еженедельно' : 
-                             transaction.type === 'yearly' ? 'Ежегодно' : 'Другое'}
-                          </p>
+                        <div className="flex items-center space-x-4">
+                          <div className="text-right">
+                            <p className={`font-semibold ${
+                              transaction.category === 'income' ? 'text-green-600' : 
+                              transaction.category === 'expense' ? 'text-red-600' : 'text-blue-600'
+                            }`}>
+                              {transaction.category === 'income' ? '+' : transaction.category === 'expense' ? '-' : ''}${Number(transaction.amount).toLocaleString()}
+                            </p>
+                            <p className="text-sm text-gray-500">
+                              {transaction.type === 'monthly' ? `Каждые ${transaction.frequency} мес.` : 
+                               transaction.type === 'weekly' ? `Каждые ${transaction.frequency} нед.` : 
+                               transaction.type === 'yearly' ? `Каждые ${transaction.frequency} г.` : 
+                               `Каждые ${transaction.frequency} период.`}
+                            </p>
+                          </div>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="sm" data-testid={`button-menu-${transaction.id}`}>
+                                <MoreVertical className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem 
+                                onClick={() => handleEditTransaction(transaction)}
+                                data-testid={`button-edit-${transaction.id}`}
+                              >
+                                <Edit3 className="w-4 h-4 mr-2" />
+                                Редактировать
+                              </DropdownMenuItem>
+                              <DropdownMenuItem 
+                                onClick={() => handleDeleteTransaction(transaction.id)}
+                                className="text-red-600 hover:text-red-700"
+                                data-testid={`button-delete-${transaction.id}`}
+                              >
+                                <Trash2 className="w-4 h-4 mr-2" />
+                                Удалить
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </div>
                     ))}
@@ -395,6 +477,25 @@ export default function PlanningPage() {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Edit Dialog for Recurring Transactions */}
+        <Dialog open={isEditDialogOpen} onOpenChange={(open) => {
+          setIsEditDialogOpen(open);
+          if (!open) setEditingTransaction(null);
+        }}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            {editingTransaction && userPartner && (
+              <RecurringTransactionForm
+                partner={userPartner}
+                transaction={editingTransaction}
+                onClose={() => {
+                  setIsEditDialogOpen(false);
+                  setEditingTransaction(null);
+                }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
