@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 
 // Типы для стандартизированных ошибок
@@ -1064,6 +1064,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userId: req.session.userId!, // Привязываем к текущему пользователю
       });
       const partner = await storage.createPartner(validatedData);
+      
+      // Automatically initialize system categories for new partner
+      try {
+        const couple = await storage.getCoupleByPartnerId(partner.id);
+        await storage.initializeSystemCategories(partner.id, couple?.id);
+        
+        logger.info("System categories initialized for new partner", {
+          partnerId: partner.id,
+          coupleId: couple?.id || null
+        });
+      } catch (categoryError) {
+        // Log error but don't fail partner creation
+        logger.error("Failed to initialize system categories for new partner", categoryError instanceof Error ? categoryError : new Error(String(categoryError)), {
+          partnerId: partner.id
+        });
+      }
+      
       res.status(201).json(partner);
     } catch (error) {
       logger.error("Error creating partner", error instanceof Error ? error : new Error(String(error)));
@@ -2575,6 +2592,331 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "AI goal analysis temporarily unavailable" });
     }
   });
+
+  // ===== SMART CATEGORIES API ENDPOINTS =====
+  // Enterprise-grade secure smart categories with ownership verification
+
+  // Get all categories for authenticated user's partner
+  app.get("/api/categories", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const categories = await storage.getCategories(partner.id);
+    
+    // Security: Audit categories access
+    logger.audit({
+      eventType: 'CATEGORIES_ACCESSED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'categories',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        categoriesCount: categories.length 
+      }
+    });
+
+    res.json({ categories });
+  }));
+
+  // Get category suggestions based on transaction description
+  app.post("/api/categories/suggest", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const { description } = req.body;
+    
+    if (!description || typeof description !== 'string') {
+      throw createError("Описание транзакции обязательно", 400, "DESCRIPTION_REQUIRED");
+    }
+
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const suggestions = await storage.suggestCategory(partner.id, description);
+    
+    // Security: Audit category suggestion request
+    logger.audit({
+      eventType: 'CATEGORY_SUGGESTION_REQUESTED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'category_suggestions',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        description: description.substring(0, 50), // Log only first 50 chars for privacy
+        suggestionsCount: suggestions.suggestions.length,
+        topSuggestion: suggestions.category,
+        confidence: suggestions.confidence
+      }
+    });
+
+    res.json(suggestions);
+  }));
+
+  // Create a new custom category
+  app.post("/api/categories", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const validatedCategory = insertCategorySchema.parse(req.body);
+    
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Prevent duplicate categories
+    const existingCategory = await storage.getCategoryByName(partner.id, validatedCategory.name);
+    if (existingCategory) {
+      throw createError("Категория с таким названием уже существует", 409, "CATEGORY_EXISTS");
+    }
+
+    const couple = await storage.getCoupleByPartnerId(partner.id);
+    
+    const category = await storage.createCategory({
+      ...validatedCategory,
+      partnerId: partner.id,
+      coupleId: couple?.id || null,
+      isSystem: false, // User-created categories are not system
+    });
+
+    // Security: Audit category creation
+    logger.audit({
+      eventType: 'CATEGORY_CREATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'category',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        categoryId: category.id,
+        categoryName: category.name,
+        categoryType: category.type
+      }
+    });
+
+    res.status(201).json({ category });
+  }));
+
+  // Update an existing category
+  app.put("/api/categories/:id", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const categoryId = parseInt(req.params.id);
+    const validatedCategory = updateCategorySchema.parse(req.body);
+    
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Verify category ownership
+    const existingCategory = await storage.getCategory(categoryId);
+    if (!existingCategory) {
+      throw createError("Категория не найдена", 404, "CATEGORY_NOT_FOUND");
+    }
+
+    if (existingCategory.partnerId !== partner.id) {
+      throw createError("Доступ к категории запрещен", 403, "CATEGORY_ACCESS_DENIED");
+    }
+
+    // Security: Prevent modification of system categories
+    if (existingCategory.isSystem) {
+      throw createError("Нельзя изменять системные категории", 403, "SYSTEM_CATEGORY_READONLY");
+    }
+
+    const category = await storage.updateCategory(categoryId, validatedCategory);
+
+    // Security: Audit category update
+    logger.audit({
+      eventType: 'CATEGORY_UPDATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'category',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        categoryId: category.id,
+        categoryName: category.name,
+        changes: Object.keys(validatedCategory)
+      }
+    });
+
+    res.json({ category });
+  }));
+
+  // Delete a category (soft delete - mark as inactive)
+  app.delete("/api/categories/:id", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const categoryId = parseInt(req.params.id);
+    
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Verify category ownership
+    const existingCategory = await storage.getCategory(categoryId);
+    if (!existingCategory) {
+      throw createError("Категория не найдена", 404, "CATEGORY_NOT_FOUND");
+    }
+
+    if (existingCategory.partnerId !== partner.id) {
+      throw createError("Доступ к категории запрещен", 403, "CATEGORY_ACCESS_DENIED");
+    }
+
+    // Security: Prevent deletion of system categories
+    if (existingCategory.isSystem) {
+      throw createError("Нельзя удалять системные категории", 403, "SYSTEM_CATEGORY_READONLY");
+    }
+
+    // Soft delete - mark as inactive instead of hard delete
+    await storage.updateCategory(categoryId, { isActive: false });
+
+    // Security: Audit category deletion
+    logger.audit({
+      eventType: 'CATEGORY_DELETED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'category',
+      risk: 'MEDIUM',
+      metadata: { 
+        partnerId: partner.id,
+        categoryId: categoryId,
+        categoryName: existingCategory.name,
+        deletionType: 'soft'
+      }
+    });
+
+    res.json({ success: true, message: "Категория удалена" });
+  }));
+
+  // Initialize system categories for a partner (internal endpoint for onboarding)
+  app.post("/api/categories/initialize", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const couple = await storage.getCoupleByPartnerId(partner.id);
+    
+    await storage.initializeSystemCategories(partner.id, couple?.id);
+
+    // Security: Audit system categories initialization
+    logger.audit({
+      eventType: 'SYSTEM_CATEGORIES_INITIALIZED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'system_categories',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        coupleId: couple?.id || null
+      }
+    });
+
+    res.json({ success: true, message: "Системные категории инициализированы" });
+  }));
+
+  // Update category learning stats (called when user confirms/corrects a suggestion)
+  app.post("/api/categories/:id/learn", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const categoryId = parseInt(req.params.id);
+    const { keyword, isCorrect } = req.body;
+    
+    if (!keyword || typeof keyword !== 'string') {
+      throw createError("Ключевое слово обязательно", 400, "KEYWORD_REQUIRED");
+    }
+    
+    if (typeof isCorrect !== 'boolean') {
+      throw createError("Флаг правильности обязателен", 400, "IS_CORRECT_REQUIRED");
+    }
+
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Verify category ownership
+    const category = await storage.getCategory(categoryId);
+    if (!category) {
+      throw createError("Категория не найдена", 404, "CATEGORY_NOT_FOUND");
+    }
+
+    if (category.partnerId !== partner.id) {
+      throw createError("Доступ к категории запрещен", 403, "CATEGORY_ACCESS_DENIED");
+    }
+
+    await storage.updateCategoryStats(partner.id, categoryId, keyword, isCorrect);
+
+    // Security: Audit learning update
+    logger.audit({
+      eventType: 'CATEGORY_LEARNING_UPDATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'category_learning',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        categoryId: categoryId,
+        keyword: keyword.substring(0, 30), // Log only first 30 chars
+        isCorrect: isCorrect
+      }
+    });
+
+    res.json({ success: true, message: "Статистика обучения обновлена" });
+  }));
 
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
