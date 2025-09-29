@@ -553,11 +553,11 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     return null;
   }
   
-  // ✅ ИСПРАВЛЕНО: Максимально упрощенные ReDoS-безопасные паттерны
+  // ✅ ИСПРАВЛЕНО: Максимально упрощенные ReDoS-безопасные паттерны с правильным экранированием $
   const patterns = [
-    // Доллары: "$200", "200$" (без альтернативных групп и неопределенных квантификаторов)
-    { regex: /(\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
-    { regex: /\$(\d+(?:[.,]\d{1,2})?)/gi, currency: 'USD' as const },
+    // Доллары: "$200", "200$" (правильно экранируем символ доллара)
+    { regex: /(\d+(?:[.,]\d{1,2})?)\\\$/gi, currency: 'USD' as const },
+    { regex: /\\\$(\d+(?:[.,]\d{1,2})?)/gi, currency: 'USD' as const },
     { regex: /(\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
     { regex: /(\d+(?:[.,]\d{1,2})?) долл/gi, currency: 'USD' as const },
     { regex: /(\d+(?:[.,]\d{1,2})?) usd/gi, currency: 'USD' as const },
@@ -567,14 +567,14 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     { regex: /(\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
     { regex: /(\d+(?:[.,]\d{1,2})?) руб/gi, currency: 'RUB' as const },
     
-    // "потратил X" (максимально простые паттерны)
-    { regex: /потратил (\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
+    // "потратил X" (правильно экранируем $ в контексте)
+    { regex: /потратил (\d+(?:[.,]\d{1,2})?)\\\$/gi, currency: 'USD' as const },
     { regex: /потратил (\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
     { regex: /потратил (\d+(?:[.,]\d{1,2})?)₽/gi, currency: 'RUB' as const },
     { regex: /потратил (\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
     
-    // "за X" (простые фиксированные паттерны)
-    { regex: /за (\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
+    // "за X" (правильно экранируем $ в контексте)
+    { regex: /за (\d+(?:[.,]\d{1,2})?)\\\$/gi, currency: 'USD' as const },
     { regex: /за (\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
     { regex: /за (\d+(?:[.,]\d{1,2})?)₽/gi, currency: 'RUB' as const },
     { regex: /за (\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
@@ -655,8 +655,16 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
 
   // Очищаем описание от найденной суммы, валютных символов и дат
   description = cleanText
-    .replace(matchedPattern, '')
-    .replace(/₽|руб\.?|рублей?|р\.?|\$|долларов?|долл\.?|usd|USD/gi, '')
+    .replace(matchedPattern, '') // Сначала убираем найденную сумму с валютой
+    // Теперь убираем оставшиеся валютные символы (если они есть отдельно)
+    .replace(/₽/gi, '') // символ рубля
+    .replace(/\bруб\.?\b/gi, '') // слово "руб"
+    .replace(/\bрублей?\b/gi, '') // слово "рублей" 
+    .replace(/\bр\.?\b/gi, '') // сокращение "р."
+    .replace(/\\\$/gi, '') // экранированный символ доллара
+    .replace(/\bдолларов?\b/gi, '') // слово "долларов"
+    .replace(/\bдолл\.?\b/gi, '') // сокращение "долл"
+    .replace(/\busd\b/gi, '') // USD
     .replace(/^(потратил[а]?|заплатил[а]?|купил[а]?|потратил|за|на)\s+/gi, '')
     .replace(/\s+(потратил[а]?|заплатил[а]?|купил[а]?|потрачено)$/gi, '')
     // Очищаем от дат - относительные даты
