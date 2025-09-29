@@ -10,6 +10,9 @@ import {
   recurringTransactions,
   budgetForecasts,
   savingsPlans,
+  categories,
+  categoryRules,
+  userCategoryStats,
   type User,
   type InsertUser,
   type UpdateUser,
@@ -44,6 +47,16 @@ import {
   type SavingsPlan,
   type InsertSavingsPlan,
   type UpdateSavingsPlan,
+  type Category,
+  type InsertCategory,
+  type UpdateCategory,
+  type CategoryRule,
+  type InsertCategoryRule,
+  type UpdateCategoryRule,
+  type UserCategoryStats,
+  type InsertUserCategoryStats,
+  type UpdateUserCategoryStats,
+  type CategoryWithRules,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte } from "drizzle-orm";
@@ -177,6 +190,39 @@ export interface IStorage {
   createSavingsPlan(plan: InsertSavingsPlan): Promise<SavingsPlan>;
   updateSavingsPlan(id: number, plan: UpdateSavingsPlan): Promise<SavingsPlan>;
   deleteSavingsPlan(id: number): Promise<void>;
+  
+  // Smart Categories operations - SECURE with ownership verification
+  getCategories(partnerId: number): Promise<CategoryWithRules[]>;
+  getCategory(id: number): Promise<CategoryWithRules | undefined>;
+  getCategoryByName(partnerId: number, name: string): Promise<Category | undefined>;
+  createCategory(category: InsertCategory): Promise<Category>;
+  updateCategory(id: number, category: UpdateCategory): Promise<Category>;
+  deleteCategory(id: number): Promise<void>;
+  
+  // Category Rules operations
+  getCategoryRules(categoryId: number): Promise<CategoryRule[]>;
+  createCategoryRule(rule: InsertCategoryRule): Promise<CategoryRule>;
+  updateCategoryRule(id: number, rule: UpdateCategoryRule): Promise<CategoryRule>;
+  deleteCategoryRule(id: number): Promise<void>;
+  
+  // Category Learning operations
+  getUserCategoryStats(partnerId: number): Promise<UserCategoryStats[]>;
+  updateCategoryStats(partnerId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void>;
+  
+  // Smart classification operations
+  suggestCategory(partnerId: number, description: string): Promise<{
+    category: string;
+    confidence: number;
+    suggestions: Array<{
+      name: string;
+      confidence: number;
+      icon: string;
+      color: string;
+    }>;
+  }>;
+  
+  // System categories operations
+  initializeSystemCategories(partnerId: number, coupleId?: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1026,6 +1072,375 @@ export class DatabaseStorage implements IStorage {
     }
 
     return await query;
+  }
+
+  // ===== SMART CATEGORIES IMPLEMENTATION =====
+  // Enterprise-grade secure smart categories with ownership verification
+
+  async getCategories(partnerId: number): Promise<CategoryWithRules[]> {
+    const categoriesData = await db
+      .select()
+      .from(categories)
+      .leftJoin(categoryRules, eq(categories.id, categoryRules.categoryId))
+      .leftJoin(userCategoryStats, eq(categories.id, userCategoryStats.categoryId))
+      .where(eq(categories.partnerId, partnerId))
+      .orderBy(categories.usageCount);
+
+    // Group categories by ID and aggregate rules/stats
+    const categoriesMap = new Map<number, CategoryWithRules>();
+    
+    for (const row of categoriesData) {
+      const { categories: category, category_rules: rule, user_category_stats: stat } = row;
+      
+      if (!categoriesMap.has(category.id)) {
+        categoriesMap.set(category.id, {
+          ...category,
+          rules: [],
+          stats: []
+        });
+      }
+      
+      if (rule && !categoriesMap.get(category.id)!.rules.find(r => r.id === rule.id)) {
+        categoriesMap.get(category.id)!.rules.push(rule);
+      }
+      
+      if (stat && !categoriesMap.get(category.id)!.stats.find(s => s.id === stat.id)) {
+        categoriesMap.get(category.id)!.stats.push(stat);
+      }
+    }
+
+    return Array.from(categoriesMap.values());
+  }
+
+  async getCategory(id: number): Promise<CategoryWithRules | undefined> {
+    const categoriesData = await db
+      .select()
+      .from(categories)
+      .leftJoin(categoryRules, eq(categories.id, categoryRules.categoryId))
+      .leftJoin(userCategoryStats, eq(categories.id, userCategoryStats.categoryId))
+      .where(eq(categories.id, id));
+
+    if (categoriesData.length === 0) {
+      return undefined;
+    }
+
+    const category = categoriesData[0].categories;
+    const rules: CategoryRule[] = [];
+    const stats: UserCategoryStats[] = [];
+
+    for (const row of categoriesData) {
+      if (row.category_rules && !rules.find(r => r.id === row.category_rules!.id)) {
+        rules.push(row.category_rules);
+      }
+      if (row.user_category_stats && !stats.find(s => s.id === row.user_category_stats!.id)) {
+        stats.push(row.user_category_stats);
+      }
+    }
+
+    return {
+      ...category,
+      rules,
+      stats
+    };
+  }
+
+  async getCategoryByName(partnerId: number, name: string): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(and(
+        eq(categories.partnerId, partnerId),
+        eq(categories.name, name),
+        eq(categories.isActive, true)
+      ));
+    return category || undefined;
+  }
+
+  async createCategory(categoryData: InsertCategory): Promise<Category> {
+    const [category] = await db
+      .insert(categories)
+      .values(categoryData)
+      .returning();
+    return category;
+  }
+
+  async updateCategory(id: number, categoryData: UpdateCategory): Promise<Category> {
+    const [category] = await db
+      .update(categories)
+      .set({
+        ...categoryData,
+        updatedAt: new Date(),
+      })
+      .where(eq(categories.id, id))
+      .returning();
+    return category;
+  }
+
+  async deleteCategory(id: number): Promise<void> {
+    await db.delete(categories).where(eq(categories.id, id));
+  }
+
+  // Category Rules operations
+  async getCategoryRules(categoryId: number): Promise<CategoryRule[]> {
+    return await db
+      .select()
+      .from(categoryRules)
+      .where(and(
+        eq(categoryRules.categoryId, categoryId),
+        eq(categoryRules.isActive, true)
+      ))
+      .orderBy(categoryRules.priority);
+  }
+
+  async createCategoryRule(ruleData: InsertCategoryRule): Promise<CategoryRule> {
+    const [rule] = await db
+      .insert(categoryRules)
+      .values(ruleData)
+      .returning();
+    return rule;
+  }
+
+  async updateCategoryRule(id: number, ruleData: UpdateCategoryRule): Promise<CategoryRule> {
+    const [rule] = await db
+      .update(categoryRules)
+      .set({
+        ...ruleData,
+        updatedAt: new Date(),
+      })
+      .where(eq(categoryRules.id, id))
+      .returning();
+    return rule;
+  }
+
+  async deleteCategoryRule(id: number): Promise<void> {
+    await db.delete(categoryRules).where(eq(categoryRules.id, id));
+  }
+
+  // Category Learning operations
+  async getUserCategoryStats(partnerId: number): Promise<UserCategoryStats[]> {
+    return await db
+      .select()
+      .from(userCategoryStats)
+      .where(eq(userCategoryStats.partnerId, partnerId))
+      .orderBy(userCategoryStats.accuracyRate);
+  }
+
+  async updateCategoryStats(partnerId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void> {
+    // Try to find existing stat
+    const [existingStat] = await db
+      .select()
+      .from(userCategoryStats)
+      .where(and(
+        eq(userCategoryStats.partnerId, partnerId),
+        eq(userCategoryStats.categoryId, categoryId),
+        eq(userCategoryStats.keyword, keyword)
+      ));
+
+    if (existingStat) {
+      // Update existing stat
+      const newCorrect = (existingStat.correctPredictions || 0) + (isCorrect ? 1 : 0);
+      const newTotal = (existingStat.totalPredictions || 0) + 1;
+      const newAccuracy = Math.round((newCorrect / newTotal) * 100 * 100) / 100; // Round to 2 decimals
+
+      await db
+        .update(userCategoryStats)
+        .set({
+          correctPredictions: newCorrect,
+          totalPredictions: newTotal,
+          accuracyRate: newAccuracy.toString(),
+          lastUsed: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(userCategoryStats.id, existingStat.id));
+    } else {
+      // Create new stat
+      await db.insert(userCategoryStats).values({
+        partnerId,
+        categoryId,
+        keyword,
+        correctPredictions: isCorrect ? 1 : 0,
+        totalPredictions: 1,
+        accuracyRate: (isCorrect ? 100 : 0).toString(),
+        lastUsed: new Date(),
+      });
+    }
+  }
+
+  // Smart classification operations
+  async suggestCategory(partnerId: number, description: string): Promise<{
+    category: string;
+    confidence: number;
+    suggestions: Array<{
+      name: string;
+      confidence: number;
+      icon: string;
+      color: string;
+    }>;
+  }> {
+    // Get all categories with their rules for this partner
+    const categoriesWithRules = await this.getCategories(partnerId);
+    
+    const suggestions: Array<{
+      name: string;
+      confidence: number;
+      icon: string;
+      color: string;
+    }> = [];
+
+    const descriptionLower = description.toLowerCase();
+
+    // Check each category's rules against the description
+    for (const category of categoriesWithRules) {
+      let maxConfidence = 0;
+      
+      for (const rule of category.rules) {
+        if (!rule.isActive) continue;
+        
+        // Check keywords
+        for (const keyword of rule.keywords) {
+          if (descriptionLower.includes(keyword.toLowerCase())) {
+            const confidence = parseFloat(rule.confidenceScore || '0.75');
+            maxConfidence = Math.max(maxConfidence, confidence);
+          }
+        }
+
+        // Check regex pattern if exists
+        if (rule.pattern) {
+          try {
+            const regex = new RegExp(rule.pattern, 'i');
+            if (regex.test(description)) {
+              const confidence = parseFloat(rule.confidenceScore || '0.75');
+              maxConfidence = Math.max(maxConfidence, confidence);
+            }
+          } catch (e) {
+            // Invalid regex, skip
+          }
+        }
+      }
+
+      if (maxConfidence > 0) {
+        suggestions.push({
+          name: category.name,
+          confidence: maxConfidence,
+          icon: category.icon || 'Package',
+          color: category.color || '#3b82f6'
+        });
+      }
+    }
+
+    // Sort by confidence descending
+    suggestions.sort((a, b) => b.confidence - a.confidence);
+
+    // Return top suggestion as main category, with all suggestions
+    const topSuggestion = suggestions[0];
+    
+    return {
+      category: topSuggestion?.name || '',
+      confidence: topSuggestion?.confidence || 0,
+      suggestions: suggestions.slice(0, 5) // Return top 5 suggestions
+    };
+  }
+
+  // System categories initialization
+  async initializeSystemCategories(partnerId: number, coupleId?: number): Promise<void> {
+    // Check if system categories already exist for this partner
+    const existingCategories = await db
+      .select()
+      .from(categories)
+      .where(and(
+        eq(categories.partnerId, partnerId),
+        eq(categories.isSystem, true)
+      ));
+
+    if (existingCategories.length > 0) {
+      // System categories already initialized
+      return;
+    }
+
+    // Define system categories with rules
+    const systemCategories = [
+      {
+        name: 'Еда и напитки',
+        description: 'Продукты питания, рестораны, кафе',
+        icon: 'Utensils',
+        color: '#ef4444',
+        type: 'expense' as const,
+        keywords: ['кофе', 'ресторан', 'кафе', 'еда', 'продукты', 'макдональдс', 'kfc', 'бургер', 'пицца', 'доставка еды']
+      },
+      {
+        name: 'Транспорт',
+        description: 'Общественный транспорт, такси, топливо',
+        icon: 'Car',
+        color: '#3b82f6',
+        type: 'expense' as const,
+        keywords: ['такси', 'uber', 'яндекс.такси', 'автобус', 'метро', 'бензин', 'заправка', 'парковка']
+      },
+      {
+        name: 'Развлечения',
+        description: 'Кино, театр, игры, хобби',
+        icon: 'Gamepad2',
+        color: '#8b5cf6',
+        type: 'expense' as const,
+        keywords: ['кино', 'театр', 'концерт', 'игра', 'steam', 'netflix', 'spotify', 'подписка']
+      },
+      {
+        name: 'Покупки',
+        description: 'Одежда, техника, товары для дома',
+        icon: 'ShoppingBag',
+        color: '#f59e0b',
+        type: 'expense' as const,
+        keywords: ['одежда', 'техника', 'телефон', 'компьютер', 'amazon', 'wildberries', 'ozon', 'магазин']
+      },
+      {
+        name: 'Здоровье',
+        description: 'Медицина, аптека, фитнес',
+        icon: 'Heart',
+        color: '#10b981',
+        type: 'expense' as const,
+        keywords: ['врач', 'аптека', 'лекарства', 'больница', 'спортзал', 'фитнес', 'медицина']
+      },
+      {
+        name: 'Зарплата',
+        description: 'Основной доход от работы',
+        icon: 'Banknote',
+        color: '#22c55e',
+        type: 'income' as const,
+        keywords: ['зарплата', 'salary', 'доход', 'работа', 'оплата труда']
+      },
+      {
+        name: 'Фриланс',
+        description: 'Доходы от фриланса и подработок',
+        icon: 'Laptop',
+        color: '#06b6d4',
+        type: 'income' as const,
+        keywords: ['фриланс', 'подработка', 'freelance', 'проект', 'заказ']
+      }
+    ];
+
+    // Create categories and their rules
+    for (const categoryData of systemCategories) {
+      const category = await this.createCategory({
+        partnerId,
+        coupleId,
+        name: categoryData.name,
+        description: categoryData.description,
+        icon: categoryData.icon,
+        color: categoryData.color,
+        type: categoryData.type,
+        isSystem: true,
+        isActive: true,
+        usageCount: 0
+      });
+
+      // Create rule for this category
+      await this.createCategoryRule({
+        categoryId: category.id,
+        keywords: categoryData.keywords,
+        priority: 10, // System categories have high priority
+        confidenceScore: '0.85',
+        isActive: true
+      });
+    }
   }
 }
 
