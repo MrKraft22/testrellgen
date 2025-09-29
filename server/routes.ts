@@ -7,6 +7,7 @@ import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
+import { notificationService } from "./notification-service";
 
 // Типы для стандартизированных ошибок
 interface AppError extends Error {
@@ -1369,6 +1370,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         partnerId,
       });
       const transaction = await storage.createDailyTransaction(validatedData);
+
+      // Check budget limits for expenses (negative amounts)
+      if (Number(transaction.amount) < 0) {
+        try {
+          await notificationService.checkBudgetLimits(
+            partnerId,
+            Number(transaction.amount),
+            transaction.categoryId || undefined
+          );
+        } catch (notificationError) {
+          // Log notification errors but don't fail transaction creation
+          logger.error("Error checking budget limits after transaction creation", 
+            notificationError instanceof Error ? notificationError : new Error(String(notificationError)), {
+            transactionId: transaction.id,
+            partnerId,
+            amount: transaction.amount
+          });
+        }
+      }
+
       res.status(201).json(transaction);
     } catch (error) {
       logger.error("Error creating daily transaction", error instanceof Error ? error : new Error(String(error)));
