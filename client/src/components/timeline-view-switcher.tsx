@@ -13,15 +13,15 @@ export default function TimelineViewSwitcher({
   onViewChange 
 }: TimelineViewSwitcherProps) {
   return (
-    <div className="flex items-center gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg border" data-testid="timeline-view-switcher">
+    <div className="flex items-center gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg border" data-testid="timeline-view-switcher">
       <Button
-        variant={currentView === 'list' ? 'default' : 'ghost'}
+        variant="outline"
         size="sm"
         onClick={() => onViewChange('list')}
-        className={`flex items-center gap-2 transition-all ${
+        className={`flex items-center gap-2 transition-all min-h-[44px] px-3 py-2 border-0 ${
           currentView === 'list' 
-            ? 'bg-white dark:bg-gray-700 shadow-sm' 
-            : 'hover:bg-gray-50 dark:hover:bg-gray-700'
+            ? 'bg-white dark:bg-gray-700 shadow-sm text-gray-900 dark:text-gray-100 font-medium' 
+            : 'bg-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200'
         }`}
         data-testid="button-view-list"
       >
@@ -30,13 +30,13 @@ export default function TimelineViewSwitcher({
       </Button>
       
       <Button
-        variant={currentView === 'calendar' ? 'default' : 'ghost'}
+        variant="outline"
         size="sm"
         onClick={() => onViewChange('calendar')}
-        className={`flex items-center gap-2 transition-all ${
+        className={`flex items-center gap-2 transition-all min-h-[44px] px-3 py-2 border-0 ${
           currentView === 'calendar' 
-            ? 'bg-white dark:bg-gray-700 shadow-sm' 
-            : 'hover:bg-gray-50 dark:hover:bg-gray-700'
+            ? 'bg-white dark:bg-gray-700 shadow-sm text-gray-900 dark:text-gray-100 font-medium' 
+            : 'bg-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200'
         }`}
         data-testid="button-view-calendar"
       >
