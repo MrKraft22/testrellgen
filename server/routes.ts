@@ -1109,7 +1109,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userPartner) {
         // Security: Audit goals access attempt without partner
         logger.audit({
-          eventType: 'GOALS_ACCESS_DENIED',
+          eventType: 'GOAL_ACCESS_DENIED',
           userId: req.session.userId,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
@@ -1126,7 +1126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userCouple) {
         // Security: Audit goals access attempt without couple
         logger.audit({
-          eventType: 'GOALS_ACCESS_DENIED',
+          eventType: 'GOAL_ACCESS_DENIED',
           userId: req.session.userId,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
@@ -1164,7 +1164,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       // Security: Audit failed goals access - system error
       logger.audit({
-        eventType: 'GOALS_ACCESS_DENIED',
+        eventType: 'GOAL_ACCESS_DENIED',
         userId: req.session.userId,
         ip: req.ip,
         userAgent: req.get('User-Agent'),
