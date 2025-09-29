@@ -178,9 +178,9 @@ export default function AIAnalysisPage() {
     // Handle 403 errors (most common issue)
     if (error.status === 403) {
       return {
-        title: "Требуется пара для AI анализа",
-        message: "Чтобы получить персональные AI рекомендации, вам нужно создать пару с партнёром.",
-        action: "Перейдите в раздел 'Главная' и пригласите партнёра или создайте пару.",
+        title: "Требуется профиль партнера",
+        message: "Чтобы получить персональные AI рекомендации, вам нужно создать профиль партнера в системе.",
+        action: "Перейдите в раздел 'Главная' и создайте профиль партнера для анализа ваших финансов.",
         icon: AlertTriangle,
         color: "text-orange-600"
       };
@@ -228,7 +228,7 @@ export default function AIAnalysisPage() {
     }
 
     // For now, assume we have partner data if we reach this point
-    // (since the 403 error would have caught the missing couple issue)
+    // (since the 403 error would have caught the missing partner profile issue)
 
     if (issues.length === 0) {
       return {
