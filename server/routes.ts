@@ -8,6 +8,8 @@ import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metri
 import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 import { notificationService } from "./notification-service";
+import { ocrService } from "./ocr-service";
+import multer from "multer";
 
 // Типы для стандартизированных ошибок
 interface AppError extends Error {
@@ -2602,6 +2604,142 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.status(204).send();
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  // ===== OCR RECEIPT PROCESSING ROUTES =====
+  // AI-powered receipt analysis using Anthropic Claude Vision
+  
+  // Configure multer for receipt image uploads
+  const receiptUpload = multer({
+    storage: multer.memoryStorage(), // Store in memory for processing
+    limits: {
+      fileSize: 10 * 1024 * 1024, // 10MB max file size
+    },
+    fileFilter: (req, file, cb) => {
+      // Accept only image files
+      if (file.mimetype.startsWith('image/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('Only image files are allowed'), false);
+      }
+    }
+  });
+
+  app.post("/api/ocr/analyze-receipt", requireAuth, apiRateLimit, receiptUpload.single('receipt'), asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot analyze receipts", 403, "NO_PARTNER_ACCESS");
+      }
+
+      if (!req.file) {
+        throw createError("No receipt image provided", 400, "NO_FILE_UPLOADED");
+      }
+
+      // Analyze receipt using OCR service
+      const analysisResult = await ocrService.analyzeReceipt(req.file.buffer, req.file.originalname);
+
+      if (!analysisResult.success) {
+        logger.error('OCR analysis failed', new Error(analysisResult.error), {
+          userId: req.session.userId,
+          filename: req.file.originalname,
+          fileSize: req.file.size
+        });
+        throw createError(`OCR analysis failed: ${analysisResult.error}`, 500, "OCR_ANALYSIS_FAILED");
+      }
+
+      logger.info('Receipt OCR analysis successful', {
+        userId: req.session.userId,
+        partnerId: userPartner.id,
+        filename: req.file.originalname,
+        processingTime: analysisResult.processingTime,
+        amount: analysisResult.receiptData?.amount,
+        confidence: analysisResult.receiptData?.confidence
+      });
+
+      res.status(200).json({
+        success: true,
+        receiptData: analysisResult.receiptData,
+        processingTime: analysisResult.processingTime
+      });
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/ocr/create-transaction", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot create transactions", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const { receiptData } = req.body;
+      if (!receiptData || !receiptData.amount) {
+        throw createError("Invalid receipt data provided", 400, "INVALID_RECEIPT_DATA");
+      }
+
+      // Create transaction from receipt data
+      const transaction = await ocrService.createTransactionFromReceipt(
+        receiptData,
+        userPartner.id,
+        req.session.userId!
+      );
+
+      // Check budget limits for the new expense
+      if (transaction.amount < 0) {
+        try {
+          await notificationService.checkBudgetLimits(
+            userPartner.id,
+            Number(transaction.amount),
+            transaction.categoryId || undefined
+          );
+        } catch (notificationError) {
+          logger.error("Error checking budget limits after OCR transaction", 
+            notificationError instanceof Error ? notificationError : new Error(String(notificationError)));
+        }
+      }
+
+      logger.info('Transaction created from OCR receipt', {
+        userId: req.session.userId,
+        partnerId: userPartner.id,
+        transactionId: transaction.id,
+        amount: transaction.amount,
+        merchant: receiptData.merchant
+      });
+
+      res.status(201).json({
+        success: true,
+        transaction,
+        receiptData
+      });
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.get("/api/ocr/statistics", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot get OCR statistics", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const statistics = await ocrService.getOcrStatistics(userPartner.id);
+
+      logger.info('OCR statistics requested', {
+        userId: req.session.userId,
+        partnerId: userPartner.id,
+        totalReceipts: statistics.totalReceipts
+      });
+
+      res.json({
+        success: true,
+        statistics
+      });
     } catch (error) {
       throw error;
     }
