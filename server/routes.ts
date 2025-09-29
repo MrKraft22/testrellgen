@@ -1379,7 +1379,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           await notificationService.checkBudgetLimits(
             partnerId,
             Number(transaction.amount),
-            transaction.categoryId || undefined
+            transaction.category ? parseInt(transaction.category) : undefined
           );
         } catch (notificationError) {
           // Log notification errors but don't fail transaction creation
@@ -2616,15 +2616,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const receiptUpload = multer({
     storage: multer.memoryStorage(), // Store in memory for processing
     limits: {
-      fileSize: 10 * 1024 * 1024, // 10MB max file size
+      fileSize: 5 * 1024 * 1024, // 🔒 SECURITY: Reduced to 5MB max file size
+      files: 1, // 🔒 SECURITY: Only allow single file upload
     },
     fileFilter: (req, file, cb) => {
-      // Accept only image files
-      if (file.mimetype.startsWith('image/')) {
-        cb(null, true);
-      } else {
-        cb(new Error('Only image files are allowed'), false);
+      // 🔒 SECURITY: Enhanced file validation
+      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+      const maxNameLength = 255;
+      
+      // Check MIME type against strict whitelist
+      if (!allowedTypes.includes(file.mimetype.toLowerCase())) {
+        return cb(new Error('❌ Запрещенный тип файла. Разрешены только: JPEG, PNG, WebP'));
       }
+      
+      // Check filename length to prevent path traversal
+      if (!file.originalname || file.originalname.length > maxNameLength) {
+        return cb(new Error('❌ Недопустимое имя файла'));
+      }
+      
+      // Check for suspicious filename patterns
+      const suspiciousPatterns = [
+        /\.\./,    // Path traversal
+        /[<>:"|?*]/,  // Invalid filename characters
+        /\.(exe|bat|cmd|scr|com|pif|vbs|js|jar|zip|rar)$/i,  // Executable extensions
+        /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i,  // Windows reserved names
+      ];
+      
+      if (suspiciousPatterns.some(pattern => pattern.test(file.originalname))) {
+        return cb(new Error('❌ Подозрительное имя файла'));
+      }
+      
+      cb(null, true);
     }
   });
 

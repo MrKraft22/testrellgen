@@ -155,37 +155,150 @@ Return only valid JSON, no additional text.
   }
 
   /**
-   * Parse Claude's JSON response
+   * 🔒 SECURITY: Enhanced parsing of Claude's JSON response with validation
    */
   private async parseClaudeResponse(responseText: string): Promise<ReceiptData> {
     try {
-      // Clean response text (remove markdown formatting if any)
-      const jsonText = responseText.replace(/```json\n?|\n?```/g, '').trim();
-      const parsed = JSON.parse(jsonText);
+      // 🔒 SECURITY: Limit response text length to prevent DoS
+      if (responseText.length > 10000) {
+        logger.warn('Claude response too long, truncating', { length: responseText.length });
+        responseText = responseText.substring(0, 10000);
+      }
 
-      // Validate and normalize data
-      return {
-        amount: parseFloat(parsed.amount) || 0,
-        description: parsed.description || 'Receipt transaction',
-        merchant: parsed.merchant || undefined,
-        date: parsed.date || undefined,
-        category: parsed.category || undefined,
-        confidence: ['HIGH', 'MEDIUM', 'LOW'].includes(parsed.confidence) ? parsed.confidence : 'MEDIUM',
-        rawText: parsed.rawText || undefined,
-        currency: parsed.currency || 'USD'
+      // 🔒 SECURITY: Remove potentially dangerous content
+      const cleanedText = responseText
+        .replace(/```json\n?|\n?```/g, '')  // Remove markdown
+        .replace(/<!--.*?-->/g, '')         // Remove HTML comments
+        .replace(/<script.*?<\/script>/gi, '') // Remove script tags
+        .trim();
+
+      // 🔒 SECURITY: Strict JSON parsing with size limits
+      if (cleanedText.length > 5000) {
+        throw new Error('Response too large after cleaning');
+      }
+
+      const parsed = JSON.parse(cleanedText);
+
+      // 🔒 SECURITY: Comprehensive validation with strict limits
+      const validatedData: ReceiptData = {
+        amount: this.validateAmount(parsed.amount),
+        description: this.validateString(parsed.description, 'Receipt transaction', 200) || 'Receipt transaction',
+        merchant: this.validateString(parsed.merchant, undefined, 100),
+        date: this.validateDate(parsed.date),
+        category: this.validateCategory(parsed.category),
+        confidence: this.validateConfidence(parsed.confidence),
+        rawText: this.validateString(parsed.rawText, undefined, 1000),
+        currency: this.validateCurrency(parsed.currency)
       };
+
+      logger.info('Claude OCR response parsed successfully', {
+        amount: validatedData.amount,
+        confidence: validatedData.confidence,
+        hasDescription: !!validatedData.description
+      });
+
+      return validatedData;
+
     } catch (parseError) {
-      logger.warn('Failed to parse Claude OCR response', { parseError: parseError instanceof Error ? parseError.message : parseError, responseText });
+      logger.error('Failed to parse Claude OCR response', parseError instanceof Error ? parseError : new Error(String(parseError)), {
+        responseLength: responseText.length,
+        responseStart: responseText.substring(0, 200)
+      });
       
-      // Return fallback data
+      // 🔒 SECURITY: Safe fallback data
       return {
         amount: 0,
         description: 'Unable to parse receipt',
         confidence: 'LOW',
-        currency: 'USD',
-        rawText: responseText
+        currency: 'USD'
       };
     }
+  }
+
+  /**
+   * 🔒 SECURITY: Validate numeric amount
+   */
+  private validateAmount(amount: any): number {
+    if (typeof amount === 'number' && !isNaN(amount) && isFinite(amount)) {
+      // Limit to reasonable receipt amounts (0-50000)
+      return Math.max(0, Math.min(50000, Math.round(amount * 100) / 100));
+    }
+    return 0;
+  }
+
+  /**
+   * 🔒 SECURITY: Validate string fields with length limits
+   */
+  private validateString(value: any, fallback?: string, maxLength: number = 100): string | undefined {
+    if (typeof value === 'string' && value.trim().length > 0) {
+      // Remove potential XSS/injection content
+      const cleaned = value
+        .trim()
+        .replace(/<[^>]*>/g, '')  // Remove HTML tags
+        .replace(/[^\w\s\-.,!?@#$%&*()+=\[\]{}|;:'"\/]/g, '') // Remove special chars
+        .substring(0, maxLength);
+      
+      return cleaned.length > 0 ? cleaned : fallback;
+    }
+    return fallback;
+  }
+
+  /**
+   * 🔒 SECURITY: Validate date format
+   */
+  private validateDate(date: any): string | undefined {
+    if (typeof date === 'string') {
+      // Strict date format validation (YYYY-MM-DD)
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+      if (dateRegex.test(date)) {
+        const parsedDate = new Date(date);
+        const currentYear = new Date().getFullYear();
+        
+        // Reasonable date range (last 2 years to next month)
+        if (parsedDate.getFullYear() >= currentYear - 2 && 
+            parsedDate.getFullYear() <= currentYear + 1) {
+          return date;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * 🔒 SECURITY: Validate category against whitelist
+   */
+  private validateCategory(category: any): string | undefined {
+    if (typeof category === 'string') {
+      const allowedCategories = [
+        'Food', 'Transport', 'Shopping', 'Entertainment', 'Health', 
+        'Utilities', 'Groceries', 'Restaurant', 'Gas', 'Medical',
+        'Clothing', 'Electronics', 'Home', 'Education', 'Other'
+      ];
+      
+      const cleaned = category.trim();
+      return allowedCategories.includes(cleaned) ? cleaned : 'Other';
+    }
+    return undefined;
+  }
+
+  /**
+   * 🔒 SECURITY: Validate confidence level
+   */
+  private validateConfidence(confidence: any): 'HIGH' | 'MEDIUM' | 'LOW' {
+    const validLevels = ['HIGH', 'MEDIUM', 'LOW'];
+    return validLevels.includes(confidence) ? confidence : 'MEDIUM';
+  }
+
+  /**
+   * 🔒 SECURITY: Validate currency code
+   */
+  private validateCurrency(currency: any): string {
+    if (typeof currency === 'string') {
+      const allowedCurrencies = ['USD', 'EUR', 'RUB', 'GBP', 'JPY', 'CAD', 'AUD'];
+      const cleaned = currency.toUpperCase().trim();
+      return allowedCurrencies.includes(cleaned) ? cleaned : 'USD';
+    }
+    return 'USD';
   }
 
   /**
