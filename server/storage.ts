@@ -977,13 +977,12 @@ export class DatabaseStorage implements IStorage {
         exchangeRate: recurringTx.exchangeRate || '1.0', // Keep as string
       };
 
-      // ✅ Создаем daily transaction в рамках транзакции
+      // ✅ ИСПРАВЛЕНО: Создаем daily transaction в рамках транзакции с правильными типами
       const [dailyTransaction] = await tx
         .insert(dailyTransactions)
         .values({
           ...dailyTxData,
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          amount: dailyTxData.amount.toString(), // Приводим к string как требует схема
         })
         .returning();
 

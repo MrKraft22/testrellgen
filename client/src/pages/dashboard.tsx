@@ -73,18 +73,12 @@ export default function Dashboard() {
 
   const { freeCapitalA, freeCapitalB, combinedFreeCapital, totalIncome, savingsRate } = financialMetrics;
 
+  // ✅ ИСПРАВЛЕНО: Логика приглашения только для ОТСУТСТВУЮЩИХ партнеров
   const handleInvitePartner = (partnerType: "A" | "B") => {
     const existingPartner = partnerType === "A" ? partnerA : partnerB;
-    // 🐛 FIX: Handle inviting for MISSING partners (not existing ones!)
-    if (existingPartner) {
-      // Case: Partner exists, allow re-inviting
-      setInvitingPartner({
-        id: existingPartner.id,
-        name: existingPartner.name,
-        color: existingPartner.color === "blue" ? "blue" : "pink"
-      });
-      setInviteDialogOpen(true);
-    } else {
+    
+    // 🔍 ПРАВИЛЬНАЯ ЛОГИКА: Приглашать только если партнер ОТСУТСТВУЕТ
+    if (!existingPartner) {
       // Case: Partner missing, create invite with current user as inviter
       const currentUserPartner = partnerType === "A" ? partnerB : partnerA; // Get the OTHER partner
       if (currentUserPartner) {
@@ -94,7 +88,13 @@ export default function Dashboard() {
           color: partnerType === "A" ? "blue" : "pink" // Target color for missing partner
         });
         setInviteDialogOpen(true);
+      } else {
+        // No existing partner to create invite from - should not happen in normal flow
+        console.warn('Cannot create invite: no existing partner found');
       }
+    } else {
+      // ✅ ИСПРАВЛЕНО: Существующий партнер НЕ может быть приглашен снова
+      console.log('Partner already exists, no invitation needed');
     }
   };
 
