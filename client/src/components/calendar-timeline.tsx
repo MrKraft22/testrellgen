@@ -308,10 +308,14 @@ export default function CalendarTimeline({
         {/* Отображение дней */}
         <div className={showFullMonth 
           ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" 
-          : "flex gap-4 justify-center"
+          : "flex flex-col md:flex-row gap-4 md:justify-center"
         }>
           {getVisibleDays().map((date) => (
-            <div key={date} className={showFullMonth ? "w-full" : "flex-1 max-w-xs"}>
+            <div key={date} className={
+              showFullMonth 
+                ? "w-full" 
+                : "w-full md:flex-1 md:max-w-sm"
+            }>
               <DayColumn
                 date={date}
                 transactions={groupedTransactions[date] || []}
