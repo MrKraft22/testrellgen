@@ -2,7 +2,7 @@
 
 import { db } from "./db";
 import { dailyTransactions, partners } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { convertRubToUsd, getExchangeRateInfo } from "./currency-service";
 import { Decimal } from 'decimal.js';
 
@@ -24,11 +24,11 @@ async function migrateRublesToDollars() {
     console.log(`💱 Текущий курс USD/RUB: ${rateInfo.rate} (источник: ${rateInfo.source})`);
     console.log(`📅 Последнее обновление: ${rateInfo.lastUpdated.toLocaleString('ru-RU')}`);
     
-    // Получаем все транзакции без валютных метаданных (старые записи)
+    // ✅ ИСПРАВЛЕНО: Используем isNull() для правильного сравнения с null
     const existingTransactions = await db
       .select()
       .from(dailyTransactions)
-      .where(eq(dailyTransactions.originalCurrency, null));
+      .where(isNull(dailyTransactions.originalCurrency));
     
     console.log(`📊 Найдено ${existingTransactions.length} транзакций для миграции`);
     
