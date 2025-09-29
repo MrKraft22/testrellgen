@@ -49,14 +49,45 @@ export default function InvitePartnerDialog({
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // ✅ ИСПРАВЛЕНО: Улучшенная мутация с proper error handling и field mapping
   const createInviteMutation = useMutation({
     mutationFn: async (data: InviteData) => {
-      const response = await apiRequest("POST", "/api/invites", data);
+      // ✅ FIX: Правильное mapping полей для backend API
+      const requestData = {
+        name: data.inviteeName || "",  // Frontend: inviteeName -> Backend: name
+        email: data.inviteeEmail || undefined,  // Frontend: inviteeEmail -> Backend: email
+        inviterPartnerId: data.inviterPartnerId,
+      };
+      
+      const response = await apiRequest("POST", "/api/invites", requestData);
+      
+      // ✅ ENHANCED ERROR HANDLING: Проверяем статус ответа
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: "Unknown error" }));
+        throw new Error(errorData.message || `Server error: ${response.status}`);
+      }
+      
       return response.json();
     },
     onSuccess: (invite) => {
-      const baseUrl = window.location.origin;
-      const link = `${baseUrl}/invite/${invite.token}`;
+      // ✅ ИСПРАВЛЕНО: Правильная приоритизация inviteUrl vs token
+      let link: string | undefined;
+      
+      if (invite.inviteUrl) {
+        // Приоритет: используем готовую ссылку от сервера
+        link = invite.inviteUrl;
+      } else if (invite.token) {
+        // Fallback: строим ссылку из токена
+        link = `${window.location.origin}/invite/${invite.token}`;
+      }
+      
+      if (!link) {
+        console.error('No invite URL or token received from server:', invite);
+        throw new Error('Server не вернул ссылку приглашения');
+      }
+      
+      console.log('✅ Invite created successfully:', { inviteUrl: invite.inviteUrl, token: invite.token, finalLink: link });
+      
       setInviteLink(link);
       setStep("link");
       
@@ -65,10 +96,28 @@ export default function InvitePartnerDialog({
         description: "Ссылка готова для отправки партнеру",
       });
     },
-    onError: (error) => {
+    onError: (error: Error) => {
+      // ✅ ENHANCED ERROR HANDLING: Показываем специфичную ошибку пользователю
+      console.error('Invite creation error:', error);
+      
+      let errorMessage = "Не удалось создать приглашение.";
+      
+      // Парсим специфичные ошибки сервера
+      if (error.message.includes("Valid name is required")) {
+        errorMessage = "Укажите корректное имя партнера (минимум 2 символа).";
+      } else if (error.message.includes("Valid email format")) {
+        errorMessage = "Укажите корректный email адрес.";
+      } else if (error.message.includes("Invalid inviter partner")) {
+        errorMessage = "Ошибка авторизации. Обновите страницу и попробуйте снова.";
+      } else if (error.message.includes("Server error: 500")) {
+        errorMessage = "Сервер временно недоступен. Попробуйте через несколько минут.";
+      } else if (error.message) {
+        errorMessage = error.message; // Используем сообщение от сервера
+      }
+      
       toast({
-        title: "Ошибка",
-        description: "Не удалось создать приглашение. Попробуйте еще раз.",
+        title: "Ошибка создания приглашения",
+        description: errorMessage,
         variant: "destructive",
       });
     },
