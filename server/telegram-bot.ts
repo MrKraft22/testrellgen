@@ -553,29 +553,34 @@ function parseExpenseMessage(text: string): { amount: number; description: strin
     return null;
   }
   
-  // Security: DoS-safe паттерны для поиска сумм (защита от ReDoS атак)
+  // ✅ ИСПРАВЛЕНО: Максимально упрощенные ReDoS-безопасные паттерны
   const patterns = [
-    // Доллары: "$200", "200$", "200 долларов", "200 usd" (simplified regex to prevent ReDoS)
-    { regex: /(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
-    { regex: /\$\s*(\d+(?:[.,]\d{1,2})?)/gi, currency: 'USD' as const },
-    { regex: /(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|долл|usd)/gi, currency: 'USD' as const },
+    // Доллары: "$200", "200$" (без альтернативных групп и неопределенных квантификаторов)
+    { regex: /(\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
+    { regex: /\$(\d+(?:[.,]\d{1,2})?)/gi, currency: 'USD' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?) долл/gi, currency: 'USD' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?) usd/gi, currency: 'USD' as const },
     
-    // Рубли: "200₽", "1500 рублей", "50 руб" (simplified regex)
-    { regex: /(\d+(?:[.,]\d{1,2})?)\s*₽/gi, currency: 'RUB' as const },
-    { regex: /(\d+(?:[.,]\d{1,2})?)\s*(?:рублей|руб)/gi, currency: 'RUB' as const },
+    // Рубли: "200₽", "1500 рублей" (фиксированные паттерны)
+    { regex: /(\d+(?:[.,]\d{1,2})?)₽/gi, currency: 'RUB' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
+    { regex: /(\d+(?:[.,]\d{1,2})?) руб/gi, currency: 'RUB' as const },
     
-    // "потратил/заплатил/купил X долларов/рублей" (safe patterns)
-    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
-    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|usd)/gi, currency: 'USD' as const },
-    { regex: /(?:потратил|заплатил|купил)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:₽|рублей|руб)/gi, currency: 'RUB' as const },
+    // "потратил X" (максимально простые паттерны)
+    { regex: /потратил (\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
+    { regex: /потратил (\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
+    { regex: /потратил (\d+(?:[.,]\d{1,2})?)₽/gi, currency: 'RUB' as const },
+    { regex: /потратил (\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
     
-    // "за X долларов/рублей" (safe patterns)
-    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*\$/gi, currency: 'USD' as const },
-    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*(?:долларов|usd)/gi, currency: 'USD' as const },
-    { regex: /за\s+(\d+(?:[.,]\d{1,2})?)\s*(?:₽|рублей|руб)/gi, currency: 'RUB' as const },
+    // "за X" (простые фиксированные паттерны)
+    { regex: /за (\d+(?:[.,]\d{1,2})?)\$/gi, currency: 'USD' as const },
+    { regex: /за (\d+(?:[.,]\d{1,2})?) долларов/gi, currency: 'USD' as const },
+    { regex: /за (\d+(?:[.,]\d{1,2})?)₽/gi, currency: 'RUB' as const },
+    { regex: /за (\d+(?:[.,]\d{1,2})?) рублей/gi, currency: 'RUB' as const },
     
-    // Просто числа (simplified safe pattern)
-    { regex: /^(\d+(?:[.,]\d{1,2})?)\s*$/g, currency: 'RUB' as const }
+    // Просто числа (максимально безопасный паттерн)
+    { regex: /^(\d+(?:[.,]\d{1,2})?)$/gi, currency: 'RUB' as const }
   ];
 
   let amount: number | null = null;
