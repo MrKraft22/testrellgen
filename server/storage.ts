@@ -59,7 +59,7 @@ import {
   type CategoryWithRules,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, or, gte, lte } from "drizzle-orm";
+import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
 
 export interface IStorage {
   // User operations
@@ -899,6 +899,145 @@ export class DatabaseStorage implements IStorage {
 
   async deleteRecurringTransaction(id: number): Promise<void> {
     await db.delete(recurringTransactions).where(eq(recurringTransactions.id, id));
+  }
+
+  // Get recurring transactions that are due for execution (nextOccurrence <= today)
+  async getDueRecurringTransactions(): Promise<RecurringTransaction[]> {
+    const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+    
+    return await db
+      .select()
+      .from(recurringTransactions)
+      .where(
+        and(
+          eq(recurringTransactions.isActive, true),
+          lte(recurringTransactions.nextOccurrence, today),
+          or(
+            isNull(recurringTransactions.endDate),
+            gte(recurringTransactions.endDate, today)
+          )
+        )
+      )
+      .orderBy(recurringTransactions.nextOccurrence);
+  }
+
+  // Calculate the next occurrence date based on frequency and type
+  private calculateNextOccurrence(
+    currentDate: string, 
+    frequency: number, 
+    type: string
+  ): string {
+    const date = new Date(currentDate + 'T00:00:00');
+    
+    switch (type) {
+      case 'weekly':
+        date.setDate(date.getDate() + (frequency * 7));
+        break;
+      case 'monthly':
+        date.setMonth(date.getMonth() + frequency);
+        break;
+      case 'yearly':
+        date.setFullYear(date.getFullYear() + frequency);
+        break;
+      default: // 'custom' or fallback
+        date.setDate(date.getDate() + frequency);
+        break;
+    }
+    
+    return date.toISOString().split('T')[0]; // Return YYYY-MM-DD format
+  }
+
+  // Process a single recurring transaction - create daily transaction and update next occurrence
+  async processRecurringTransaction(recurringTx: RecurringTransaction): Promise<DailyTransaction> {
+    // Create the daily transaction from recurring transaction
+    const dailyTxData: InsertDailyTransaction = {
+      partnerId: recurringTx.partnerId,
+      amount: Number(recurringTx.amount), // Convert decimal string to number
+      type: recurringTx.category === 'income' ? 'income' : 'expense', // Map category to type
+      description: recurringTx.title,
+      category: recurringTx.description || recurringTx.category,
+      date: recurringTx.nextOccurrence,
+      originalCurrency: recurringTx.originalCurrency || 'USD',
+      originalAmount: recurringTx.originalAmount || recurringTx.amount, // Keep as string  
+      exchangeRate: recurringTx.exchangeRate || '1.0', // Keep as string
+    };
+
+    // Create the daily transaction
+    const dailyTransaction = await this.createDailyTransaction(dailyTxData);
+
+    // Calculate next occurrence date
+    const nextOccurrence = this.calculateNextOccurrence(
+      recurringTx.nextOccurrence,
+      recurringTx.frequency,
+      recurringTx.type
+    );
+
+    // Update the recurring transaction with next occurrence
+    await this.updateRecurringTransaction(recurringTx.id, {
+      nextOccurrence,
+    });
+
+    return dailyTransaction;
+  }
+
+  // Process all due recurring transactions in batch
+  async processAllDueRecurringTransactions(): Promise<{
+    processed: number;
+    created: DailyTransaction[];
+    errors: Array<{ recurringTxId: number; error: string }>;
+  }> {
+    const dueTransactions = await this.getDueRecurringTransactions();
+    const created: DailyTransaction[] = [];
+    const errors: Array<{ recurringTxId: number; error: string }> = [];
+
+    console.log(`🔄 Found ${dueTransactions.length} due recurring transactions to process`);
+
+    for (const recurringTx of dueTransactions) {
+      try {
+        // Check if daily transaction already exists for this date (prevent duplicates)
+        const existingTx = await db
+          .select({ id: dailyTransactions.id })
+          .from(dailyTransactions)
+          .where(
+            and(
+              eq(dailyTransactions.partnerId, recurringTx.partnerId),
+              eq(dailyTransactions.date, recurringTx.nextOccurrence),
+              eq(dailyTransactions.description, recurringTx.title)
+            )
+          )
+          .limit(1);
+
+        if (existingTx.length > 0) {
+          console.log(`⚠️ Transaction already exists for ${recurringTx.title} on ${recurringTx.nextOccurrence}, skipping`);
+          
+          // Still update next occurrence to avoid re-processing
+          const nextOccurrence = this.calculateNextOccurrence(
+            recurringTx.nextOccurrence,
+            recurringTx.frequency,
+            recurringTx.type
+          );
+          await this.updateRecurringTransaction(recurringTx.id, { nextOccurrence });
+          continue;
+        }
+
+        const dailyTransaction = await this.processRecurringTransaction(recurringTx);
+        created.push(dailyTransaction);
+        
+        console.log(`✅ Created transaction: ${recurringTx.title} - $${recurringTx.amount} (${recurringTx.category})`);
+      } catch (error: any) {
+        console.error(`❌ Error processing recurring transaction ${recurringTx.id}:`, error.message);
+        errors.push({
+          recurringTxId: recurringTx.id,
+          error: error.message
+        });
+      }
+    }
+
+    return {
+      processed: dueTransactions.length,
+      created,
+      errors
+    };
   }
 
   // Budget Forecasts - SECURE implementation

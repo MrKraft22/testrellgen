@@ -5,6 +5,7 @@ import { doubleCsrf } from "csrf-csrf";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { initializeTelegramBot } from "./telegram-bot";
+import { recurringScheduler } from "./recurring-scheduler";
 
 // Security: Extend session type for CSRF secret
 declare module 'express-session' {
@@ -164,5 +165,8 @@ app.use((req, res, next) => {
     } else {
       console.log('⚠️  TELEGRAM_BOT_TOKEN not found - Telegram bot disabled');
     }
+    
+    // Запускаем планировщик повторяющихся операций
+    recurringScheduler.start();
   });
 })();
