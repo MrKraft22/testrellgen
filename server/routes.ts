@@ -1949,6 +1949,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userSettingsData = await storage.createUserSettings({
           partnerId: userPartner.id,
           coupleId: userCouple?.id || null,
+          tier: "basic",
           hideIncomeFromPartner: false,
           showOnlyExpensesToPartner: false,
           enableTelegramNotifications: true,
@@ -2029,6 +2030,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         existingSettings = await storage.createUserSettings({
           partnerId: userPartner.id,
           coupleId: userCouple?.id || null,
+          tier: settingsData.tier ?? "basic",
           hideIncomeFromPartner: settingsData.hideIncomeFromPartner ?? false,
           showOnlyExpensesToPartner: settingsData.showOnlyExpensesToPartner ?? false,
           enableTelegramNotifications: settingsData.enableTelegramNotifications ?? true,
@@ -2209,6 +2211,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.status(201).json(newTransaction);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.put("/api/planning/recurring-transactions/:id", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const rawData = insertRecurringTransactionSchema.partial().parse(req.body);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot update planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existing = await storage.getRecurringTransaction(id);
+      if (!existing || existing.partnerId !== userPartner.id) {
+        throw createError("Recurring transaction not found or access denied", 404, "NOT_FOUND");
+      }
+
+      // Security: Remove ownership fields to prevent privilege escalation
+      const { partnerId, coupleId, ...updateData } = rawData;
+
+      const updated = await storage.updateRecurringTransaction(id, updateData);
+
+      logger.audit({
+        eventType: 'PLANNING_TRANSACTION_UPDATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'recurring_transactions',
+        resourceId: id.toString(),
+        risk: 'LOW',
+        metadata: { partnerId: userPartner.id, updateFields: Object.keys(updateData) }
+      });
+
+      res.json(updated);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.delete("/api/planning/recurring-transactions/:id", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot delete planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existing = await storage.getRecurringTransaction(id);
+      if (!existing || existing.partnerId !== userPartner.id) {
+        throw createError("Recurring transaction not found or access denied", 404, "NOT_FOUND");
+      }
+
+      await storage.deleteRecurringTransaction(id);
+
+      logger.audit({
+        eventType: 'PLANNING_TRANSACTION_DELETED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'recurring_transactions',
+        resourceId: id.toString(),
+        risk: 'MEDIUM',
+        metadata: { partnerId: userPartner.id }
+      });
+
+      res.status(204).send();
     } catch (error) {
       throw error;
     }

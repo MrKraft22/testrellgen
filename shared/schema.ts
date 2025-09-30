@@ -111,10 +111,15 @@ export const userSettings = pgTable("user_settings", {
   // Notification preferences
   enableTelegramNotifications: boolean("enable_telegram_notifications").default(true),
   enableEmailNotifications: boolean("enable_email_notifications").default(true),
+  // Tier preferences
+  tier: varchar("tier", { length: 20 }).notNull().default("basic"), // 'basic' or 'advanced'
   // Audit fields
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  // Tier must be either 'basic' or 'advanced'
+  tierConstraint: sql`CHECK (${table.tier} IN ('basic', 'advanced'))`,
+}));
 
 // ====================== SMART CATEGORIES SECTION ======================
 // System for intelligent category auto-detection and user learning
@@ -283,6 +288,7 @@ export const recurringTransactions = pgTable("recurring_transactions", {
   
   // Recurrence settings
   frequency: integer("frequency").notNull().default(1), // Every N periods
+  dayOfMonth: integer("day_of_month"), // For monthly: 1-31, e.g., 5, 20 for dividends
   startDate: date("start_date").notNull(),
   endDate: date("end_date"), // Nullable for indefinite
   nextOccurrence: date("next_occurrence").notNull(),
@@ -295,6 +301,11 @@ export const recurringTransactions = pgTable("recurring_transactions", {
   originalCurrency: varchar("original_currency", { length: 3 }).default("USD"),
   originalAmount: decimal("original_amount", { precision: 10, scale: 2 }),
   exchangeRate: decimal("exchange_rate", { precision: 10, scale: 6 }).default("1.0"),
+  
+  // Smart notifications - expected vs actual
+  requiresConfirmation: boolean("requires_confirmation").default(false), // Ask user to confirm amount
+  lastConfirmedAmount: decimal("last_confirmed_amount", { precision: 10, scale: 2 }), // Last actual amount
+  lastConfirmedDate: date("last_confirmed_date"), // When it was last confirmed
 });
 
 export const budgetForecasts = pgTable("budget_forecasts", {
@@ -637,6 +648,8 @@ export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  tier: z.enum(["basic", "advanced"], { message: "Выберите тариф: basic или advanced" }).default("basic"),
 });
 
 // Smart Categories insert schemas
@@ -717,6 +730,17 @@ export const insertRecurringTransactionSchema = createInsertSchema(recurringTran
       const rate = parseFloat(val);
       return rate >= 0.001 && rate <= 10000;
     }, "Курс обмена должен быть от 0.001 до 10,000")
+    .optional(),
+  // Day of month for monthly recurring (e.g., 5 and 20 for dividends)
+  dayOfMonth: z.number()
+    .min(1, "День должен быть от 1 до 31")
+    .max(31, "День должен быть от 1 до 31")
+    .int("День должен быть целым числом")
+    .optional(),
+  // Smart notifications
+  requiresConfirmation: z.boolean().optional().default(false),
+  lastConfirmedAmount: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат подтверждённой суммы")
     .optional(),
 });
 
