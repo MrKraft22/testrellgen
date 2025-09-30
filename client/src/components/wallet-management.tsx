@@ -29,10 +29,12 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
   const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null);
 
   // Fetch wallets (filtered by partner on frontend since API returns all couple wallets)
-  const { data: allWallets = [], isLoading } = useQuery<Wallet[]>({
+  const { data, isLoading } = useQuery<{ wallets: Wallet[] }>({
     queryKey: ["/api/wallets"],
   });
 
+  const allWallets = data?.wallets ?? [];
+  
   // Filter wallets for this specific partner
   const wallets = allWallets.filter(w => w.partnerId === partner.id);
   
