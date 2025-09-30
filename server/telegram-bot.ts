@@ -5,6 +5,8 @@ import { convertRubToUsd, convertUsdToRub, getExchangeRateInfo } from './currenc
 import { logger } from './logger';
 import { parseExpenseMessage, detectCategory, ParsedExpense } from './telegram-parser';
 import { Currency, ExpenseCategory } from './telegram-config';
+import { OcrService } from './ocr-service';
+import fs from 'fs/promises';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -85,6 +87,9 @@ function scheduleRestart() {
 // Инициализация бота
 export function initializeTelegramBot() {
   logger.info('Telegram bot initialized');
+  
+  // Инициализируем OCR сервис
+  const ocrService = new OcrService();
   
   // Загружаем существующие связи пользователей с Telegram
   loadExistingTelegramUsers();
@@ -618,6 +623,186 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     } catch (error) {
       console.error('Error processing voice message:', error);
       bot.sendMessage(chatId, '❌ Ошибка при обработке голосового сообщения');
+    }
+  });
+
+  // Обработчик фотографий (чеков)
+  bot.on('photo', async (msg) => {
+    const chatId = msg.chat.id;
+    const userId = msg.from?.id;
+    
+    if (!userId) return;
+
+    try {
+      // Проверяем авторизацию
+      const appUserId = telegramUserMap.get(userId);
+      
+      if (!appUserId) {
+        bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен>');
+        return;
+      }
+      
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
+        return;
+      }
+
+      // Получаем самое большое фото (последнее в массиве)
+      const photo = msg.photo?.[msg.photo.length - 1];
+      if (!photo) {
+        bot.sendMessage(chatId, '❌ Не удалось получить фото');
+        return;
+      }
+
+      bot.sendMessage(chatId, '📸 Обрабатываю чек, подождите...');
+
+      // Получаем информацию о файле и скачиваем его
+      const file = await bot.getFile(photo.file_id);
+      const filePath = file.file_path;
+      
+      if (!filePath) {
+        bot.sendMessage(chatId, '❌ Не удалось получить файл');
+        return;
+      }
+
+      // Скачиваем файл
+      const fileUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
+      const response = await fetch(fileUrl);
+      const arrayBuffer = await response.arrayBuffer();
+      const imageBuffer = Buffer.from(arrayBuffer);
+
+      // Анализируем чек с помощью OCR
+      const result = await ocrService.analyzeReceipt(imageBuffer, `receipt_${Date.now()}.jpg`);
+
+      if (!result.success || !result.receiptData) {
+        bot.sendMessage(chatId, `❌ Не удалось распознать чек.\n${result.error || 'Попробуйте сфотографировать четче'}`);
+        return;
+      }
+
+      const receipt = result.receiptData;
+      
+      // Создаем транзакцию из чека
+      const transaction = await ocrService.createTransactionFromReceipt(receipt, partner.id, appUserId);
+
+      // Формируем сообщение с результатом
+      const confirmationMessage = `✅ Чек распознан и добавлен!
+
+💵 Сумма: ${receipt.currency || 'USD'} ${receipt.amount.toFixed(2)}
+🏪 Магазин: ${receipt.merchant || 'Не указан'}
+📝 Описание: ${receipt.description}
+🏷️ Категория: ${receipt.category || 'Разное'}
+📅 Дата: ${receipt.date || 'Сегодня'}
+🎯 Точность: ${receipt.confidence}
+
+Транзакция #${transaction.id} добавлена в ваш бюджет!`;
+
+      // Добавим inline кнопки для редактирования
+      const inlineKeyboard = {
+        inline_keyboard: [
+          [
+            { text: '✏️ Изменить категорию', callback_data: `edit_category_${transaction.id}` },
+            { text: '❌ Удалить', callback_data: `delete_${transaction.id}` }
+          ]
+        ]
+      };
+
+      bot.sendMessage(chatId, confirmationMessage, {
+        reply_markup: inlineKeyboard
+      });
+
+      logger.info('Receipt processed via Telegram', {
+        userId: appUserId,
+        partnerId: partner.id,
+        transactionId: transaction.id,
+        amount: receipt.amount,
+        confidence: receipt.confidence
+      });
+
+    } catch (error) {
+      logger.error('Error processing receipt photo', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при обработке фото чека. Попробуйте еще раз.');
+    }
+  });
+
+  // Обработчик inline кнопок
+  bot.on('callback_query', async (query) => {
+    const chatId = query.message?.chat.id;
+    const userId = query.from.id;
+    const data = query.data;
+
+    if (!chatId || !data) return;
+
+    try {
+      // Отвечаем на callback чтобы убрать "часики"
+      await bot.answerCallbackQuery(query.id);
+
+      if (data.startsWith('delete_')) {
+        const transactionId = parseInt(data.replace('delete_', ''));
+        
+        // Проверяем авторизацию
+        const appUserId = telegramUserMap.get(userId);
+        if (!appUserId) {
+          bot.sendMessage(chatId, '❌ Вы не авторизованы');
+          return;
+        }
+
+        // Удаляем транзакцию
+        await storage.deleteDailyTransaction(transactionId);
+        
+        bot.editMessageText(`❌ Транзакция #${transactionId} удалена`, {
+          chat_id: chatId,
+          message_id: query.message?.message_id
+        });
+
+        logger.info('Transaction deleted via Telegram', {
+          userId: appUserId,
+          transactionId
+        });
+      } 
+      else if (data.startsWith('edit_category_')) {
+        const transactionId = parseInt(data.replace('edit_category_', ''));
+        
+        // Показываем кнопки с категориями
+        const categories = ['Еда', 'Транспорт', 'Здоровье', 'Развлечения', 'Красота', 'Дом', 'Образование', 'Работа', 'Подарки', 'Разное'];
+        
+        const categoryKeyboard = {
+          inline_keyboard: categories.map(cat => [{
+            text: cat,
+            callback_data: `set_category_${transactionId}_${cat}`
+          }])
+        };
+
+        bot.sendMessage(chatId, '🏷️ Выберите новую категорию:', {
+          reply_markup: categoryKeyboard
+        });
+      }
+      else if (data.startsWith('set_category_')) {
+        const parts = data.replace('set_category_', '').split('_');
+        const transactionId = parseInt(parts[0]);
+        const category = parts.slice(1).join('_');
+        
+        // Проверяем авторизацию
+        const appUserId = telegramUserMap.get(userId);
+        if (!appUserId) {
+          bot.sendMessage(chatId, '❌ Вы не авторизованы');
+          return;
+        }
+
+        // Обновляем категорию
+        await storage.updateDailyTransaction(transactionId, { category });
+        
+        bot.sendMessage(chatId, `✅ Категория транзакции #${transactionId} изменена на "${category}"`);
+
+        logger.info('Transaction category updated via Telegram', {
+          userId: appUserId,
+          transactionId,
+          newCategory: category
+        });
+      }
+    } catch (error) {
+      logger.error('Error handling callback query', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при обработке действия');
     }
   });
 
