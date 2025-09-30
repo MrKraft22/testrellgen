@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema, insertWalletSchema, updateWalletSchema, insertCalibrationSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 import { notificationService } from "./notification-service";
 import { ocrService } from "./ocr-service";
@@ -3334,6 +3334,181 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
 
     res.json({ success: true, message: "Статистика обучения обновлена" });
+  }));
+
+  // ====================== WALLET ROUTES ======================
+  
+  // Get all wallets for the current partner
+  app.get("/api/wallets", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const wallets = await storage.getWallets(partner.id);
+    
+    // Security: Audit wallets access
+    logger.audit({
+      eventType: 'WALLETS_ACCESSED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'wallets',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        walletsCount: wallets.length 
+      }
+    });
+
+    res.json({ wallets });
+  }));
+
+  // Create a new wallet
+  app.post("/api/wallets", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const couple = await storage.getCoupleByPartnerId(partner.id);
+
+    // Validate request body
+    const validatedWallet = insertWalletSchema.parse(req.body);
+
+    const wallet = await storage.createWallet({
+      ...validatedWallet,
+      partnerId: partner.id,
+      coupleId: couple?.id ?? null,
+    });
+
+    // Security: Audit wallet creation
+    logger.audit({
+      eventType: 'WALLET_CREATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'wallet',
+      risk: 'MEDIUM',
+      metadata: { 
+        partnerId: partner.id,
+        walletId: wallet.id,
+        walletName: wallet.name,
+        currency: wallet.currency,
+        balance: wallet.balance
+      }
+    });
+
+    res.json({ wallet });
+  }));
+
+  // Update a wallet
+  app.patch("/api/wallets/:id", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const walletId = parseInt(req.params.id);
+    
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Verify wallet ownership
+    const existingWallet = await storage.getWallet(walletId);
+    if (!existingWallet) {
+      throw createError("Кошелек не найден", 404, "WALLET_NOT_FOUND");
+    }
+
+    if (existingWallet.partnerId !== partner.id) {
+      throw createError("Доступ к кошельку запрещен", 403, "WALLET_ACCESS_DENIED");
+    }
+
+    // Validate request body
+    const validatedWallet = updateWalletSchema.parse(req.body);
+
+    const wallet = await storage.updateWallet(walletId, validatedWallet);
+
+    // Security: Audit wallet update
+    logger.audit({
+      eventType: 'WALLET_UPDATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'wallet',
+      risk: 'MEDIUM',
+      metadata: { 
+        partnerId: partner.id,
+        walletId: walletId,
+        changes: Object.keys(validatedWallet)
+      }
+    });
+
+    res.json({ wallet });
+  }));
+
+  // Delete a wallet
+  app.delete("/api/wallets/:id", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const walletId = parseInt(req.params.id);
+    
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Security: Verify wallet ownership
+    const existingWallet = await storage.getWallet(walletId);
+    if (!existingWallet) {
+      throw createError("Кошелек не найден", 404, "WALLET_NOT_FOUND");
+    }
+
+    if (existingWallet.partnerId !== partner.id) {
+      throw createError("Доступ к кошельку запрещен", 403, "WALLET_ACCESS_DENIED");
+    }
+
+    await storage.deleteWallet(walletId);
+
+    // Security: Audit wallet deletion
+    logger.audit({
+      eventType: 'WALLET_DELETED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'wallet',
+      risk: 'HIGH',
+      metadata: { 
+        partnerId: partner.id,
+        walletId: walletId,
+        walletName: existingWallet.name
+      }
+    });
+
+    res.json({ success: true, message: "Кошелек удален" });
   }));
 
   // Централизованный error handler (должен быть последним middleware)

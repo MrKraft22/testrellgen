@@ -62,6 +62,15 @@ import {
   type InsertUserCategoryStats,
   type UpdateUserCategoryStats,
   type CategoryWithRules,
+  wallets,
+  calibrations,
+  type Wallet,
+  type InsertWallet,
+  type UpdateWallet,
+  type WalletCreatePayload,
+  type Calibration,
+  type InsertCalibration,
+  type UpdateCalibration,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -236,6 +245,19 @@ export interface IStorage {
   
   // System categories operations
   initializeSystemCategories(partnerId: number, coupleId?: number): Promise<void>;
+  
+  // Wallet operations
+  getWallets(partnerId: number): Promise<Wallet[]>;
+  getWallet(id: number): Promise<Wallet | undefined>;
+  createWallet(data: WalletCreatePayload): Promise<Wallet>;
+  updateWallet(id: number, data: UpdateWallet): Promise<Wallet | undefined>;
+  deleteWallet(id: number): Promise<void>;
+  
+  // Calibration operations
+  getCalibrations(partnerId: number): Promise<Calibration[]>;
+  getCalibration(id: number): Promise<Calibration | undefined>;
+  createCalibration(data: InsertCalibration): Promise<Calibration>;
+  getSystemCategory(name: string): Promise<Category | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1765,6 +1787,134 @@ export class DatabaseStorage implements IStorage {
         isActive: true
       });
     }
+  }
+
+  // ====================== WALLET OPERATIONS ======================
+  async getWallets(partnerId: number): Promise<Wallet[]> {
+    return await db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.partnerId, partnerId))
+      .orderBy(desc(wallets.createdAt));
+  }
+
+  async getWallet(id: number): Promise<Wallet | undefined> {
+    const [wallet] = await db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.id, id));
+    return wallet || undefined;
+  }
+
+  async createWallet(data: WalletCreatePayload): Promise<Wallet> {
+    // Convert balance to USD using current exchange rate
+    const balanceUsd = await this.convertToUSD(
+      parseFloat(data.balance),
+      data.currency
+    );
+
+    // Explicitly type the insert payload
+    const walletData: typeof wallets.$inferInsert = {
+      ...data,
+      balanceUsd: balanceUsd.toString(),
+      updatedAt: new Date(),
+    };
+
+    const [wallet] = await db
+      .insert(wallets)
+      .values(walletData)
+      .returning();
+    return wallet;
+  }
+
+  async updateWallet(id: number, data: UpdateWallet): Promise<Wallet | undefined> {
+    // If balance or currency changed, recalculate balanceUsd
+    let balanceUsd: string | undefined;
+    if (data.balance || data.currency) {
+      const wallet = await this.getWallet(id);
+      if (!wallet) return undefined;
+      
+      const balance = data.balance ? parseFloat(data.balance) : parseFloat(wallet.balance);
+      const currency = data.currency || wallet.currency;
+      
+      const converted = await this.convertToUSD(balance, currency);
+      balanceUsd = converted.toString();
+    }
+
+    const [updatedWallet] = await db
+      .update(wallets)
+      .set({
+        ...data,
+        ...(balanceUsd && { balanceUsd }),
+        updatedAt: new Date(),
+      })
+      .where(eq(wallets.id, id))
+      .returning();
+    
+    return updatedWallet || undefined;
+  }
+
+  async deleteWallet(id: number): Promise<void> {
+    await db.delete(wallets).where(eq(wallets.id, id));
+  }
+
+  // ====================== CALIBRATION OPERATIONS ======================
+  async getCalibrations(partnerId: number): Promise<Calibration[]> {
+    return await db
+      .select()
+      .from(calibrations)
+      .where(eq(calibrations.partnerId, partnerId))
+      .orderBy(desc(calibrations.date));
+  }
+
+  async getCalibration(id: number): Promise<Calibration | undefined> {
+    const [calibration] = await db
+      .select()
+      .from(calibrations)
+      .where(eq(calibrations.id, id));
+    return calibration || undefined;
+  }
+
+  async createCalibration(data: InsertCalibration): Promise<Calibration> {
+    // Calculate difference
+    const actualBalance = parseFloat(data.actualBalance);
+    const expectedBalance = parseFloat(data.expectedBalance);
+    const difference = (actualBalance - expectedBalance).toFixed(2);
+
+    const [calibration] = await db
+      .insert(calibrations)
+      .values({
+        ...data,
+        difference,
+        updatedAt: new Date(),
+      })
+      .returning();
+    
+    return calibration;
+  }
+
+  async getSystemCategory(name: string): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(
+        and(
+          eq(categories.name, name),
+          eq(categories.isSystem, true)
+        )
+      );
+    return category || undefined;
+  }
+
+  // Helper method for currency conversion
+  private async convertToUSD(amount: number, currency: string): Promise<number> {
+    if (currency === 'USD') {
+      return amount;
+    }
+    
+    // RUB to USD conversion
+    const { convertRubToUsd } = await import('./currency-service');
+    return await convertRubToUsd(amount);
   }
 }
 

@@ -770,6 +770,8 @@ export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
 // Wallets & Calibrations Insert Schemas
 export const insertWalletSchema = createInsertSchema(wallets).omit({
   id: true,
+  partnerId: true, // Set by server
+  coupleId: true, // Set by server
   createdAt: true,
   updatedAt: true,
   balanceUsd: true, // Calculated automatically
@@ -894,6 +896,7 @@ export type UpdateBudgetLimit = z.infer<typeof updateBudgetLimitSchema>;
 export type Wallet = typeof wallets.$inferSelect;
 export type InsertWallet = z.infer<typeof insertWalletSchema>;
 export type UpdateWallet = z.infer<typeof updateWalletSchema>;
+export type WalletCreatePayload = z.infer<typeof insertWalletSchema> & { partnerId: number; coupleId: number | null };
 
 export type Calibration = typeof calibrations.$inferSelect;
 export type InsertCalibration = z.infer<typeof insertCalibrationSchema>;
