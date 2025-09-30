@@ -6,6 +6,16 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### September 30, 2025 - Capital Growth Chart with Interpolation (Complete)
+- ✅ Created capital-growth-chart component with Recharts LineChart integration
+- ✅ Implemented calibration data aggregation by date with total balance summation
+- ✅ Added linear interpolation between calibration points for smooth daily progression
+- ✅ Differentiated calibration points (larger markers) from interpolated points (smaller markers)
+- ✅ Implemented trend indicators with percentage and absolute value changes
+- ✅ Added responsive tooltip with calibration vs calculated value labels
+- ✅ Integrated chart into dashboard after TrendCharts section
+- ✅ Conditional rendering based on partner existence
+
 ### September 30, 2025 - Tier System & Recurring Transactions (Complete)
 - ✅ Implemented tiered application model: Basic (individual) and Advanced (couples) tiers
 - ✅ Added tier field to user_settings with CHECK constraint validation
