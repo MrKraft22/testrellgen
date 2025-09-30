@@ -780,7 +780,7 @@ export const insertWalletSchema = createInsertSchema(wallets).omit({
 }).extend({
   name: z.string().min(1, "Введите название кошелька").max(100, "Максимум 100 символов"),
   type: z.enum(["card", "crypto", "cash"], { message: "Выберите тип кошелька" }).default("card"),
-  currency: z.enum(["USD", "RUB"], { message: "Выберите валюту" }).default("USD"),
+  currency: z.enum(["USD", "RUB", "IDR"], { message: "Выберите валюту" }).default("USD"),
   balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
 });
 
@@ -794,7 +794,7 @@ export const insertCalibrationSchema = createInsertSchema(calibrations).omit({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Формат даты: YYYY-MM-DD"),
   actualBalance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
   expectedBalance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
-  currency: z.enum(["USD", "RUB"], { message: "Выберите валюту" }).default("USD"),
+  currency: z.enum(["USD", "RUB", "IDR"], { message: "Выберите валюту" }).default("USD"),
   notes: z.string().optional(),
 });
 

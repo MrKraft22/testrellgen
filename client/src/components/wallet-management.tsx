@@ -135,7 +135,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
     editForm.reset({
       name: wallet.name,
       type: wallet.type as "card" | "crypto" | "cash",
-      currency: wallet.currency as "USD" | "RUB",
+      currency: wallet.currency as any, // Type will be inferred from schema
       balance: wallet.balance,
     });
     setIsEditDialogOpen(true);
@@ -290,6 +290,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                         <SelectContent>
                           <SelectItem value="RUB">₽ Рубли (RUB)</SelectItem>
                           <SelectItem value="USD">$ Доллары (USD)</SelectItem>
+                          <SelectItem value="IDR">Rp Рупии (IDR)</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -358,7 +359,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                   <div>
                     <p className="text-sm text-gray-600 dark:text-gray-400">Баланс</p>
                     <p className="text-2xl font-bold">
-                      {wallet.currency === "RUB" ? "₽" : "$"} {parseFloat(wallet.balance).toFixed(2)}
+                      {wallet.currency === "RUB" ? "₽" : wallet.currency === "IDR" ? "Rp" : "$"} {parseFloat(wallet.balance).toFixed(2)}
                     </p>
                   </div>
                   <div>
@@ -461,6 +462,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                       <SelectContent>
                         <SelectItem value="RUB">₽ Рубли (RUB)</SelectItem>
                         <SelectItem value="USD">$ Доллары (USD)</SelectItem>
+                        <SelectItem value="IDR">Rp Рупии (IDR)</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
