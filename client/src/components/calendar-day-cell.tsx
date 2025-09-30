@@ -46,12 +46,23 @@ export default function CalendarDayCell({
   onDayClick,
   onAddTransaction
 }: CalendarDayCellProps) {
-  // Рассчитываем суммы
-  const incomeTransactions = transactions.filter(t => t.type === 'income');
-  const expenseTransactions = transactions.filter(t => t.type === 'expense');
+  // Разделяем транзакции на реальные и планируемые
+  const realTransactions = transactions.filter(t => !(t as any).isPlanned);
+  const plannedTransactions = transactions.filter(t => (t as any).isPlanned);
+  const hasPlanned = plannedTransactions.length > 0;
+  const hasReal = realTransactions.length > 0;
+  
+  // Рассчитываем суммы для реальных транзакций
+  const incomeTransactions = realTransactions.filter(t => t.type === 'income');
+  const expenseTransactions = realTransactions.filter(t => t.type === 'expense');
   
   const totalIncome = incomeTransactions.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
   const totalExpense = expenseTransactions.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
+  
+  // Рассчитываем суммы для планируемых транзакций
+  const plannedIncome = plannedTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
+  const plannedExpense = plannedTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0);
+  
   const balance = totalIncome - totalExpense;
   
   const day = formatDay(date);
@@ -65,7 +76,8 @@ export default function CalendarDayCell({
         ${!isCurrentMonth ? 'opacity-40 bg-gray-50/50 dark:bg-gray-900/20' : ''}
         ${isToday ? 'ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/20' : ''}
         ${isWeekend && isCurrentMonth ? 'bg-orange-50/30 dark:bg-orange-950/10' : ''}
-        ${hasTransactions ? 'border-green-200 dark:border-green-800' : ''}
+        ${hasReal ? 'border-green-200 dark:border-green-800' : ''}
+        ${hasPlanned && !hasReal ? 'border-dashed border-purple-300 dark:border-purple-700 bg-purple-50/20 dark:bg-purple-950/10' : ''}
       `}
       onClick={() => onDayClick(date)}
       data-testid={`calendar-day-${date}`}
@@ -86,13 +98,18 @@ export default function CalendarDayCell({
               Сегодня
             </Badge>
           )}
+          {hasPlanned && !isToday && (
+            <Badge variant="outline" className="text-xs px-1 py-0 border-purple-300 text-purple-600 dark:border-purple-700 dark:text-purple-400">
+              План
+            </Badge>
+          )}
         </div>
 
         {/* Средняя часть - суммы */}
         <div className="flex-1 flex flex-col justify-center space-y-1">
           {hasTransactions ? (
             <>
-              {/* Доходы */}
+              {/* Реальные доходы */}
               {totalIncome > 0 && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-green-600 dark:text-green-400">+{formatAmount(totalIncome)}</span>
@@ -100,11 +117,27 @@ export default function CalendarDayCell({
                 </div>
               )}
               
-              {/* Расходы */}
+              {/* Реальные расходы */}
               {totalExpense > 0 && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-red-600 dark:text-red-400">-{formatAmount(totalExpense)}</span>
                   <span className="text-red-500 text-xs">$</span>
+                </div>
+              )}
+
+              {/* Планируемые доходы */}
+              {plannedIncome > 0 && (
+                <div className="flex items-center justify-between text-xs opacity-60">
+                  <span className="text-purple-600 dark:text-purple-400">+{formatAmount(plannedIncome)}</span>
+                  <span className="text-purple-500 text-xs">$ план</span>
+                </div>
+              )}
+              
+              {/* Планируемые расходы */}
+              {plannedExpense > 0 && (
+                <div className="flex items-center justify-between text-xs opacity-60">
+                  <span className="text-purple-600 dark:text-purple-400">-{formatAmount(plannedExpense)}</span>
+                  <span className="text-purple-500 text-xs">$ план</span>
                 </div>
               )}
             </>

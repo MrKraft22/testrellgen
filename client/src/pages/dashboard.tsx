@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo, useCallback } from "react";
-import { Plus, Users, Target, TrendingUp, Calendar, UserPlus } from "lucide-react";
+import { Plus, Users, Target, TrendingUp, Calendar, UserPlus, ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import { Link } from "wouter";
 import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
@@ -26,6 +26,15 @@ export default function Dashboard() {
   const [editPartnerDialogOpen, setEditPartnerDialogOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
 
+  // State для фильтра периодов
+  const [periodType, setPeriodType] = useState<'month' | 'custom' | 'all'>('month');
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+
   // Onboarding hooks
   const { user } = useAuth();
   const {
@@ -40,11 +49,76 @@ export default function Dashboard() {
     queryKey: ["/api/partners"],
   });
 
+  // Вычисляем диапазон дат на основе выбранного периода (timezone-safe)
+  const dateRange = useMemo(() => {
+    const formatDate = (date: Date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    if (periodType === 'all') {
+      return { startDate: '2020-01-01', endDate: formatDate(new Date()) };
+    } else if (periodType === 'custom') {
+      return { startDate: customStartDate, endDate: customEndDate };
+    } else {
+      // month
+      const [year, month] = selectedMonth.split('-').map(Number);
+      const firstDay = new Date(year, month - 1, 1);
+      const lastDay = new Date(year, month, 0);
+      return {
+        startDate: formatDate(firstDay),
+        endDate: formatDate(lastDay)
+      };
+    }
+  }, [periodType, selectedMonth, customStartDate, customEndDate]);
+
   // 🚀 OPTIMIZATION: Memoize partner finding to prevent searching on every render
   const { partnerA, partnerB } = useMemo(() => ({
     partnerA: partners.find(p => p.color === "blue"),
     partnerB: partners.find(p => p.color === "pink")
   }), [partners]);
+
+  // Загружаем транзакции для Partner A
+  const { data: transactionsA = [] } = useQuery<any[]>({
+    queryKey: partnerA ? [`/api/partners/${partnerA.id}/transactions?startDate=${dateRange.startDate}&endDate=${dateRange.endDate}`] : ['no-partner-a'],
+    enabled: !!partnerA && !!dateRange.startDate && !!dateRange.endDate
+  });
+
+  // Загружаем транзакции для Partner B
+  const { data: transactionsB = [] } = useQuery<any[]>({
+    queryKey: partnerB ? [`/api/partners/${partnerB.id}/transactions?startDate=${dateRange.startDate}&endDate=${dateRange.endDate}`] : ['no-partner-b'],
+    enabled: !!partnerB && !!dateRange.startDate && !!dateRange.endDate
+  });
+
+  // Вычисляем метрики из транзакций
+  const metricsFromTransactions = useMemo(() => {
+    const calculateMetrics = (transactions: any[]) => {
+      const income = transactions
+        .filter(t => t.type === 'income')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      
+      const expenses = transactions
+        .filter(t => t.type === 'expense')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      
+      return { income, expenses, freeCapital: income - expenses };
+    };
+
+    const metricsA = partnerA ? calculateMetrics(transactionsA) : { income: 0, expenses: 0, freeCapital: 0 };
+    const metricsB = partnerB ? calculateMetrics(transactionsB) : { income: 0, expenses: 0, freeCapital: 0 };
+
+    return {
+      partnerA: metricsA,
+      partnerB: metricsB,
+      combined: {
+        income: metricsA.income + metricsB.income,
+        expenses: metricsA.expenses + metricsB.expenses,
+        freeCapital: metricsA.freeCapital + metricsB.freeCapital
+      }
+    };
+  }, [transactionsA, transactionsB, partnerA, partnerB]);
 
   // 🚀 OPTIMIZATION: Memoize calculateFreeCapital function 
   const calculateFreeCapital = useCallback((partner: Partner) => {
@@ -151,6 +225,60 @@ export default function Dashboard() {
               </Link>
             </div>
           </div>
+
+          {/* Period Filter */}
+          <div className="mt-4 flex items-center justify-between border-t pt-4">
+            <div className="flex items-center space-x-2">
+              {periodType === 'month' && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const [year, month] = selectedMonth.split('-').map(Number);
+                      const prevDate = new Date(year, month - 2, 1);
+                      setSelectedMonth(`${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`);
+                    }}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-lg font-semibold min-w-[200px] text-center">
+                    {new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const [year, month] = selectedMonth.split('-').map(Number);
+                      const nextDate = new Date(year, month, 1);
+                      setSelectedMonth(`${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`);
+                    }}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
+              {periodType === 'all' && (
+                <span className="text-lg font-semibold">За всё время</span>
+              )}
+            </div>
+            <div className="flex items-center space-x-2">
+              <Button
+                variant={periodType === 'month' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setPeriodType('month')}
+              >
+                Месяц
+              </Button>
+              <Button
+                variant={periodType === 'all' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setPeriodType('all')}
+              >
+                Всё время
+              </Button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -193,18 +321,125 @@ export default function Dashboard() {
 
         {/* Partners Section */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          <PartnerCard
-            partner={partnerA || null}
-            partnerType="A"
-            onInvite={() => handleInvitePartner("A")}
-            onSettings={() => partnerA && handleEditPartner(partnerA)}
-          />
-          <PartnerCard
-            partner={partnerB || null}
-            partnerType="B"
-            onInvite={() => handleInvitePartner("B")}
-            onSettings={() => partnerB && handleEditPartner(partnerB)}
-          />
+          {/* Partner A */}
+          {partnerA ? (
+            <Card>
+              <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
+                      <span className="text-white font-bold text-lg">
+                        {partnerA.name[0].toUpperCase()}
+                      </span>
+                    </div>
+                    <div>
+                      <h2 className="text-white font-semibold text-lg">{partnerA.name}</h2>
+                      <Badge variant="secondary" className="bg-white/20 text-white border-white/30">
+                        Partner A
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="text-white/80 hover:text-white hover:bg-white/10"
+                    onClick={() => handleEditPartner(partnerA)}
+                  >
+                    <Settings className="w-5 h-5" />
+                  </Button>
+                </div>
+              </div>
+              <CardContent className="p-6">
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div>
+                    <p className="text-2xl font-bold text-green-600">
+                      ${metricsFromTransactions.partnerA.income.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Income</p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold text-red-600">
+                      ${metricsFromTransactions.partnerA.expenses.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Expenses</p>
+                  </div>
+                  <div>
+                    <p className={`text-2xl font-bold ${metricsFromTransactions.partnerA.freeCapital >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                      ${metricsFromTransactions.partnerA.freeCapital.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Free Capital</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <PartnerCard
+              partner={null}
+              partnerType="A"
+              onInvite={() => handleInvitePartner("A")}
+              onSettings={() => {}}
+            />
+          )}
+
+          {/* Partner B */}
+          {partnerB ? (
+            <Card>
+              <div className="bg-gradient-to-r from-pink-600 to-pink-700 px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
+                      <span className="text-white font-bold text-lg">
+                        {partnerB.name[0].toUpperCase()}
+                      </span>
+                    </div>
+                    <div>
+                      <h2 className="text-white font-semibold text-lg">{partnerB.name}</h2>
+                      <Badge variant="secondary" className="bg-white/20 text-white border-white/30">
+                        Partner B
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="text-white/80 hover:text-white hover:bg-white/10"
+                    onClick={() => handleEditPartner(partnerB)}
+                  >
+                    <Settings className="w-5 h-5" />
+                  </Button>
+                </div>
+              </div>
+              <CardContent className="p-6">
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div>
+                    <p className="text-2xl font-bold text-green-600">
+                      ${metricsFromTransactions.partnerB.income.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Income</p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold text-red-600">
+                      ${metricsFromTransactions.partnerB.expenses.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Expenses</p>
+                  </div>
+                  <div>
+                    <p className={`text-2xl font-bold ${metricsFromTransactions.partnerB.freeCapital >= 0 ? 'text-pink-600' : 'text-red-600'}`}>
+                      ${metricsFromTransactions.partnerB.freeCapital.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Free Capital</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <PartnerCard
+              partner={null}
+              partnerType="B"
+              onInvite={() => handleInvitePartner("B")}
+              onSettings={() => {}}
+            />
+          )}
         </div>
 
         {/* Combined Statistics */}
@@ -225,9 +460,9 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right">
                     <p className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-pink-600 bg-clip-text text-transparent">
-                      ${Math.abs(combinedFreeCapital).toLocaleString()}
+                      ${Math.abs(metricsFromTransactions.combined.freeCapital).toLocaleString()}
                     </p>
-                    {combinedFreeCapital < 0 && (
+                    {metricsFromTransactions.combined.freeCapital < 0 && (
                       <p className="text-sm text-red-500">Deficit</p>
                     )}
                   </div>
@@ -247,9 +482,13 @@ export default function Dashboard() {
                     <p className="text-sm text-gray-600">Monthly efficiency</p>
                   </div>
                 </div>
-                <p className="text-3xl font-bold text-green-600">{savingsRate}%</p>
+                <p className="text-3xl font-bold text-green-600">
+                  {metricsFromTransactions.combined.income > 0 
+                    ? ((metricsFromTransactions.combined.freeCapital / metricsFromTransactions.combined.income) * 100).toFixed(1)
+                    : "0.0"}%
+                </p>
                 <p className="text-sm text-gray-500 mt-1">
-                  ${Math.abs(combinedFreeCapital).toLocaleString()} of ${totalIncome.toLocaleString()}
+                  ${Math.abs(metricsFromTransactions.combined.freeCapital).toLocaleString()} of ${metricsFromTransactions.combined.income.toLocaleString()}
                 </p>
               </CardContent>
             </Card>
@@ -267,7 +506,7 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <p className="text-3xl font-bold text-purple-600">
-                  {combinedFreeCapital >= 0 ? "Surplus" : "Deficit"}
+                  {metricsFromTransactions.combined.freeCapital >= 0 ? "Surplus" : "Deficit"}
                 </p>
                 <p className="text-sm text-gray-500 mt-1">
                   Monthly financial position

@@ -27,6 +27,7 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 
 ### Feature Specifications
 - **Partner Budget Management**: Tracking of individual income (active, passive, investments), categorized expenses (basic, personal, investments), real-time free capital calculation, and a partner invitation system with crypto-generated tokens. Includes full CRUD operations for partners.
+- **Dashboard with Period Filtering**: Transaction-based metrics calculation with period filters (current month, all time) and month navigation. Real-time calculation of income, expenses, and free capital from actual transactions instead of static partner fields.
 - **Shared Goals System**: Collaborative goal setting with target dates, budgets, itemized expense breakdowns, and individual contribution tracking per goal item.
 - **Currency Conversion**: Multi-currency support (Rubles to Dollars) with real-time exchange rates from ExchangeRate-API, hourly caching, and fallback mechanisms. All amounts are displayed in USD.
 - **Security**: Enterprise-grade security with comprehensive user→partner→couple→goal validation, `coupleId` foreign key for ownership tracking, multi-layer authorization, audit logging, rate limiting, and enhanced token security.

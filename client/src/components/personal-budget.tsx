@@ -40,6 +40,64 @@ const getMonthDateRange = (monthString: string) => {
   };
 };
 
+// Функция для генерации будущих дат из recurring транзакций
+const generatePlannedTransactions = (
+  recurringTransactions: any[], 
+  startDate: string, 
+  endDate: string
+): DailyTransaction[] => {
+  const planned: DailyTransaction[] = [];
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  recurringTransactions.forEach(recurring => {
+    if (!recurring.isActive) return;
+
+    const recStartDate = new Date(recurring.startDate);
+    const recEndDate = recurring.endDate ? new Date(recurring.endDate) : null;
+    
+    // Начинаем с nextOccurrence или startDate
+    let current = new Date(recurring.nextOccurrence || recurring.startDate);
+
+    // Генерируем даты в пределах диапазона
+    while (current <= end) {
+      // Проверяем что дата попадает в диапазон и не раньше startDate
+      if (current >= start && current >= recStartDate) {
+        // Проверяем endDate recurring транзакции
+        if (!recEndDate || current <= recEndDate) {
+          planned.push({
+            id: `planned-${recurring.id}-${current.toISOString().split('T')[0]}` as any,
+            partnerId: recurring.partnerId,
+            date: current.toISOString().split('T')[0],
+            type: recurring.category === 'income' ? 'income' : 'expense',
+            amount: recurring.amount,
+            description: recurring.title,
+            category: recurring.category,
+            status: 'pending' as any,
+            isPlanned: true as any, // Флаг для визуального различия
+            recurringId: recurring.id as any,
+          } as any);
+        }
+      }
+
+      // Переходим к следующей дате в зависимости от типа повторения
+      if (recurring.type === 'daily') {
+        current.setDate(current.getDate() + recurring.frequency);
+      } else if (recurring.type === 'weekly') {
+        current.setDate(current.getDate() + (7 * recurring.frequency));
+      } else if (recurring.type === 'monthly') {
+        current.setMonth(current.getMonth() + recurring.frequency);
+      } else if (recurring.type === 'yearly') {
+        current.setFullYear(current.getFullYear() + recurring.frequency);
+      } else {
+        break; // Неизвестный тип
+      }
+    }
+  });
+
+  return planned;
+};
+
 export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const today = new Date();
@@ -67,6 +125,21 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const { data: transactions = [], isLoading } = useQuery<DailyTransaction[]>({
     queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`],
   });
+
+  // Загружаем recurring транзакции для генерации планируемых дат
+  const { data: recurringTransactions = [] } = useQuery<any[]>({
+    queryKey: ['/api/planning/recurring-transactions'],
+  });
+
+  // Генерируем планируемые транзакции из recurring для отображения в календаре
+  const plannedTransactions = generatePlannedTransactions(
+    recurringTransactions.filter(r => r.partnerId === partner.id),
+    startDate,
+    endDate
+  );
+
+  // Объединяем реальные и планируемые транзакции
+  const allTransactions = [...transactions, ...plannedTransactions];
 
   // Мутация для создания новой транзакции
   const createTransactionMutation = useMutation({
@@ -279,7 +352,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     }
   };
 
-  // Получаем транзакции на сегодня
+  // Получаем транзакции на сегодня (только реальные, без планируемых)
   const today = new Date().toISOString().split('T')[0];
   const todayTransactions = transactions.filter(t => t.date === today);
 
@@ -316,7 +389,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
           {viewType === 'list' ? (
             <CalendarTimeline
               partner={partner}
-              transactions={transactions}
+              transactions={allTransactions}
               selectedMonth={selectedMonth}
               onAddTransaction={handleAddTransaction}
               onEditTransaction={handleEditTransaction}
@@ -328,7 +401,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
           ) : (
             <CalendarGridView
               partner={partner}
-              transactions={transactions}
+              transactions={allTransactions}
               selectedMonth={selectedMonth}
               onMonthChange={handleMonthChange}
               onDayClick={handleDayClick}
