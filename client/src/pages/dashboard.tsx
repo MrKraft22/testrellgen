@@ -5,6 +5,7 @@ import { Link } from "wouter";
 import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
 import TrendChart from "@/components/trend-chart";
+import { CapitalGrowthChart } from "@/components/capital-growth-chart";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
 import EditPartnerDialog from "@/components/edit-partner-dialog";
@@ -599,6 +600,13 @@ export default function Dashboard() {
                 className="h-full"
               />
             )}
+          </div>
+        )}
+
+        {/* Capital Growth Chart */}
+        {(partnerA || partnerB) && (
+          <div className="mb-8">
+            <CapitalGrowthChart />
           </div>
         )}
 

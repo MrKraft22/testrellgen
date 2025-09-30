@@ -6,6 +6,22 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### September 30, 2025 - Tier System & Recurring Transactions (Complete)
+- ✅ Implemented tiered application model: Basic (individual) and Advanced (couples) tiers
+- ✅ Added tier field to user_settings with CHECK constraint validation
+- ✅ Created tier switcher UI in header navigation with blue (Basic) / purple (Advanced) states
+- ✅ Implemented proper cache invalidation and toast feedback for tier changes
+- ✅ Hidden all partner functionality (invites, shared goals, partner management) in Basic tier
+- ✅ Added tier-specific welcome cards on dashboard with upgrade prompts
+- ✅ Created recurring_transactions database table with partner scoping and tier tracking
+- ✅ Implemented full CRUD API endpoints (/api/recurring-transactions) with authentication
+- ✅ Built comprehensive recurring transactions management page at /planning/recurring
+- ✅ Added partner-aware transaction filtering and grouping by partner
+- ✅ Implemented transaction type filtering (income/expense/investment)
+- ✅ Added complete data-testid instrumentation for testing
+- ✅ Fixed partner context handling: creation uses first partner, editing uses correct transaction partner
+- ✅ Enhanced security review: proper ownership validation and mutation handling
+
 ### September 30, 2025 - Wallet Management System (Complete)
 - ✅ Created database schema for wallets and calibrations tables with coupleId for couple-scoped access
 - ✅ Added system category "Неучтённые расходы" for unaccounted expenses tracking
@@ -64,10 +80,11 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
   - **Testing**: 100% test success rate (14/14 parser tests passing)
 
 ### System Design Choices
-- **Database Schema**: Six main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, and `Calibrations`.
-- **Data Flow**: User input for financial data, real-time calculations (free capital, savings), collaborative goal creation, contribution tracking, progress monitoring, and wallet calibration workflow.
+- **Database Schema**: Seven main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, `Calibrations`, and `Recurring Transactions`.
+- **Data Flow**: User input for financial data, real-time calculations (free capital, savings), collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, and automated recurring transaction processing.
 - **Modularity**: Refactored Telegram bot parser into modular components (config, parser, bot integration) for maintainability and testability.
 - **System Categories**: Support for global system categories (partner_id is null) with CHECK constraints to prevent deletion/modification.
+- **Tier System**: Two-tier model (Basic/Advanced) with UI-level access control, backend validation, and tier-specific features.
 
 ## External Dependencies
 
