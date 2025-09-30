@@ -521,8 +521,13 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     if (text === '💰 Добавить доход') {
       const helpText = `💰 Как добавить доход:
 
-Сейчас доходы добавляются через веб-приложение.
-Скоро добавим возможность добавлять их и в Telegram боте! 🚀`;
+Просто напишите сообщение с префиксом "доход" или "income":
+• "доход зарплата 50000₽" → 50000₽ зарплаты на сегодня
+• "income salary $2000 вчера" → $2000 зарплаты на вчера
+• "доход фриланс 30000₽ 25.09" → 30000₽ фриланса на 25 сентября
+
+🎙️ Голосовые сообщения тоже поддерживаются!
+📝 Просто скажите: "Доход зарплата пятьдесят тысяч рублей"`;
       
       bot.sendMessage(chatId, helpText);
       return;
@@ -616,9 +621,21 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       return;
     }
 
-    // Обрабатываем обычные текстовые сообщения как расходы
+    // Обрабатываем обычные текстовые сообщения
     if (text) {
-      await processExpenseMessage(chatId, userId, text);
+      // Проверяем, является ли это доходом
+      const lowerText = text.toLowerCase().trim();
+      const isIncome = lowerText.startsWith('доход ') || lowerText.startsWith('income ') || 
+                       lowerText.startsWith('доход:') || lowerText.startsWith('income:');
+      
+      if (isIncome) {
+        // Убираем префикс и обрабатываем как доход
+        const cleanedText = text.replace(/^(доход|income)[:\s]+/i, '').trim();
+        await processIncomeMessage(chatId, userId, cleanedText);
+      } else {
+        // Обрабатываем как расход
+        await processExpenseMessage(chatId, userId, text);
+      }
     }
   });
 
@@ -1044,6 +1061,140 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     
     // Более информативная обработка ошибок для пользователя
     let errorMessage = '❌ Ошибка при сохранении расхода. Попробуйте еще раз.';
+    
+    if (error instanceof Error) {
+      if (error.message.includes('validation')) {
+        errorMessage = '❌ Ошибка валидации данных. Проверьте корректность суммы и описания.';
+      } else if (error.message.includes('database') || error.message.includes('connect')) {
+        errorMessage = '❌ Проблема с базой данных. Попробуйте через несколько минут.';
+      } else if (error.message.includes('rate limit')) {
+        errorMessage = '❌ Слишком много запросов. Подождите немного и попробуйте снова.';
+      }
+    }
+    
+    bot.sendMessage(chatId, errorMessage);
+  }
+}
+
+// Обработка сообщения о доходе
+async function processIncomeMessage(chatId: number, telegramUserId: number, text: string, isVoice: boolean = false) {
+  try {
+    // Проверяем авторизацию пользователя
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен> для авторизации.');
+      return;
+    }
+    
+    // Получаем пользователя и его партнера
+    const user = await storage.getUser(appUserId);
+    if (!user) {
+      bot.sendMessage(chatId, '❌ Пользователь не найден. Повторите авторизацию командой /auth <токен>');
+      telegramUserMap.delete(telegramUserId);
+      return;
+    }
+    
+    const partner = await storage.getPartnerByUserId(appUserId);
+    if (!partner) {
+      bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
+      return;
+    }
+
+    // Парсим сообщение (используем ту же функцию парсинга)
+    const parsed = parseExpenseMessage(text);
+    
+    if (!parsed) {
+      const helpMessage = isVoice ? 
+        `❌ Не могу найти сумму в голосовом сообщении: "${text}"\n\nПопробуйте говорить четче, например: "Доход зарплата пятьдесят тысяч рублей" или "Income salary two thousand dollars"` :
+        `❌ Не могу понять сумму дохода.\n\nПопробуйте так:\n• "доход зарплата 50000₽"\n• "income salary $2000"\n• "доход фриланс тридцать тысяч рублей"`;
+      
+      bot.sendMessage(chatId, helpMessage);
+      return;
+    }
+
+    // Конвертируем сумму в доллары для хранения в базе
+    const originalAmount = parsed.amount;
+    const originalCurrency = parsed.currency;
+    let usdAmount: number;
+    let exchangeRate: number;
+
+    if (originalCurrency === 'USD') {
+      // Уже в долларах
+      usdAmount = originalAmount;
+      exchangeRate = 1.0;
+    } else {
+      // Конвертируем рубли в доллары
+      usdAmount = await convertRubToUsd(originalAmount);
+      const rateInfo = await getExchangeRateInfo();
+      exchangeRate = rateInfo.rate;
+    }
+
+    // Используем распознанную дату или fallback на сегодня
+    const transactionDate = parsed.date || new Date();
+    
+    // Создаем транзакцию с валютными метаданными (type: income)
+    const transactionData = {
+      partnerId: partner.id,
+      date: transactionDate.toISOString().split('T')[0], // YYYY-MM-DD
+      type: 'income' as const,
+      amount: usdAmount, // Всегда в USD для хранения
+      description: parsed.description,
+      category: null, // Доходы обычно без категорий
+      originalCurrency,
+      originalAmount: originalAmount,
+      exchangeRate: exchangeRate
+    };
+
+    const validatedData = insertDailyTransactionSchema.parse(transactionData);
+    const transaction = await storage.createDailyTransaction(validatedData);
+
+    // Имя партнера
+    const partnerName = partner.name;
+
+    // Подготавливаем сообщение с обеими валютами для удобства
+    let amountDisplay = '';
+    let conversionInfo = '';
+    
+    if (originalCurrency === 'USD') {
+      amountDisplay = `$${originalAmount.toLocaleString('en-US')}`;
+      // Показываем эквивалент в рублях для справки
+      const rubEquivalent = await convertUsdToRub(originalAmount);
+      conversionInfo = `\n💱 Курс: $1 = ${exchangeRate.toFixed(2)}₽ (≈${rubEquivalent.toLocaleString('ru-RU')}₽)`;
+    } else {
+      amountDisplay = `${originalAmount.toLocaleString('ru-RU')}₽`;
+      conversionInfo = `\n💱 Курс: $1 = ${exchangeRate.toFixed(2)}₽ (≈$${usdAmount.toFixed(2)})`;
+    }
+
+    // Отправляем подтверждение
+    const prefix = isVoice ? '🎙️ Голосовой доход добавлен!' : '✅ Доход добавлен!';
+    const confirmMessage = `${prefix}
+
+💰 Сумма: ${amountDisplay}
+📝 Описание: ${parsed.description}
+👤 Партнер: ${partnerName}
+📅 Дата: ${transactionDate.toLocaleDateString('ru-RU')}${conversionInfo}`;
+
+    // Добавляем inline кнопку для удаления (без категории для доходов)
+    const inlineKeyboard = {
+      inline_keyboard: [
+        [
+          { text: '❌ Удалить', callback_data: `delete_${transaction.id}` }
+        ]
+      ]
+    };
+
+    bot.sendMessage(chatId, confirmMessage, {
+      reply_markup: inlineKeyboard
+    });
+
+    logger.info(`Income added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}" on ${transactionDate.toISOString().split('T')[0]}`);
+
+  } catch (error) {
+    logger.error('Error processing income message', error instanceof Error ? error : new Error(String(error)));
+    
+    // Более информативная обработка ошибок для пользователя
+    let errorMessage = '❌ Ошибка при сохранении дохода. Попробуйте еще раз.';
     
     if (error instanceof Error) {
       if (error.message.includes('validation')) {
