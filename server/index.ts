@@ -6,6 +6,7 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { initializeTelegramBot } from "./telegram-bot";
 import { recurringScheduler } from "./recurring-scheduler";
+import { seedSystemCategories } from "./seed-system-categories";
 
 // Security: Extend session type for CSRF secret
 declare module 'express-session' {
@@ -156,8 +157,15 @@ app.use((req, res, next) => {
     port,
     host: "0.0.0.0",
     reusePort: true,
-  }, () => {
+  }, async () => {
     log(`serving on port ${port}`);
+    
+    // Инициализируем системные категории
+    try {
+      await seedSystemCategories();
+    } catch (error) {
+      console.error('❌ Failed to seed system categories:', error);
+    }
     
     // Запускаем Telegram бота только если есть токен
     if (process.env.TELEGRAM_BOT_TOKEN) {

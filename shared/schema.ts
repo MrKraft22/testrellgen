@@ -122,7 +122,7 @@ export const userSettings = pgTable("user_settings", {
 // User-defined categories with auto-detection rules
 export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }), // Nullable for system categories
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   name: varchar("name", { length: 50 }).notNull(),
   description: text("description"),
@@ -134,7 +134,10 @@ export const categories = pgTable("categories", {
   usageCount: integer("usage_count").default(0), // For popularity ranking
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  // System categories must have NULL partner_id, user categories must have partner_id
+  systemCategoryConstraint: sql`CHECK ((${table.isSystem} = true AND ${table.partnerId} IS NULL) OR (${table.isSystem} = false AND ${table.partnerId} IS NOT NULL))`,
+}));
 
 // Classification rules for automatic category detection
 export const categoryRules = pgTable("category_rules", {
