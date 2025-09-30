@@ -603,6 +603,12 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
 • 🎙️ Голосовые сообщения
 • 📸 Фото чеков
 
+💰 **Добавление доходов:**
+• "доход зарплата 50000₽" → на сегодня
+• "income salary $2000 вчера" → на вчерашнюю дату
+• "доход фриланс 30000₽ 25.09" → на 25 сентября
+• 🎙️ Голосовые: "Доход зарплата пятьдесят тысяч рублей"
+
 📅 **Поддерживаемые форматы дат:**
 • Относительные: "вчера", "позавчера", "в среду"
 • Абсолютные: "25.09", "1 октября", "25/09/2025"
@@ -690,7 +696,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
           ),
           model: 'whisper-1',
           language: 'ru', // Поддержка русского и английского
-          prompt: 'Транскрипция финансовых расходов: кофе, продукты, такси, рубли, доллары'
+          prompt: 'Транскрипция финансовых транзакций: доход, расход, зарплата, кофе, продукты, такси, рубли, доллары'
         });
 
         const transcribedText = transcription.text;
@@ -700,7 +706,19 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         });
 
         if (transcribedText) {
-          await processExpenseMessage(chatId, userId, transcribedText, true);
+          // Проверяем, является ли это доходом
+          const lowerText = transcribedText.toLowerCase().trim();
+          const isIncome = lowerText.startsWith('доход ') || lowerText.startsWith('income ') || 
+                           lowerText.startsWith('доход:') || lowerText.startsWith('income:');
+          
+          if (isIncome) {
+            // Убираем префикс и обрабатываем как доход
+            const cleanedText = transcribedText.replace(/^(доход|income)[:\s]+/i, '').trim();
+            await processIncomeMessage(chatId, userId, cleanedText, true);
+          } else {
+            // Обрабатываем как расход
+            await processExpenseMessage(chatId, userId, transcribedText, true);
+          }
         } else {
           bot.sendMessage(chatId, '❌ Не удалось распознать голос. Попробуйте еще раз четче.');
         }
