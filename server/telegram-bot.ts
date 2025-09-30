@@ -7,6 +7,7 @@ import { parseExpenseMessage, detectCategory, ParsedExpense } from './telegram-p
 import { Currency, ExpenseCategory } from './telegram-config';
 import { OcrService } from './ocr-service';
 import fs from 'fs/promises';
+import OpenAI from 'openai';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -90,6 +91,11 @@ export function initializeTelegramBot() {
   
   // Инициализируем OCR сервис
   const ocrService = new OcrService();
+  
+  // Инициализируем OpenAI клиент для распознавания голоса
+  const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY
+  });
   
   // Загружаем существующие связи пользователей с Telegram
   loadExistingTelegramUsers();
@@ -595,6 +601,13 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     if (!userId) return;
 
     try {
+      // Проверяем авторизацию
+      const appUserId = telegramUserMap.get(userId);
+      if (!appUserId) {
+        bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен>');
+        return;
+      }
+
       // Получаем информацию о файле
       const fileId = msg.voice?.file_id;
       if (!fileId) {
@@ -602,27 +615,60 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         return;
       }
 
-      bot.sendMessage(chatId, '🎧 Обрабатываю голосовое сообщение...');
+      bot.sendMessage(chatId, '🎧 Распознаю голосовое сообщение...');
       
-      // Пока используем заглушку для голосовых сообщений
-      // В будущем можно добавить интеграцию с speech-to-text сервисом
-      const mockTranscription = await processMockVoice();
+      // Получаем файл из Telegram
+      const file = await bot.getFile(fileId);
+      const filePath = file.file_path;
       
-      if (mockTranscription) {
-        await processExpenseMessage(chatId, userId, mockTranscription, true);
-      } else {
-        const helpMessage = `🎤 Автоматическое распознавание голоса временно недоступно.
+      if (!filePath) {
+        bot.sendMessage(chatId, '❌ Не удалось получить файл');
+        return;
+      }
 
-Пожалуйста, напишите расход текстом:
-• "кофе 200"  
-• "продукты 1500₽"
-• "такси пятьсот рублей"`;
-        
-        bot.sendMessage(chatId, helpMessage);
+      // Скачиваем файл
+      const fileUrl = `https://api.telegram.org/file/bot${token}/${filePath}`;
+      const response = await fetch(fileUrl);
+      const arrayBuffer = await response.arrayBuffer();
+      const audioBuffer = Buffer.from(arrayBuffer);
+
+      // Сохраняем временно как файл для Whisper API
+      const tempFilePath = `/tmp/voice_${Date.now()}.ogg`;
+      await fs.writeFile(tempFilePath, audioBuffer);
+
+      try {
+        // Распознаем голос с помощью Whisper API
+        const transcription = await openai.audio.transcriptions.create({
+          file: await fs.readFile(tempFilePath).then(buffer => 
+            new File([buffer], 'audio.ogg', { type: 'audio/ogg' })
+          ),
+          model: 'whisper-1',
+          language: 'ru', // Поддержка русского и английского
+          prompt: 'Транскрипция финансовых расходов: кофе, продукты, такси, рубли, доллары'
+        });
+
+        const transcribedText = transcription.text;
+        logger.info('Voice transcription successful', {
+          userId: appUserId,
+          text: transcribedText
+        });
+
+        if (transcribedText) {
+          await processExpenseMessage(chatId, userId, transcribedText, true);
+        } else {
+          bot.sendMessage(chatId, '❌ Не удалось распознать голос. Попробуйте еще раз четче.');
+        }
+      } finally {
+        // Удаляем временный файл
+        try {
+          await fs.unlink(tempFilePath);
+        } catch (error) {
+          logger.error('Error deleting temp voice file', error instanceof Error ? error : new Error(String(error)));
+        }
       }
     } catch (error) {
-      console.error('Error processing voice message:', error);
-      bot.sendMessage(chatId, '❌ Ошибка при обработке голосового сообщения');
+      logger.error('Error processing voice message', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при обработке голосового сообщения. Попробуйте еще раз или напишите текстом.');
     }
   });
 
@@ -847,26 +893,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
   startPolling();
   
   logger.info('Telegram bot is running and listening for messages');
-}
-
-// Заглушка для обработки голосовых сообщений
-async function processMockVoice(): Promise<string | null> {
-  // Имитируем случайные распознанные фразы для демонстрации с поддержкой валют
-  const mockPhrases = [
-    "кофе двести рублей",
-    "coffee five dollars",
-    "потратил триста на обед", 
-    "spent 15 dollars on lunch",
-    "купил продукты за полторы тысячи",
-    "bought groceries for 30 dollars",
-    "проезд пятьдесят рублей",
-    "taxi ride 8 dollars",
-    "заплатил восемьсот за ужин",
-    "dinner cost 25 dollars"
-  ];
-  
-  // Возвращаем случайную фразу для демонстрации
-  return mockPhrases[Math.floor(Math.random() * mockPhrases.length)];
 }
 
 // Обработка сообщения о расходе
