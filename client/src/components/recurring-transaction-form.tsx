@@ -57,7 +57,7 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
     } : {
       title: "",
       description: "",
-      amount: 0,
+      amount: "" as any,
       category: "expense" as const,
       type: "monthly" as const,
       frequency: 1,
@@ -223,7 +223,11 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
                           placeholder="0.00"
                           data-testid="input-amount"
                           {...field}
-                          onChange={(e) => field.onChange(Number(e.target.value))}
+                          value={field.value || ""}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            field.onChange(value === "" ? "" : Number(value));
+                          }}
                         />
                       </div>
                     </FormControl>
