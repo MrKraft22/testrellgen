@@ -401,6 +401,36 @@ export const budgetLimits = pgTable("budget_limits", {
   notes: text("notes"),
 });
 
+// ====================== WALLETS & CAPITAL SECTION ======================
+// System for tracking partner's capital across different wallets
+
+export const wallets = pgTable("wallets", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(), // e.g., "Крипта", "Рублёвая карта"
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"), // USD, RUB, etc.
+  balance: decimal("balance", { precision: 12, scale: 2 }).notNull().default("0.00"), // Balance in wallet's currency
+  balanceUsd: decimal("balance_usd", { precision: 12, scale: 2 }).notNull().default("0.00"), // Auto-converted to USD
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const calibrations = pgTable("calibrations", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  walletId: integer("wallet_id").references(() => wallets.id, { onDelete: "cascade" }), // null = total capital calibration
+  date: text("date").notNull(), // YYYY-MM-DD format
+  actualBalance: decimal("actual_balance", { precision: 12, scale: 2 }).notNull(), // What user says they have
+  expectedBalance: decimal("expected_balance", { precision: 12, scale: 2 }).notNull(), // What system calculated
+  difference: decimal("difference", { precision: 12, scale: 2 }).notNull(), // actual - expected
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
+  unaccountedTransactionId: integer("unaccounted_transaction_id").references(() => dailyTransactions.id, { onDelete: "set null" }), // Created "Неучтённые расходы" transaction
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Planning Relations
 export const recurringTransactionsRelations = relations(recurringTransactions, ({ one }) => ({
   partner: one(partners, {
@@ -451,6 +481,30 @@ export const budgetLimitsRelations = relations(budgetLimits, ({ one }) => ({
   category: one(categories, {
     fields: [budgetLimits.categoryId],
     references: [categories.id],
+  }),
+}));
+
+// Wallets & Calibrations Relations
+export const walletsRelations = relations(wallets, ({ one, many }) => ({
+  partner: one(partners, {
+    fields: [wallets.partnerId],
+    references: [partners.id],
+  }),
+  calibrations: many(calibrations),
+}));
+
+export const calibrationsRelations = relations(calibrations, ({ one }) => ({
+  partner: one(partners, {
+    fields: [calibrations.partnerId],
+    references: [partners.id],
+  }),
+  wallet: one(wallets, {
+    fields: [calibrations.walletId],
+    references: [wallets.id],
+  }),
+  unaccountedTransaction: one(dailyTransactions, {
+    fields: [calibrations.unaccountedTransactionId],
+    references: [dailyTransactions.id],
   }),
 }));
 
@@ -710,6 +764,32 @@ export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
   enableEmailNotifications: z.boolean().default(false),
 });
 
+// Wallets & Calibrations Insert Schemas
+export const insertWalletSchema = createInsertSchema(wallets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  balanceUsd: true, // Calculated automatically
+}).extend({
+  name: z.string().min(1, "Введите название кошелька").max(100, "Максимум 100 символов"),
+  currency: z.enum(["USD", "RUB"], { message: "Выберите валюту" }).default("USD"),
+  balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+});
+
+export const insertCalibrationSchema = createInsertSchema(calibrations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  difference: true, // Calculated automatically
+  unaccountedTransactionId: true, // Created automatically if needed
+}).extend({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Формат даты: YYYY-MM-DD"),
+  actualBalance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+  expectedBalance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+  currency: z.enum(["USD", "RUB"], { message: "Выберите валюту" }).default("USD"),
+  notes: z.string().optional(),
+});
+
 // Update schemas
 export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
@@ -730,6 +810,10 @@ export const updateRecurringTransactionSchema = insertRecurringTransactionSchema
 export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
 export const updateSavingsPlanSchema = insertSavingsPlanSchema.partial();
 export const updateBudgetLimitSchema = insertBudgetLimitSchema.partial();
+
+// Wallets & Calibrations update schemas
+export const updateWalletSchema = insertWalletSchema.partial();
+export const updateCalibrationSchema = insertCalibrationSchema.partial();
 
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
@@ -802,6 +886,15 @@ export type UpdateSavingsPlan = z.infer<typeof updateSavingsPlanSchema>;
 export type BudgetLimit = typeof budgetLimits.$inferSelect;
 export type InsertBudgetLimit = z.infer<typeof insertBudgetLimitSchema>;
 export type UpdateBudgetLimit = z.infer<typeof updateBudgetLimitSchema>;
+
+// Wallets & Calibrations types
+export type Wallet = typeof wallets.$inferSelect;
+export type InsertWallet = z.infer<typeof insertWalletSchema>;
+export type UpdateWallet = z.infer<typeof updateWalletSchema>;
+
+export type Calibration = typeof calibrations.$inferSelect;
+export type InsertCalibration = z.infer<typeof insertCalibrationSchema>;
+export type UpdateCalibration = z.infer<typeof updateCalibrationSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
