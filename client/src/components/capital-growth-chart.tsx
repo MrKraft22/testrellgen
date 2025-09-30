@@ -19,9 +19,11 @@ type ChartDataPoint = {
 };
 
 export function CapitalGrowthChart() {
-  const { data: calibrations = [], isLoading } = useQuery<Calibration[]>({
+  const { data, isLoading } = useQuery<{ calibrations: Calibration[] }>({
     queryKey: ["/api/calibrations"],
   });
+
+  const calibrations = data?.calibrations || [];
 
   if (isLoading) {
     return (

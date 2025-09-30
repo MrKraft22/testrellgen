@@ -3426,11 +3426,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
     }
 
+    // Get couple if partner is in one
+    const couple = await storage.getCoupleByPartnerId(partner.id);
+
     // Get wallets for entire couple if partner is in a couple, otherwise just partner's wallets
     let wallets;
-    if (partner.coupleId) {
+    if (couple) {
       // Get all wallets for the couple (both partners)
-      wallets = await storage.getWalletsByCouple(partner.coupleId);
+      wallets = await storage.getWalletsByCouple(couple.id);
     } else {
       // Just get this partner's wallets
       wallets = await storage.getWallets(partner.id);
@@ -3448,7 +3451,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       risk: 'LOW',
       metadata: { 
         partnerId: partner.id,
-        coupleId: partner.coupleId,
+        coupleId: couple?.id ?? null,
         walletsCount: wallets.length 
       }
     });
@@ -3677,7 +3680,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : parseFloat(wallet.balance);
 
       // Get transactions since last calibration (or since wallet creation)
-      const sinceDate = lastCalibration?.date || wallet.createdAt.toISOString().split('T')[0];
+      const sinceDate = lastCalibration?.date || (wallet.createdAt ? wallet.createdAt.toISOString().split('T')[0] : calibrationDate);
       
       // For now, we'll use the current wallet balance as expected balance
       // In the future, we can calculate from transactions
@@ -3701,14 +3704,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("Системная категория 'Неучтённые расходы' не найдена", 500, "SYSTEM_CATEGORY_NOT_FOUND");
       }
 
+      // Get couple if partner is in one
+      const couple = await storage.getCoupleByPartnerId(partner.id);
+
       // Create transaction for unaccounted expenses
       const unaccountedAmount = Math.abs(difference);
-      const transaction = await storage.createTransaction({
+      const transaction = await storage.createDailyTransaction({
         partnerId: partner.id,
-        coupleId: partner.coupleId,
-        amount: unaccountedAmount.toFixed(2),
-        currency: wallet!.currency,
-        categoryId: unaccountedCategory.id,
+        amount: unaccountedAmount,
+        originalCurrency: wallet!.currency,
+        category: unaccountedCategory.name,
         date: calibrationDate,
         description: `Неучтённые расходы (калибровка кошелька "${wallet!.name}")`,
         type: "expense"
@@ -3724,7 +3729,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       date: calibrationDate,
       actualBalance: actualBalance.toFixed(2),
       expectedBalance: expectedBalance.toFixed(2),
-      unaccountedTransactionId
+      currency: (wallet?.currency as "USD" | "RUB" | "IDR") || "USD",
+      notes: validatedData.notes
     });
 
     // Update wallet balance to actual balance if specified
