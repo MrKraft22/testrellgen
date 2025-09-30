@@ -192,34 +192,70 @@ export function detectCategory(description: string): ExpenseCategory {
 function parseWrittenNumbers(text: string): { amount: number; matched: string } | null {
   const lowerText = text.toLowerCase();
   
-  const numbers: Record<string, number> = {
-    'ноль': 0, 'один': 1, 'одну': 1, 'одна': 1, 'два': 2, 'две': 2, 
-    'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7, 
-    'восемь': 8, 'девять': 9, 'десять': 10, 'одиннадцать': 11, 
-    'двенадцать': 12, 'тринадцать': 13, 'четырнадцать': 14, 
-    'пятнадцать': 15, 'шестнадцать': 16, 'семнадцать': 17, 
-    'восемнадцать': 18, 'девятнадцать': 19, 'двадцать': 20,
-    'тридцать': 30, 'сорок': 40, 'пятьдесят': 50, 
-    'шестьдесят': 60, 'семьдесят': 70, 'восемьдесят': 80, 
-    'девяносто': 90, 'сто': 100, 'двести': 200, 'триста': 300, 
-    'четыреста': 400, 'пятьсот': 500, 'шестьсот': 600, 
-    'семьсот': 700, 'восемьсот': 800, 'девятьсот': 900,
-    'тысяча': 1000, 'полторы тысячи': 1500, 'две тысячи': 2000, 
-    'три тысячи': 3000
-  };
+  // Sort by length descending to check longer phrases first (more specific matches)
+  const numbers: Array<[string, number]> = [
+    ['полторы тысячи', 1500],
+    ['две тысячи', 2000],
+    ['три тысячи', 3000],
+    ['восемнадцать', 18],
+    ['девятнадцать', 19],
+    ['одиннадцать', 11],
+    ['двенадцать', 12],
+    ['тринадцать', 13],
+    ['четырнадцать', 14],
+    ['пятнадцать', 15],
+    ['шестнадцать', 16],
+    ['семнадцать', 17],
+    ['четыреста', 400],
+    ['шестьдесят', 60],
+    ['семьдесят', 70],
+    ['восемьдесят', 80],
+    ['девяносто', 90],
+    ['пятьсот', 500],
+    ['шестьсот', 600],
+    ['семьсот', 700],
+    ['восемьсот', 800],
+    ['девятьсот', 900],
+    ['тридцать', 30],
+    ['пятьдесят', 50],
+    ['двести', 200],
+    ['триста', 300],
+    ['двадцать', 20],
+    ['тысяча', 1000],
+    ['восемь', 8],
+    ['десять', 10],
+    ['четыре', 4],
+    ['девять', 9],
+    ['семь', 7],
+    ['шесть', 6],
+    ['сорок', 40],
+    ['пять', 5],
+    ['один', 1],
+    ['одну', 1],
+    ['одна', 1],
+    ['ноль', 0],
+    ['два', 2],
+    ['две', 2],
+    ['три', 3],
+    ['сто', 100]
+  ];
 
-  let bestMatch = '';
-  let bestAmount = 0;
-  
-  for (const [word, value] of Object.entries(numbers)) {
-    if (lowerText.includes(word) && word.length > bestMatch.length) {
-      bestMatch = word;
-      bestAmount = value;
+  for (const [word, value] of numbers) {
+    // For phrases with spaces, use contains check (they're specific enough)
+    // For single words, use word boundary check to avoid partial matches
+    let matched = false;
+    
+    if (word.includes(' ')) {
+      matched = lowerText.includes(word);
+    } else {
+      // Use negative lookbehind/lookahead to ensure word boundaries
+      const regex = new RegExp(`(?<!\\S)${word}(?!\\S)`, 'i');
+      matched = regex.test(lowerText);
     }
-  }
-
-  if (bestAmount > 0) {
-    return { amount: bestAmount, matched: bestMatch };
+    
+    if (matched && value > 0) {
+      return { amount: value, matched: word };
+    }
   }
 
   return null;

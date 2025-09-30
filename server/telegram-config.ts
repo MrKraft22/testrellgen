@@ -24,44 +24,78 @@ export enum ExpenseCategory {
   OTHER = 'Разное'
 }
 
-// Category detection keywords
+// Category detection keywords (Russian and English)
 export const CATEGORY_KEYWORDS: Record<ExpenseCategory, string[]> = {
   [ExpenseCategory.FOOD]: [
+    // Russian
     'кофе', 'чай', 'еда', 'обед', 'завтрак', 'ужин', 'продукты', 
     'магазин', 'ресторан', 'кафе', 'бар', 'пицца', 'бургер', 'суши',
-    'перекус', 'столовая', 'фастфуд', 'макдональдс', 'кфс', 'бургер кинг'
+    'перекус', 'столовая', 'фастфуд', 'макдональдс', 'кфс', 'бургер кинг',
+    // English
+    'coffee', 'tea', 'food', 'lunch', 'breakfast', 'dinner', 'groceries',
+    'restaurant', 'cafe', 'pizza', 'burger', 'sushi', 'snack', 'meal'
   ],
   [ExpenseCategory.TRANSPORT]: [
+    // Russian
     'такси', 'метро', 'автобус', 'трамвай', 'бензин', 'топливо', 'заправка',
-    'парковка', 'uber', 'яндекс', 'bolt', 'билет', 'проезд'
+    'парковка', 'uber', 'яндекс', 'bolt', 'билет', 'проезд',
+    // English
+    'taxi', 'metro', 'subway', 'bus', 'tram', 'gas', 'fuel', 'parking',
+    'ticket', 'transport', 'ride'
   ],
   [ExpenseCategory.UTILITIES]: [
+    // Russian
     'коммунальные', 'электричество', 'свет', 'вода', 'газ', 'отопление',
-    'интернет', 'телефон', 'связь', 'жкх'
+    'интернет', 'телефон', 'связь', 'жкх',
+    // English
+    'utilities', 'electricity', 'water', 'heating', 'internet', 'phone'
   ],
   [ExpenseCategory.ENTERTAINMENT]: [
+    // Russian
     'кино', 'театр', 'концерт', 'развлечения', 'игра', 'подписка',
-    'netflix', 'spotify', 'youtube', 'стриминг', 'парк', 'аттракцион'
+    'netflix', 'spotify', 'youtube', 'стриминг', 'парк', 'аттракцион',
+    // English
+    'cinema', 'movie', 'theater', 'concert', 'entertainment', 'game',
+    'subscription', 'streaming', 'park'
   ],
   [ExpenseCategory.CLOTHING]: [
+    // Russian
     'одежда', 'обувь', 'куртка', 'платье', 'брюки', 'рубашка', 'футболка',
-    'кроссовки', 'ботинки', 'магазин одежды', 'зара', 'h&m'
+    'кроссовки', 'ботинки', 'магазин одежды', 'зара', 'h&m',
+    // English
+    'clothes', 'clothing', 'shoes', 'jacket', 'dress', 'pants', 'shirt',
+    't-shirt', 'sneakers', 'boots'
   ],
   [ExpenseCategory.HEALTH]: [
+    // Russian
     'аптека', 'лекарство', 'врач', 'больница', 'поликлиника', 'анализы',
-    'медицина', 'здоровье', 'витамины', 'таблетки'
+    'медицина', 'здоровье', 'витамины', 'таблетки',
+    // English
+    'pharmacy', 'medicine', 'doctor', 'hospital', 'health', 'vitamins',
+    'pills', 'medical'
   ],
   [ExpenseCategory.EDUCATION]: [
-    'курсы', 'обучение', 'книги', 'учеба', 'образование', 'семинар',
-    'тренинг', 'университет', 'школа'
+    // Russian
+    'курсы', 'обучение', 'книги', 'книга', 'учеба', 'образование', 'семинар',
+    'тренинг', 'университет', 'школа',
+    // English
+    'course', 'courses', 'learning', 'books', 'book', 'education', 'seminar',
+    'training', 'university', 'school'
   ],
   [ExpenseCategory.HOME]: [
+    // Russian
     'мебель', 'ремонт', 'квартира', 'дом', 'уборка', 'техника',
-    'посуда', 'декор', 'инструменты', 'хозтовары'
+    'посуда', 'декор', 'инструменты', 'хозтовары',
+    // English
+    'furniture', 'repair', 'apartment', 'home', 'cleaning', 'appliance',
+    'dishes', 'decor', 'tools'
   ],
   [ExpenseCategory.BEAUTY]: [
+    // Russian
     'салон', 'парикмахерская', 'стрижка', 'маникюр', 'косметика',
-    'красота', 'спа', 'массаж', 'уход'
+    'красота', 'спа', 'массаж', 'уход',
+    // English
+    'salon', 'haircut', 'manicure', 'cosmetics', 'beauty', 'spa', 'massage'
   ],
   [ExpenseCategory.OTHER]: []
 };
@@ -74,16 +108,21 @@ export interface CurrencyPattern {
 }
 
 export const CURRENCY_PATTERNS: CurrencyPattern[] = [
-  // USD patterns
+  // USD patterns (highest priority - most specific)
   { 
-    regex: /(\d+(?:[.,]\d{1,2})?)\\\$/gi, 
+    regex: /\$(\d+(?:[.,]\d{1,2})?)/gi, 
+    currency: Currency.USD,
+    description: '$ followed by number' 
+  },
+  { 
+    regex: /(\d+(?:[.,]\d{1,2})?)\$/gi, 
     currency: Currency.USD,
     description: 'Number followed by $' 
   },
   { 
-    regex: /\\\$(\d+(?:[.,]\d{1,2})?)/gi, 
+    regex: /(\d+(?:[.,]\d{1,2})?) dollars?/gi, 
     currency: Currency.USD,
-    description: '$ followed by number' 
+    description: 'Number followed by "dollars"' 
   },
   { 
     regex: /(\d+(?:[.,]\d{1,2})?) долларов?/gi, 
@@ -120,7 +159,7 @@ export const CURRENCY_PATTERNS: CurrencyPattern[] = [
   
   // Contextual patterns
   { 
-    regex: /потратил\s+(\d+(?:[.,]\d{1,2})?)\\\$/gi, 
+    regex: /потратил\s+(\d+(?:[.,]\d{1,2})?)\$/gi, 
     currency: Currency.USD,
     description: '"потратил" followed by number and $' 
   },
@@ -140,7 +179,7 @@ export const CURRENCY_PATTERNS: CurrencyPattern[] = [
     description: '"потратил" followed by number and "рублей"' 
   },
   { 
-    regex: /за\s+(\d+(?:[.,]\d{1,2})?)\\\$/gi, 
+    regex: /за\s+(\d+(?:[.,]\d{1,2})?)\$/gi, 
     currency: Currency.USD,
     description: '"за" followed by number and $' 
   },
@@ -160,9 +199,9 @@ export const CURRENCY_PATTERNS: CurrencyPattern[] = [
     description: '"за" followed by number and "рублей"' 
   },
   
-  // Fallback: plain number (defaults to RUB)
+  // Fallback: plain number (lowest priority - defaults to RUB)
   { 
-    regex: /^(\d+(?:[.,]\d{1,2})?)$/gi, 
+    regex: /(\d+(?:[.,]\d{1,2})?)/gi, 
     currency: Currency.RUB,
     description: 'Plain number (defaults to RUB)' 
   }
