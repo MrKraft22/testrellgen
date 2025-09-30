@@ -126,7 +126,10 @@ export function initializeTelegramBot() {
 • Абсолютные: "25.09", "1 октября", "25 сентября 2025"
 
 💱 Поддерживаются рубли (₽) и доллары ($) с автоматической конвертацией!
-🎙️ Голосовые сообщения тоже поддерживаются!`
+🎙️ Голосовые сообщения тоже поддерживаются!
+📸 Отправьте фото чека для автоматического распознавания!
+
+Используйте кнопки ниже для быстрого доступа! ⬇️`
       : `Привет! 👋 Я TogetherBudget бот для учета расходов.
 
 🔐 Для начала работы авторизуйтесь:
@@ -143,9 +146,22 @@ export function initializeTelegramBot() {
 
 📅 Поддержка дат: "вчера", "в понедельник", "25.09", "1 октября"
 💱 Поддерживаются рубли (₽) и доллары ($) с автоматической конвертацией!
-🎙️ Голосовые сообщения тоже поддерживаются!`;
+🎙️ Голосовые сообщения тоже поддерживаются!
+📸 Отправьте фото чека для автоматического распознавания!`;
     
-    bot.sendMessage(chatId, welcomeMessage);
+    // Создаем клавиатуру для авторизованных пользователей
+    const keyboard = isAuthenticated ? {
+      keyboard: [
+        [{ text: '💸 Добавить расход' }, { text: '💰 Добавить доход' }],
+        [{ text: '📊 Статистика' }, { text: '❓ Помощь' }]
+      ],
+      resize_keyboard: true,
+      persistent: true
+    } : { remove_keyboard: true };
+    
+    bot.sendMessage(chatId, welcomeMessage, {
+      reply_markup: keyboard
+    });
   });
 
   // Команда /auth для авторизации через токен
@@ -186,6 +202,16 @@ export function initializeTelegramBot() {
       // Получаем партнера пользователя
       const partner = await storage.getPartnerByUserId(user.id);
       
+      // Клавиатура для авторизованных пользователей
+      const authKeyboard = {
+        keyboard: [
+          [{ text: '💸 Добавить расход' }, { text: '💰 Добавить доход' }],
+          [{ text: '📊 Статистика' }, { text: '❓ Помощь' }]
+        ],
+        resize_keyboard: true,
+        persistent: true
+      };
+
       if (partner) {
         bot.sendMessage(chatId, `✅ Авторизация успешна!
 
@@ -195,13 +221,20 @@ export function initializeTelegramBot() {
 📝 Теперь вы можете отправлять расходы:
 • "кофе 200" 
 • "продукты 1500₽"
-• Голосовые сообщения`);
+• 🎙️ Голосовые сообщения
+• 📸 Фото чеков
+
+Используйте кнопки ниже для быстрого доступа! ⬇️`, {
+          reply_markup: authKeyboard
+        });
       } else {
         bot.sendMessage(chatId, `✅ Авторизация успешна!
 
 👤 Аккаунт: ${user.email}
 
-⚠️  У вас пока нет профиля партнера. Создайте его в веб-приложении, чтобы начать отслеживать расходы.`);
+⚠️  У вас пока нет профиля партнера. Создайте его в веб-приложении, чтобы начать отслеживать расходы.`, {
+          reply_markup: authKeyboard
+        });
       }
       
     } catch (error) {
@@ -429,7 +462,121 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
 
     if (!userId) return;
 
-    // Обрабатываем текстовые сообщения
+    // Обрабатываем кнопки клавиатуры
+    if (text === '💸 Добавить расход') {
+      const helpText = `📝 Как добавить расход:
+
+Просто напишите сообщение в формате:
+• "кофе 200" → 200₽ на сегодня
+• "обед $15 вчера" → $15 на вчера
+• "такси 300₽ в понедельник" → 300₽ на ближайший понедельник
+• "продукты 1500₽ 25.09" → 1500₽ на 25 сентября
+
+🎙️ Или отправьте голосовое сообщение
+📸 Или сфотографируйте чек для автоматического распознавания!`;
+      
+      bot.sendMessage(chatId, helpText);
+      return;
+    }
+
+    if (text === '💰 Добавить доход') {
+      const helpText = `💰 Как добавить доход:
+
+Сейчас доходы добавляются через веб-приложение.
+Скоро добавим возможность добавлять их и в Telegram боте! 🚀`;
+      
+      bot.sendMessage(chatId, helpText);
+      return;
+    }
+
+    if (text === '📊 Статистика') {
+      // Вызываем функционал статистики (аналогично /week)
+      const appUserId = telegramUserMap.get(userId);
+      
+      if (!appUserId) {
+        bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен>');
+        return;
+      }
+      
+      try {
+        const partner = await storage.getPartnerByUserId(appUserId);
+        if (!partner) {
+          bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
+          return;
+        }
+        
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(today.getDate() - 7);
+        
+        const startDate = weekAgo.toISOString().split('T')[0];
+        const endDate = today.toISOString().split('T')[0];
+        
+        const transactions = await storage.getDailyTransactions(partner.id, startDate, endDate);
+        
+        const expenses = transactions.filter(t => t.type === 'expense');
+        const incomes = transactions.filter(t => t.type === 'income');
+        
+        const totalExpenses = expenses.reduce((sum, t) => sum + Number(t.amount), 0);
+        const totalIncomes = incomes.reduce((sum, t) => sum + Number(t.amount), 0);
+        
+        const expensesByCategory = expenses.reduce((acc, t) => {
+          const category = t.category || 'Разное';
+          acc[category] = (acc[category] || 0) + Number(t.amount);
+          return acc;
+        }, {} as Record<string, number>);
+        
+        const topCategories = Object.entries(expensesByCategory)
+          .sort(([,a], [,b]) => b - a)
+          .slice(0, 3);
+        
+        const statsMessage = `📊 Статистика за неделю (${startDate} - ${endDate}):
+
+💸 **Расходы:** $${totalExpenses.toFixed(2)} (${expenses.length} транзакций)
+💰 **Доходы:** $${totalIncomes.toFixed(2)} (${incomes.length} транзакций)
+📈 **Баланс:** $${(totalIncomes - totalExpenses).toFixed(2)}
+
+📊 **Топ категории расходов:**${topCategories.map(([cat, amount]) => `\n• ${cat}: $${amount.toFixed(2)}`).join('')}
+
+📅 **Средний расход в день:** $${(totalExpenses / 7).toFixed(2)}`;
+
+        bot.sendMessage(chatId, statsMessage);
+      } catch (error) {
+        logger.error('Error getting stats from button', error instanceof Error ? error : new Error(String(error)));
+        bot.sendMessage(chatId, '❌ Ошибка при получении статистики');
+      }
+      return;
+    }
+
+    if (text === '❓ Помощь') {
+      const helpMessage = `📚 Справка по TogetherBudget:
+
+📝 **Добавление расходов:**
+• "кофе 200₽" → на сегодня
+• "обед $15 вчера" → на вчерашнюю дату  
+• "такси 300₽ в понедельник" → на ближайший понедельник
+• "продукты 50$ 25.09" → на 25 сентября
+• 🎙️ Голосовые сообщения
+• 📸 Фото чеков
+
+📅 **Поддерживаемые форматы дат:**
+• Относительные: "вчера", "позавчера", "в среду"
+• Абсолютные: "25.09", "1 октября", "25/09/2025"
+
+💡 **Команды:**
+/status - статус аккаунта
+/stats - статистика за сегодня
+/week - статистика за неделю
+/help - эта справка
+
+💱 **Валюты:** поддерживаются ₽ (рубли) и $ (доллары)
+🔄 **Конвертация:** автоматическая по текущему курсу`;
+      
+      bot.sendMessage(chatId, helpMessage);
+      return;
+    }
+
+    // Обрабатываем обычные текстовые сообщения как расходы
     if (text) {
       await processExpenseMessage(chatId, userId, text);
     }
