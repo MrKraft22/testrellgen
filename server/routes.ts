@@ -3511,6 +3511,169 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({ success: true, message: "Кошелек удален" });
   }));
 
+  // ====================== CALIBRATION ENDPOINTS ======================
+  
+  // Get all calibrations for authenticated partner
+  app.get("/api/calibrations", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    const calibrations = await storage.getCalibrations(partner.id);
+
+    // Security: Audit calibrations access
+    logger.audit({
+      eventType: 'CALIBRATIONS_ACCESSED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'calibration',
+      risk: 'LOW',
+      metadata: { 
+        partnerId: partner.id,
+        count: calibrations.length
+      }
+    });
+
+    res.json({ calibrations });
+  }));
+
+  // Create a new calibration with automatic unaccounted expense transaction creation
+  app.post("/api/calibrations", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      throw createError("Пользователь не найден", 404, "USER_NOT_FOUND");
+    }
+
+    const partner = await storage.getPartnerByUserId(user.id);
+    if (!partner) {
+      throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
+    }
+
+    // Validate request body
+    const validatedData = insertCalibrationSchema.parse(req.body);
+    const walletId = validatedData.walletId;
+    const actualBalance = parseFloat(validatedData.actualBalance);
+    const calibrationDate = validatedData.date || new Date().toISOString().split('T')[0];
+
+    // Get wallet if specified
+    let wallet = null;
+    if (walletId) {
+      wallet = await storage.getWallet(walletId);
+      if (!wallet) {
+        throw createError("Кошелек не найден", 404, "WALLET_NOT_FOUND");
+      }
+
+      // Security: Verify wallet ownership
+      if (wallet.partnerId !== partner.id) {
+        throw createError("Доступ к кошельку запрещен", 403, "WALLET_ACCESS_DENIED");
+      }
+    }
+
+    // Calculate expected balance
+    let expectedBalance: number;
+    
+    if (walletId && wallet) {
+      // Get the last calibration for this wallet
+      const lastCalibrations = await storage.getCalibrations(partner.id);
+      const lastCalibration = lastCalibrations.find(c => c.walletId === walletId);
+      
+      // Starting balance is either last calibration's actual balance or wallet's current balance
+      const startingBalance = lastCalibration 
+        ? parseFloat(lastCalibration.actualBalance)
+        : parseFloat(wallet.balance);
+
+      // Get transactions since last calibration (or since wallet creation)
+      const sinceDate = lastCalibration?.date || wallet.createdAt.toISOString().split('T')[0];
+      
+      // For now, we'll use the current wallet balance as expected balance
+      // In the future, we can calculate from transactions
+      expectedBalance = parseFloat(wallet.balanceUsd || wallet.balance);
+    } else {
+      // Total capital calibration - use actualBalance as expected for now
+      expectedBalance = actualBalance;
+    }
+
+    // Calculate difference
+    const difference = actualBalance - expectedBalance;
+
+    // Create unaccounted expense transaction if there's a negative difference
+    let unaccountedTransactionId: number | null = null;
+    
+    if (difference < -0.01 && walletId) { // Using -0.01 to account for floating point precision
+      // Get the system category "Неучтённые расходы"
+      const unaccountedCategory = await storage.getSystemCategory("Неучтённые расходы");
+      
+      if (!unaccountedCategory) {
+        throw createError("Системная категория 'Неучтённые расходы' не найдена", 500, "SYSTEM_CATEGORY_NOT_FOUND");
+      }
+
+      // Create transaction for unaccounted expenses
+      const unaccountedAmount = Math.abs(difference);
+      const transaction = await storage.createTransaction({
+        partnerId: partner.id,
+        coupleId: partner.coupleId,
+        amount: unaccountedAmount.toFixed(2),
+        currency: wallet!.currency,
+        categoryId: unaccountedCategory.id,
+        date: calibrationDate,
+        description: `Неучтённые расходы (калибровка кошелька "${wallet!.name}")`,
+        type: "expense"
+      });
+
+      unaccountedTransactionId = transaction.id;
+    }
+
+    // Create calibration record
+    const calibration = await storage.createCalibration({
+      partnerId: partner.id,
+      walletId: walletId,
+      date: calibrationDate,
+      actualBalance: actualBalance.toFixed(2),
+      expectedBalance: expectedBalance.toFixed(2),
+      unaccountedTransactionId
+    });
+
+    // Update wallet balance to actual balance if specified
+    if (walletId && wallet) {
+      await storage.updateWallet(walletId, {
+        balance: actualBalance.toFixed(2)
+      });
+    }
+
+    // Security: Audit calibration creation
+    logger.audit({
+      eventType: 'CALIBRATION_CREATED',
+      userId: user.id,
+      sessionId: req.session.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'calibration',
+      risk: unaccountedTransactionId ? 'HIGH' : 'MEDIUM',
+      metadata: { 
+        partnerId: partner.id,
+        walletId: walletId,
+        difference: difference.toFixed(2),
+        unaccountedTransactionCreated: !!unaccountedTransactionId
+      }
+    });
+
+    res.status(201).json({ 
+      calibration,
+      unaccountedTransactionCreated: !!unaccountedTransactionId,
+      difference: difference.toFixed(2)
+    });
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 

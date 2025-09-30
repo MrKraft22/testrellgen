@@ -4,6 +4,16 @@
 
 TogetherBudget is a web application designed for couples to manage their finances collaboratively. It enables partners to track individual budgets and plan shared financial goals using a split-screen interface. The application aims to provide a clear overview of both partners' financial data alongside a shared goals section for collaborative planning. The business vision is to empower couples with tools for transparent and cooperative financial management, fostering better financial health and goal achievement.
 
+## Recent Changes
+
+### September 30, 2025 - Wallet Management System (Backend)
+- ✅ Created database schema for wallets and calibrations tables with proper relations
+- ✅ Added system category "Неучтённые расходы" for unaccounted expenses tracking
+- ✅ Implemented full CRUD API endpoints for wallets (/api/wallets) with authentication and validation
+- ✅ Integrated automatic currency conversion (RUB→USD) for wallet balances
+- ✅ Added WalletCreatePayload type for type-safe data flow
+- ✅ Enhanced audit logging for wallet operations
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
@@ -32,6 +42,13 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Currency Conversion**: Multi-currency support (Rubles to Dollars) with real-time exchange rates from ExchangeRate-API, hourly caching, and fallback mechanisms. All amounts are displayed in USD.
 - **Security**: Enterprise-grade security with comprehensive user→partner→couple→goal validation, `coupleId` foreign key for ownership tracking, multi-layer authorization, audit logging, rate limiting, and enhanced token security.
 - **AI Analysis**: Robust AI analysis page with error handling, intelligent data completeness checks, and user guidance.
+- **Wallet Management System**: Multi-wallet tracking system for real capital management across different accounts:
+  - **Wallet Types**: Support for bank cards, crypto wallets, and cash holdings
+  - **Balance Tracking**: Real-time balance monitoring with automatic currency conversion to USD
+  - **Calibration System**: Monthly calibration workflow to detect unaccounted expenses by comparing actual balances with calculated projections
+  - **Unaccounted Expenses**: Automatic transaction creation for discrepancies using system category "Неучтённые расходы"
+  - **Financial Trends**: Historical tracking of actual capital changes over time through calibration snapshots
+  - **API Security**: Full CRUD operations with enterprise-grade auth, ownership validation, and audit logging
 - **Telegram Bot Integration**: Full-featured Telegram bot with:
   - **Interactive UI**: Reply Keyboard with quick action buttons (💰 Доход, 💸 Расход, 📊 Статистика, ❓ Помощь)
   - **Transaction Management**: Inline buttons for editing categories and deleting transactions
@@ -42,9 +59,10 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
   - **Testing**: 100% test success rate (14/14 parser tests passing)
 
 ### System Design Choices
-- **Database Schema**: Four main tables: `Partners`, `Goals`, `Goal Items`, and `Partner Invites`.
-- **Data Flow**: User input for financial data, real-time calculations (free capital, savings), collaborative goal creation, contribution tracking, and progress monitoring.
+- **Database Schema**: Six main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, and `Calibrations`.
+- **Data Flow**: User input for financial data, real-time calculations (free capital, savings), collaborative goal creation, contribution tracking, progress monitoring, and wallet calibration workflow.
 - **Modularity**: Refactored Telegram bot parser into modular components (config, parser, bot integration) for maintainability and testability.
+- **System Categories**: Support for global system categories (partner_id is null) with CHECK constraints to prevent deletion/modification.
 
 ## External Dependencies
 
