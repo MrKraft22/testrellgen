@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Dot } from "recharts";
-import { format } from "date-fns";
+import { format, eachDayOfInterval, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
 import { TrendingUp, TrendingDown } from "lucide-react";
 
@@ -66,14 +66,52 @@ export function CapitalGrowthChart() {
     return acc;
   }, {} as Record<string, number>);
 
-  // Преобразуем в массив точек для графика
-  const chartData: ChartDataPoint[] = Object.entries(dailyBalances)
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, balance]) => ({
-      date,
-      balance: Math.round(balance * 100) / 100,
+  // Получаем отсортированные даты калибровок
+  const calibrationDates = Object.keys(dailyBalances).sort();
+  
+  // Создаём массив с точками калибровки и интерполированными точками
+  const chartData: ChartDataPoint[] = [];
+
+  for (let i = 0; i < calibrationDates.length; i++) {
+    const currentDate = calibrationDates[i];
+    const currentBalance = dailyBalances[currentDate];
+
+    // Добавляем точку калибровки
+    chartData.push({
+      date: currentDate,
+      balance: Math.round(currentBalance * 100) / 100,
       isCalibration: true,
-    }));
+    });
+
+    // Если есть следующая калибровка, добавляем интерполированные точки
+    if (i < calibrationDates.length - 1) {
+      const nextDate = calibrationDates[i + 1];
+      const nextBalance = dailyBalances[nextDate];
+      const startDate = parseISO(currentDate);
+      const endDate = parseISO(nextDate);
+
+      // Получаем все дни между текущей и следующей калибровкой (исключая обе границы)
+      const daysInBetween = eachDayOfInterval({ start: startDate, end: endDate })
+        .slice(1, -1); // Убираем первый и последний день
+
+      const totalDays = daysInBetween.length + 1; // +1 включая конечную точку
+      const balanceDelta = nextBalance - currentBalance;
+      const dailyChange = balanceDelta / totalDays;
+
+      // Линейная интерполяция между двумя калибровками
+      for (let dayIndex = 0; dayIndex < daysInBetween.length; dayIndex++) {
+        const day = daysInBetween[dayIndex];
+        const dateStr = format(day, "yyyy-MM-dd");
+        const interpolatedBalance = currentBalance + dailyChange * (dayIndex + 1);
+
+        chartData.push({
+          date: dateStr,
+          balance: Math.round(interpolatedBalance * 100) / 100,
+          isCalibration: false,
+        });
+      }
+    }
+  }
 
   // Рассчитываем изменение капитала
   const firstBalance = chartData[0]?.balance || 0;
@@ -85,6 +123,9 @@ export function CapitalGrowthChart() {
   const lineColor = change >= 0 ? "#10b981" : "#ef4444";
   const TrendIcon = change >= 0 ? TrendingUp : TrendingDown;
 
+  const calibrationCount = chartData.filter(d => d.isCalibration).length;
+  const interpolatedCount = chartData.filter(d => !d.isCalibration).length;
+
   return (
     <Card>
       <CardHeader>
@@ -92,7 +133,7 @@ export function CapitalGrowthChart() {
           <div>
             <CardTitle>График роста капитала</CardTitle>
             <p className="text-sm text-gray-600 mt-1">
-              Реальный капитал на основе калибровок
+              Реальный капитал с ежедневной интерполяцией
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -143,8 +184,10 @@ export function CapitalGrowthChart() {
                         Баланс: <span className="font-bold">${data.balance.toFixed(2)}</span>
                       </p>
                     </div>
-                    {data.isCalibration && (
+                    {data.isCalibration ? (
                       <p className="text-xs text-gray-500 mt-1">📍 Точка калибровки</p>
+                    ) : (
+                      <p className="text-xs text-gray-400 mt-1">📈 Расчётное значение</p>
                     )}
                   </div>
                 );
@@ -161,10 +204,10 @@ export function CapitalGrowthChart() {
                   <Dot
                     cx={cx}
                     cy={cy}
-                    r={payload.isCalibration ? 6 : 4}
+                    r={payload.isCalibration ? 6 : 3}
                     fill={lineColor}
                     stroke="#ffffff"
-                    strokeWidth={2}
+                    strokeWidth={payload.isCalibration ? 2 : 1}
                   />
                 );
               }}
@@ -173,7 +216,8 @@ export function CapitalGrowthChart() {
           </LineChart>
         </ResponsiveContainer>
         <div className="mt-4 text-xs text-gray-500 text-center">
-          Показаны {chartData.length} точек калибровки
+          {calibrationCount} {calibrationCount === 1 ? 'точка' : 'точки'} калибровки
+          {interpolatedCount > 0 && ` • ${interpolatedCount} расчётных ${interpolatedCount === 1 ? 'точка' : 'точек'}`}
         </div>
       </CardContent>
     </Card>
