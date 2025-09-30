@@ -6,13 +6,18 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
-### September 30, 2025 - Wallet Management System (Backend)
-- ✅ Created database schema for wallets and calibrations tables with proper relations
+### September 30, 2025 - Wallet Management System (Complete)
+- ✅ Created database schema for wallets and calibrations tables with coupleId for couple-scoped access
 - ✅ Added system category "Неучтённые расходы" for unaccounted expenses tracking
 - ✅ Implemented full CRUD API endpoints for wallets (/api/wallets) with authentication and validation
 - ✅ Integrated automatic currency conversion (RUB→USD) for wallet balances
 - ✅ Added WalletCreatePayload type for type-safe data flow
-- ✅ Enhanced audit logging for wallet operations
+- ✅ Enhanced audit logging for wallet operations with coupleId tracking
+- ✅ Implemented couple-scoped wallet visibility: both partners can view all wallets, but only manage their own
+- ✅ Added partner-specific wallet panels in Personal Budget with color-coded headers (blue/pink)
+- ✅ Implemented view-only mode: non-owned wallets show without edit/delete buttons
+- ✅ Frontend filtering: API returns all couple wallets, component filters by partnerId for display
+- ✅ Security model: UI hides affordances based on ownership, backend enforces partner authentication
 
 ## User Preferences
 

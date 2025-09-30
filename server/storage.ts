@@ -248,6 +248,7 @@ export interface IStorage {
   
   // Wallet operations
   getWallets(partnerId: number): Promise<Wallet[]>;
+  getWalletsByCouple(coupleId: number): Promise<Wallet[]>;
   getWallet(id: number): Promise<Wallet | undefined>;
   createWallet(data: WalletCreatePayload): Promise<Wallet>;
   updateWallet(id: number, data: UpdateWallet): Promise<Wallet | undefined>;
@@ -1795,6 +1796,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(wallets)
       .where(eq(wallets.partnerId, partnerId))
+      .orderBy(desc(wallets.createdAt));
+  }
+
+  async getWalletsByCouple(coupleId: number): Promise<Wallet[]> {
+    return await db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.coupleId, coupleId))
       .orderBy(desc(wallets.createdAt));
   }
 

@@ -410,7 +410,9 @@ export const budgetLimits = pgTable("budget_limits", {
 export const wallets = pgTable("wallets", {
   id: serial("id").primaryKey(),
   partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // For shared couple access
   name: varchar("name", { length: 100 }).notNull(), // e.g., "Крипта", "Рублёвая карта"
+  type: varchar("type", { length: 20 }).notNull().default("card"), // card, crypto, cash
   currency: varchar("currency", { length: 3 }).notNull().default("USD"), // USD, RUB, etc.
   balance: decimal("balance", { precision: 12, scale: 2 }).notNull().default("0.00"), // Balance in wallet's currency
   balanceUsd: decimal("balance_usd", { precision: 12, scale: 2 }).notNull().default("0.00"), // Auto-converted to USD
@@ -777,6 +779,7 @@ export const insertWalletSchema = createInsertSchema(wallets).omit({
   balanceUsd: true, // Calculated automatically
 }).extend({
   name: z.string().min(1, "Введите название кошелька").max(100, "Максимум 100 символов"),
+  type: z.enum(["card", "crypto", "cash"], { message: "Выберите тип кошелька" }).default("card"),
   currency: z.enum(["USD", "RUB"], { message: "Выберите валюту" }).default("USD"),
   balance: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
 });

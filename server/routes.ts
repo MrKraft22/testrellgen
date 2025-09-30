@@ -3338,7 +3338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ====================== WALLET ROUTES ======================
   
-  // Get all wallets for the current partner
+  // Get all wallets for the current partner's couple (or just partner if not in couple)
   app.get("/api/wallets", authRateLimit, authSlowDown, requireAuth, asyncHandler(async (req, res) => {
     const user = await storage.getUser(req.session.userId!);
     if (!user) {
@@ -3350,7 +3350,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
     }
 
-    const wallets = await storage.getWallets(partner.id);
+    // Get wallets for entire couple if partner is in a couple, otherwise just partner's wallets
+    let wallets;
+    if (partner.coupleId) {
+      // Get all wallets for the couple (both partners)
+      wallets = await storage.getWalletsByCouple(partner.coupleId);
+    } else {
+      // Just get this partner's wallets
+      wallets = await storage.getWallets(partner.id);
+    }
     
     // Security: Audit wallets access
     logger.audit({
@@ -3364,6 +3372,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       risk: 'LOW',
       metadata: { 
         partnerId: partner.id,
+        coupleId: partner.coupleId,
         walletsCount: wallets.length 
       }
     });

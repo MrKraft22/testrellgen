@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Calendar } from "lucide-react";
+import { ArrowLeft, Camera, Calendar, Wallet } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PersonalBudget from "@/components/personal-budget";
 import { ReceiptUpload } from "@/components/receipt-upload";
+import WalletManagement from "@/components/wallet-management";
 import { CalendarSkeleton } from "@/components/skeletons";
 import type { Partner } from "@shared/schema";
 
@@ -49,14 +50,18 @@ export default function PersonalBudgetPage() {
           </h1>
         </div>
 
-        {/* Табы для календаря и загрузки чеков */}
+        {/* Табы для календаря, загрузки чеков и кошельков */}
         <Tabs defaultValue="calendar" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 max-w-md mx-auto mb-8">
-            <TabsTrigger value="calendar" className="flex items-center gap-2">
+          <TabsList className="grid w-full grid-cols-3 max-w-2xl mx-auto mb-8">
+            <TabsTrigger value="calendar" className="flex items-center gap-2" data-testid="tab-calendar">
               <Calendar className="w-4 h-4" />
               Календарь
             </TabsTrigger>
-            <TabsTrigger value="receipt" className="flex items-center gap-2">
+            <TabsTrigger value="wallets" className="flex items-center gap-2" data-testid="tab-wallets">
+              <Wallet className="w-4 h-4" />
+              Кошельки
+            </TabsTrigger>
+            <TabsTrigger value="receipt" className="flex items-center gap-2" data-testid="tab-receipt">
               <Camera className="w-4 h-4" />
               Загрузить чек
             </TabsTrigger>
@@ -76,6 +81,37 @@ export default function PersonalBudgetPage() {
                 <p className="text-gray-500 mb-4">Нет данных о партнерах</p>
                 <Link href="/">
                   <Button data-testid="button-setup-partners">
+                    Настроить партнеров
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="wallets" className="space-y-8">
+            {partnerA && (
+              <div>
+                <h2 className="text-2xl font-bold mb-4 text-blue-600">
+                  {partnerA.name} - Кошельки
+                </h2>
+                <WalletManagement partner={partnerA} />
+              </div>
+            )}
+            
+            {partnerB && (
+              <div className="mt-8">
+                <h2 className="text-2xl font-bold mb-4 text-pink-600">
+                  {partnerB.name} - Кошельки
+                </h2>
+                <WalletManagement partner={partnerB} />
+              </div>
+            )}
+            
+            {partners.length === 0 && (
+              <div className="text-center py-12">
+                <p className="text-gray-500 mb-4">Нет данных о партнерах</p>
+                <Link href="/">
+                  <Button data-testid="button-setup-partners-wallets">
                     Настроить партнеров
                   </Button>
                 </Link>
