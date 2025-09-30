@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { logger } from './logger';
 import { storage } from './storage';
+import { convertRubToUsd, getExchangeRateInfo } from './currency-service';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -352,8 +353,25 @@ Return only valid JSON, no additional text.
     userId: number
   ): Promise<any> {
     try {
+      const originalAmount = receiptData.amount;
+      const originalCurrency = receiptData.currency?.toUpperCase() || 'USD';
+      
+      // Convert to USD if needed
+      let usdAmount: number;
+      let exchangeRate: number;
+      
+      if (originalCurrency === 'RUB') {
+        usdAmount = await convertRubToUsd(originalAmount);
+        const rateInfo = await getExchangeRateInfo();
+        exchangeRate = rateInfo.rate;
+      } else {
+        // Assume USD or convert other currencies to USD 1:1 for now
+        usdAmount = originalAmount;
+        exchangeRate = 1.0;
+      }
+
       // Convert amount to negative (expense)
-      const transactionAmount = -Math.abs(receiptData.amount);
+      const transactionAmount = -Math.abs(usdAmount);
 
       // Try to find matching category by name
       let categoryId: number | undefined;
@@ -370,14 +388,17 @@ Return only valid JSON, no additional text.
         }
       }
 
-      // Prepare transaction data
+      // Prepare transaction data with currency metadata
       const transactionData = {
         type: 'expense',
         amount: transactionAmount,
         description: `🧾 ${this.formatReceiptDescription(receiptData)} (${receiptData.confidence})`,
         date: receiptData.date || new Date().toISOString().split('T')[0],
         partnerId,
-        category: receiptData.category || null
+        category: receiptData.category || null,
+        originalCurrency,
+        originalAmount: originalAmount.toString(),
+        exchangeRate: exchangeRate.toString()
       };
 
       // Create transaction
@@ -387,6 +408,8 @@ Return only valid JSON, no additional text.
         transactionId: transaction.id,
         partnerId,
         amount: transactionAmount,
+        originalAmount,
+        originalCurrency,
         merchant: receiptData.merchant,
         confidence: receiptData.confidence
       });
