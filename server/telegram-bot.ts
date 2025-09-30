@@ -175,6 +175,34 @@ export function initializeTelegramBot() {
     });
   });
 
+  // Команда /menu для показа клавиатуры
+  bot.onText(/\/menu/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Вы не авторизованы. Используйте команду /auth <токен>');
+      return;
+    }
+    
+    const menuKeyboard = {
+      keyboard: [
+        [{ text: '💸 Добавить расход' }, { text: '💰 Добавить доход' }],
+        [{ text: '📊 Статистика' }, { text: '❓ Помощь' }]
+      ],
+      resize_keyboard: true,
+      persistent: true
+    };
+    
+    bot.sendMessage(chatId, '📱 Меню активировано! Используйте кнопки ниже для быстрого доступа к функциям.', {
+      reply_markup: menuKeyboard
+    });
+  });
+
   // Команда /auth для авторизации через токен
   bot.onText(/\/auth (.+)/, async (msg, match) => {
     const chatId = msg.chat.id;
@@ -575,6 +603,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
 • Абсолютные: "25.09", "1 октября", "25/09/2025"
 
 💡 **Команды:**
+/menu - показать кнопки меню
 /status - статус аккаунта
 /stats - статистика за сегодня
 /week - статистика за неделю
@@ -994,7 +1023,19 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 👤 Партнер: ${partnerName}
 📅 Дата: ${transactionDate.toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}${conversionInfo}`;
 
-    bot.sendMessage(chatId, confirmMessage);
+    // Добавляем inline кнопки для редактирования и удаления
+    const inlineKeyboard = {
+      inline_keyboard: [
+        [
+          { text: '✏️ Изменить категорию', callback_data: `edit_category_${transaction.id}` },
+          { text: '❌ Удалить', callback_data: `delete_${transaction.id}` }
+        ]
+      ]
+    };
+
+    bot.sendMessage(chatId, confirmMessage, {
+      reply_markup: inlineKeyboard
+    });
 
     logger.info(`Expense added via Telegram${isVoice ? ' (voice)' : ''}: ${originalAmount} ${originalCurrency} (${usdAmount.toFixed(2)} USD) for "${parsed.description}" on ${transactionDate.toISOString().split('T')[0]}`);
 
