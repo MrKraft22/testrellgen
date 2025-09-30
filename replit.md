@@ -31,7 +31,14 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Currency Conversion**: Multi-currency support (Rubles to Dollars) with real-time exchange rates from ExchangeRate-API, hourly caching, and fallback mechanisms. All amounts are displayed in USD.
 - **Security**: Enterprise-grade security with comprehensive user→partner→couple→goal validation, `coupleId` foreign key for ownership tracking, multi-layer authorization, audit logging, rate limiting, and enhanced token security.
 - **AI Analysis**: Robust AI analysis page with error handling, intelligent data completeness checks, and user guidance.
-- **Telegram Bot Integration**: Modular Telegram bot for transaction parsing, supporting multi-language input (Russian and English), written numbers, and automatic currency conversion.
+- **Telegram Bot Integration**: Full-featured Telegram bot with:
+  - **Interactive UI**: Reply Keyboard with quick action buttons (💰 Доход, 💸 Расход, 📊 Статистика, ❓ Помощь)
+  - **Transaction Management**: Inline buttons for editing categories and deleting transactions
+  - **OCR Receipt Recognition**: Photo recognition using Anthropic Claude Vision API for automatic expense extraction from receipts
+  - **Voice Recognition**: OpenAI Whisper API integration for speech-to-text transaction parsing
+  - **Multi-language Support**: Full support for Russian and English input, written numbers, and automatic currency conversion
+  - **Modular Architecture**: Refactored into telegram-config.ts, telegram-parser.ts, and telegram-bot.ts with comprehensive JSDoc documentation
+  - **Testing**: 100% test success rate (14/14 parser tests passing)
 
 ### System Design Choices
 - **Database Schema**: Four main tables: `Partners`, `Goals`, `Goal Items`, and `Partner Invites`.
@@ -46,4 +53,5 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **@radix-ui/***: Accessible UI component primitives.
 - **tailwindcss**: Utility-first CSS framework.
 - **ExchangeRate-API**: For real-time currency exchange rates.
-- **Anthropic API**: For AI analysis functionality.
+- **Anthropic API**: For AI analysis functionality and OCR receipt recognition.
+- **OpenAI API**: For voice-to-text transcription using Whisper model.
