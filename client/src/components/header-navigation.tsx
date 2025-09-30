@@ -53,7 +53,7 @@ export default function HeaderNavigation() {
     },
   });
 
-  const navItems = [
+  const allNavItems = [
     {
       path: "/",
       icon: Home,
@@ -80,7 +80,8 @@ export default function HeaderNavigation() {
       icon: Target, 
       label: "Общие цели",
       description: "Совместные планы",
-      active: location === "/goals"
+      active: location === "/goals",
+      requiresAdvanced: true  // Only show in Advanced tier
     },
     {
       path: "/planning",
@@ -113,6 +114,14 @@ export default function HeaderNavigation() {
       active: location === "/settings"
     }
   ];
+
+  // Filter navigation items based on tier
+  const navItems = allNavItems.filter(item => {
+    if (item.requiresAdvanced) {
+      return settings?.tier === "advanced";
+    }
+    return true;
+  });
 
   return (
     <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">

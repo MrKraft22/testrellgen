@@ -38,20 +38,24 @@ export default function PartnerCard({ partner, partnerType, onInvite, onSettings
             </div>
             <div>
               <h3 className={`font-semibold text-lg ${colorScheme.primary}`}>
-                Пригласить партнера {partnerType}
+                {onInvite ? `Пригласить партнера ${partnerType}` : `Персональный бюджет (${partnerType})`}
               </h3>
               <p className="text-gray-600 text-sm mt-1">
-                Отправьте приглашение для совместного планирования бюджета
+                {onInvite 
+                  ? "Отправьте приглашение для совместного планирования бюджета"
+                  : "Базовый тариф - индивидуальное использование"}
               </p>
             </div>
-            <Button 
-              onClick={onInvite}
-              className={`bg-gradient-to-r ${colorScheme.gradient} hover:opacity-90 text-white`}
-              data-testid="button-invite-partner"
-            >
-              <UserPlus className="w-4 h-4 mr-2" />
-              Создать приглашение
-            </Button>
+            {onInvite && (
+              <Button 
+                onClick={onInvite}
+                className={`bg-gradient-to-r ${colorScheme.gradient} hover:opacity-90 text-white`}
+                data-testid="button-invite-partner"
+              >
+                <UserPlus className="w-4 h-4 mr-2" />
+                Создать приглашение
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

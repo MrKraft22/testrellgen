@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import type { Partner } from "@shared/schema";
+import type { Partner, UserSettings } from "@shared/schema";
 
 export default function Dashboard() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
@@ -47,6 +47,11 @@ export default function Dashboard() {
 
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
+  });
+
+  // Получаем настройки для проверки tier
+  const { data: settings } = useQuery<UserSettings>({
+    queryKey: ["/api/settings"],
   });
 
   // Вычисляем диапазон дат на основе выбранного периода (timezone-safe)
@@ -206,7 +211,7 @@ export default function Dashboard() {
                 <Users className="w-4 h-4" />
                 <span>{partners.length}/2 Partners</span>
               </Badge>
-              {!hasBothPartners && (
+              {!hasBothPartners && settings?.tier === "advanced" && (
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -286,7 +291,7 @@ export default function Dashboard() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
         {/* Welcome Message for New Users */}
-        {hasNoPartners && (
+        {hasNoPartners && settings?.tier === "advanced" && (
           <Card className="mb-8 bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
             <CardContent className="p-8 text-center">
               <div className="w-16 h-16 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -315,6 +320,25 @@ export default function Dashboard() {
                   Создать партнера B
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+        )}
+        
+        {/* Basic Tier Welcome Message */}
+        {hasNoPartners && settings?.tier === "basic" && (
+          <Card className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
+            <CardContent className="p-8 text-center">
+              <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Users className="w-8 h-8 text-white" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в Базовый тариф!</h2>
+              <p className="text-gray-600 mb-4 max-w-2xl mx-auto">
+                Начните отслеживать свои финансы в индивидуальном режиме. 
+                Используйте Telegram бот для учёта расходов, управляйте кошельками и анализируйте рост капитала.
+              </p>
+              <p className="text-sm text-gray-500">
+                Для совместного планирования с партнёром переключитесь на Продвинутый тариф
+              </p>
             </CardContent>
           </Card>
         )}
@@ -376,7 +400,7 @@ export default function Dashboard() {
             <PartnerCard
               partner={null}
               partnerType="A"
-              onInvite={() => handleInvitePartner("A")}
+              onInvite={settings?.tier === "advanced" ? () => handleInvitePartner("A") : undefined}
               onSettings={() => {}}
             />
           )}
@@ -436,7 +460,7 @@ export default function Dashboard() {
             <PartnerCard
               partner={null}
               partnerType="B"
-              onInvite={() => handleInvitePartner("B")}
+              onInvite={settings?.tier === "advanced" ? () => handleInvitePartner("B") : undefined}
               onSettings={() => {}}
             />
           )}
