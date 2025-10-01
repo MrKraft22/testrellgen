@@ -34,12 +34,13 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **AI Analysis**: Robust AI analysis page with error handling, intelligent data completeness checks, and user guidance.
 - **Wallet Management System**: Multi-wallet tracking for real capital management across different accounts (bank cards, crypto, cash) with balance monitoring, automatic currency conversion, monthly calibration to detect unaccounted expenses, and historical tracking of capital changes.
 - **Recurring Transactions**: Management of recurring income and expenses with partner scoping and tier tracking.
+- **Future Purchases (Wishlist)**: Planning system for future purchases with optional target dates. Items without dates appear in "Wishlist" (not counted in calculations), while items with dates appear in "Planned Purchases" section with countdown and amount tracking. Supports create, edit, and delete operations with full audit logging.
 - **Tier System**: Two-tier application model (Basic for individual, Advanced for couples) with UI-level access control and backend validation.
 - **Telegram Bot Integration**: Full-featured Telegram bot with interactive UI (Reply Keyboard, inline buttons), OCR receipt recognition (Anthropic Claude Vision API), voice recognition (OpenAI Whisper API), and multi-language support (Russian, English).
 
 ### System Design Choices
-- **Database Schema**: Seven main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, `Calibrations`, and `Recurring Transactions`.
-- **Data Flow**: User input for financial data, real-time calculations, collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, and automated recurring transaction processing.
+- **Database Schema**: Eight main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, `Calibrations`, `Recurring Transactions`, and `Future Purchases`.
+- **Data Flow**: User input for financial data, real-time calculations, collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, automated recurring transaction processing, and future purchase planning with wishlist/planned categorization.
 - **Modularity**: Refactored Telegram bot parser into modular components for maintainability and testability.
 - **System Categories**: Support for global system categories with CHECK constraints to prevent deletion/modification.
 
