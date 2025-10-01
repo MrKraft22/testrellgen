@@ -490,8 +490,8 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
   });
 
 
-  // Обработчик текстовых сообщений
-  bot.on('message', async (msg) => {
+  // Обработчик текстовых сообщений (только для чистого текста, медиа обрабатываются отдельными обработчиками)
+  bot.on('text', async (msg) => {
     const chatId = msg.chat.id;
     const text = msg.text;
     const userId = msg.from?.id;
