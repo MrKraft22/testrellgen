@@ -60,6 +60,22 @@ export default function Dashboard() {
   const [editingRecurring, setEditingRecurring] = useState<RecurringTransaction | undefined>(undefined);
   const [recurringTabValue, setRecurringTabValue] = useState<"expense" | "income">("expense");
 
+  // State для периода графика (Экран 2)
+  const [chartPeriodType, setChartPeriodType] = useState<'today' | 'month' | 'custom' | 'all'>('month');
+  const [chartSelectedMonth, setChartSelectedMonth] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [chartCustomStartDate, setChartCustomStartDate] = useState('');
+  const [chartCustomEndDate, setChartCustomEndDate] = useState('');
+  const [chartSelectedDate, setChartSelectedDate] = useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
+
   // Onboarding hooks
   const { user } = useAuth();
   const {
@@ -127,6 +143,49 @@ export default function Dashboard() {
       };
     }
   }, [periodType, selectedMonth, customStartDate, customEndDate, selectedDate]);
+
+  // Вычисляем диапазон дат для графика (Экран 2)
+  const chartDateRange = useMemo(() => {
+    const formatDate = (date: Date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    const addDays = (date: Date, days: number) => {
+      const result = new Date(date);
+      result.setDate(result.getDate() + days);
+      return result;
+    };
+
+    if (chartPeriodType === 'today') {
+      // For today mode, show ±7 days around selected date
+      const selectedDateObj = new Date(chartSelectedDate);
+      return { 
+        start: formatDate(addDays(selectedDateObj, -7)), 
+        end: formatDate(addDays(selectedDateObj, 7)) 
+      };
+    } else if (chartPeriodType === 'all') {
+      // For all time, show 3 months back to 1 month forward
+      const today = new Date();
+      return { 
+        start: formatDate(addDays(today, -90)), 
+        end: formatDate(addDays(today, 30)) 
+      };
+    } else if (chartPeriodType === 'custom') {
+      return { start: chartCustomStartDate, end: chartCustomEndDate };
+    } else {
+      // For month mode, show selected month ±15 days
+      const [year, month] = chartSelectedMonth.split('-').map(Number);
+      const firstDay = new Date(year, month - 1, 1);
+      const lastDay = new Date(year, month, 0);
+      return {
+        start: formatDate(addDays(firstDay, -15)),
+        end: formatDate(addDays(lastDay, 15))
+      };
+    }
+  }, [chartPeriodType, chartSelectedMonth, chartCustomStartDate, chartCustomEndDate, chartSelectedDate]);
 
   // 🚀 OPTIMIZATION: Memoize partner finding to prevent searching on every render
   const { partnerA, partnerB } = useMemo(() => ({
@@ -366,11 +425,24 @@ export default function Dashboard() {
           
           {/* Financial Trend Chart */}
           {personalPartner && (
-            <div className="mb-8">
+            <div className="mb-8 space-y-4">
+              <PeriodSelector
+                periodType={chartPeriodType}
+                selectedMonth={chartSelectedMonth}
+                customStartDate={chartCustomStartDate}
+                customEndDate={chartCustomEndDate}
+                selectedDate={chartSelectedDate}
+                setPeriodType={setChartPeriodType}
+                setSelectedMonth={setChartSelectedMonth}
+                setCustomStartDate={setChartCustomStartDate}
+                setCustomEndDate={setChartCustomEndDate}
+                setSelectedDate={setChartSelectedDate}
+              />
               <TrendChart
                 partnerId={personalPartner.id}
                 partnerName={personalPartner.name}
                 partnerColor={personalPartner.color as "blue" | "pink"}
+                dateRange={chartDateRange}
                 className="h-full"
               />
             </div>
