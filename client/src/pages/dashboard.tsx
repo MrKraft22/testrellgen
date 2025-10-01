@@ -44,6 +44,13 @@ export default function Dashboard() {
   });
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
   
   // State для режима отображения (фактические/запланированные)
   const [viewMode, setViewMode] = useState<'actual' | 'planned'>('actual');
@@ -104,8 +111,7 @@ export default function Dashboard() {
     };
 
     if (periodType === 'today') {
-      const today = formatDate(new Date());
-      return { startDate: today, endDate: today };
+      return { startDate: selectedDate, endDate: selectedDate };
     } else if (periodType === 'all') {
       return { startDate: '2020-01-01', endDate: formatDate(new Date()) };
     } else if (periodType === 'custom') {
@@ -120,7 +126,7 @@ export default function Dashboard() {
         endDate: formatDate(lastDay)
       };
     }
-  }, [periodType, selectedMonth, customStartDate, customEndDate]);
+  }, [periodType, selectedMonth, customStartDate, customEndDate, selectedDate]);
 
   // 🚀 OPTIMIZATION: Memoize partner finding to prevent searching on every render
   const { partnerA, partnerB } = useMemo(() => ({
@@ -277,6 +283,8 @@ export default function Dashboard() {
                 setPeriodType={setPeriodType}
                 selectedMonth={selectedMonth}
                 setSelectedMonth={setSelectedMonth}
+                selectedDate={selectedDate}
+                setSelectedDate={setSelectedDate}
                 customStartDate={customStartDate}
                 customEndDate={customEndDate}
                 setCustomStartDate={setCustomStartDate}
@@ -603,6 +611,8 @@ export default function Dashboard() {
               setPeriodType={setPeriodType}
               selectedMonth={selectedMonth}
               setSelectedMonth={setSelectedMonth}
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
               customStartDate={customStartDate}
               customEndDate={customEndDate}
               setCustomStartDate={setCustomStartDate}

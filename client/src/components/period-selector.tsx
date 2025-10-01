@@ -12,6 +12,8 @@ interface PeriodSelectorProps {
   setPeriodType: (type: 'today' | 'month' | 'custom' | 'all') => void;
   selectedMonth: string;
   setSelectedMonth: (month: string) => void;
+  selectedDate: string;
+  setSelectedDate: (date: string) => void;
   customStartDate: string;
   customEndDate: string;
   setCustomStartDate: (date: string) => void;
@@ -23,6 +25,8 @@ export function PeriodSelector({
   setPeriodType,
   selectedMonth,
   setSelectedMonth,
+  selectedDate,
+  setSelectedDate,
   customStartDate,
   customEndDate,
   setCustomStartDate,
@@ -64,9 +68,27 @@ export function PeriodSelector({
     setSelectedMonth(`${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`);
   };
 
+  const handlePrevDay = () => {
+    const [year, month, day] = selectedDate.split('-').map(Number);
+    const prevDate = new Date(year, month - 1, day - 1);
+    const y = prevDate.getFullYear();
+    const m = String(prevDate.getMonth() + 1).padStart(2, '0');
+    const d = String(prevDate.getDate()).padStart(2, '0');
+    setSelectedDate(`${y}-${m}-${d}`);
+  };
+
+  const handleNextDay = () => {
+    const [year, month, day] = selectedDate.split('-').map(Number);
+    const nextDate = new Date(year, month - 1, day + 1);
+    const y = nextDate.getFullYear();
+    const m = String(nextDate.getMonth() + 1).padStart(2, '0');
+    const d = String(nextDate.getDate()).padStart(2, '0');
+    setSelectedDate(`${y}-${m}-${d}`);
+  };
+
   const getPeriodDisplay = () => {
     if (periodType === 'today') {
-      return new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+      return new Date(selectedDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     } else if (periodType === 'month') {
       return new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
     } else if (periodType === 'all') {
@@ -83,6 +105,29 @@ export function PeriodSelector({
     <div className="flex items-center justify-between border-t pt-4">
       {/* Period Display */}
       <div className="flex items-center space-x-2">
+        {periodType === 'today' && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePrevDay}
+              data-testid="button-prev-day"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="text-lg font-semibold min-w-[200px] text-center" data-testid="text-period-display">
+              {getPeriodDisplay()}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleNextDay}
+              data-testid="button-next-day"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </>
+        )}
         {periodType === 'month' && (
           <>
             <Button
@@ -106,7 +151,7 @@ export function PeriodSelector({
             </Button>
           </>
         )}
-        {periodType !== 'month' && (
+        {periodType !== 'month' && periodType !== 'today' && (
           <span className="text-lg font-semibold" data-testid="text-period-display">
             {getPeriodDisplay()}
           </span>
