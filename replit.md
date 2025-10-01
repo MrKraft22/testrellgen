@@ -6,6 +6,15 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### October 1, 2025 - Tier Switcher UX Improvement (Complete)
+- ✅ Moved tier switcher from header navigation to Settings page for better discoverability
+- ✅ Created dedicated "Тарифный план" section at top of Settings page with visual tier descriptions
+- ✅ Added color-coded tier cards: Blue for Basic tier, Purple for Advanced tier
+- ✅ Implemented interactive switcher with badge showing active tier
+- ✅ Cleaned up header navigation by removing tier switcher (was hidden on mobile, hard to find on desktop)
+- ✅ Fixed LSP errors in settings.tsx API response handling
+- ✅ Maintained all tier switching functionality with proper cache invalidation and toast notifications
+
 ### September 30, 2025 - Capital Growth Chart with Interpolation (Complete)
 - ✅ Created capital-growth-chart component with Recharts LineChart integration
 - ✅ Implemented calibration data aggregation by date with total balance summation
@@ -19,7 +28,7 @@ TogetherBudget is a web application designed for couples to manage their finance
 ### September 30, 2025 - Tier System & Recurring Transactions (Complete)
 - ✅ Implemented tiered application model: Basic (individual) and Advanced (couples) tiers
 - ✅ Added tier field to user_settings with CHECK constraint validation
-- ✅ Created tier switcher UI in header navigation with blue (Basic) / purple (Advanced) states
+- ✅ Created tier switcher UI with blue (Basic) / purple (Advanced) states
 - ✅ Implemented proper cache invalidation and toast feedback for tier changes
 - ✅ Hidden all partner functionality (invites, shared goals, partner management) in Basic tier
 - ✅ Added tier-specific welcome cards on dashboard with upgrade prompts
@@ -31,6 +40,7 @@ TogetherBudget is a web application designed for couples to manage their finance
 - ✅ Added complete data-testid instrumentation for testing
 - ✅ Fixed partner context handling: creation uses first partner, editing uses correct transaction partner
 - ✅ Enhanced security review: proper ownership validation and mutation handling
+- ✅ Updated tier switcher location: moved from header to Settings page for better UX (Oct 1, 2025)
 
 ### September 30, 2025 - Wallet Management System (Complete)
 - ✅ Created database schema for wallets and calibrations tables with coupleId for couple-scoped access
