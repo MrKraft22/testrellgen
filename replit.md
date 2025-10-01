@@ -6,6 +6,18 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### October 1, 2025 - Enhanced Period Selector with 4 Modes (Complete)
+- ✅ Implemented flexible period filtering system with 4 modes: "Сегодня" (Today), "Месяц" (Month), "Всё время" (All time), and "Выбрать период" (Custom range)
+- ✅ Created reusable PeriodSelector component with visual button states and calendar dialog for custom date selection
+- ✅ Integrated date-fns for consistent date formatting across all period labels
+- ✅ Added month navigation (left/right arrows) for Month mode
+- ✅ Implemented custom date range picker using shadcn Calendar component with start/end date selection
+- ✅ Updated dateRange logic to handle all 4 period types with proper filtering
+- ✅ Enhanced DailySummaryCard to display appropriate period labels for all modes
+- ✅ Integrated PeriodSelector into both Basic and Advanced tier dashboard layouts
+- ✅ Added comprehensive data-testid attributes for all period selector buttons
+- ✅ All components responsive with dark mode support
+
 ### October 1, 2025 - Dashboard Redesign: Screen 1 with 4 Blocks (Complete)
 - ✅ Created 4 new dashboard components for comprehensive financial overview
 - ✅ **Block 1: DailySummaryCard** - Shows today's income/expense with quick-add buttons (+ Доход, + Расход)
