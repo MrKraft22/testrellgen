@@ -1,4 +1,4 @@
-import { Check, Edit2, Trash2, TrendingUp, TrendingDown, Eye } from "lucide-react";
+import { Check, Edit2, Trash2, TrendingUp, TrendingDown, Eye, ShoppingCart } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,18 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { FuturePurchaseForm } from "./future-purchase-form";
 import type { DailyTransaction, RecurringTransaction } from "@shared/schema";
+
+interface FuturePurchase {
+  id: number;
+  partnerId: number;
+  title: string;
+  amount: string;
+  targetDate: string | null;
+  isActive: boolean;
+  isPurchased: boolean;
+}
 
 interface RecentTransactionsListProps {
   partnerId: number;
@@ -19,6 +30,8 @@ interface RecentTransactionsListProps {
 export function RecentTransactionsList({ partnerId, startDate, endDate }: RecentTransactionsListProps) {
   const [activeTab, setActiveTab] = useState<"actual" | "planned">("actual");
   const [showAllDialog, setShowAllDialog] = useState(false);
+  const [editPurchaseDialogOpen, setEditPurchaseDialogOpen] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<FuturePurchase | null>(null);
   const { toast } = useToast();
 
   // Fetch actual transactions
@@ -37,11 +50,41 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
     queryKey: ["/api/planning/recurring-transactions"],
   });
 
+  // Fetch future purchases
+  const { data: futurePurchases = [], isLoading: loadingPurchases } = useQuery<FuturePurchase[]>({
+    queryKey: ["/api/planning/future-purchases"],
+  });
+
+  // Fetch partner data for FuturePurchaseForm
+  const { data: partner } = useQuery<any>({
+    queryKey: ["/api/partners", partnerId],
+    queryFn: async () => {
+      const response = await fetch(`/api/partners`);
+      if (!response.ok) throw new Error("Failed to fetch partners");
+      const partners = await response.json();
+      return partners.find((p: any) => p.id === partnerId);
+    },
+    enabled: !!partnerId,
+  });
+
   // Filter recurring transactions that are due (nextOccurrence <= today)
   const dueRecurringTransactions = recurringTransactions.filter((tx) => {
     if (!tx.isActive) return false;
     const today = new Date().toISOString().split('T')[0];
     return tx.nextOccurrence <= today;
+  });
+
+  // Filter future purchases with target date (upcoming purchases)
+  const plannedPurchases = futurePurchases.filter((purchase) => {
+    if (!purchase.isActive || purchase.isPurchased || !purchase.targetDate) return false;
+    if (purchase.partnerId !== partnerId) return false;
+    
+    // Show purchases within next 30 days
+    const today = new Date();
+    const targetDate = new Date(purchase.targetDate);
+    const daysDiff = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    
+    return daysDiff >= 0 && daysDiff <= 30;
   });
 
   // Separate actual transactions by type
@@ -50,7 +93,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
 
   // Separate planned transactions by type
   const plannedIncome = dueRecurringTransactions.filter(tx => tx.category === 'income');
-  const plannedExpenses = dueRecurringTransactions.filter(tx => tx.category === 'expense');
+  const plannedExpenses = [...dueRecurringTransactions.filter(tx => tx.category === 'expense')];
 
   // Confirm recurring transaction mutation
   const confirmRecurringMutation = useMutation({
@@ -117,6 +160,60 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
       toast({
         title: "Ошибка",
         description: "Не удалось удалить запланированную транзакцию",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Confirm future purchase mutation (create expense transaction)
+  const confirmPurchaseMutation = useMutation({
+    mutationFn: async (purchase: FuturePurchase) => {
+      await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
+        type: "expense",
+        amount: Number(purchase.amount),
+        description: `${purchase.title}`,
+        category: "planned_purchase",
+        date: new Date().toISOString().split('T')[0],
+      });
+      // Mark purchase as purchased
+      await apiRequest("PATCH", `/api/planning/future-purchases/${purchase.id}`, {
+        isPurchased: true,
+        purchasedAt: new Date().toISOString(),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/planning/future-purchases"] });
+      toast({
+        title: "Покупка подтверждена",
+        description: "Запланированная покупка добавлена в фактические расходы",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Ошибка",
+        description: "Не удалось подтвердить покупку",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete future purchase mutation
+  const deletePurchaseMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/planning/future-purchases/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/planning/future-purchases"] });
+      toast({
+        title: "Запланированная покупка удалена",
+        description: "Покупка успешно удалена из плана",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Ошибка",
+        description: "Не удалось удалить запланированную покупку",
         variant: "destructive",
       });
     },
@@ -262,6 +359,74 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
     </div>
   );
 
+  // Transaction item component for planned purchases
+  const PlannedPurchaseItem = ({ purchase }: { purchase: FuturePurchase }) => {
+    const daysUntil = purchase.targetDate 
+      ? Math.ceil((new Date(purchase.targetDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
+      : 0;
+
+    return (
+      <div
+        className="flex items-center justify-between p-3 border-2 border-dashed rounded-lg border-purple-300 bg-purple-50/50 dark:bg-purple-950/50"
+        data-testid={`purchase-planned-${purchase.id}`}
+      >
+        <div className="flex items-center gap-2 flex-1">
+          <div className="p-1.5 rounded-full bg-purple-200 dark:bg-purple-800">
+            <ShoppingCart className="w-3 h-3 text-purple-700 dark:text-purple-300" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-sm truncate">{purchase.title}</p>
+            <Badge variant="outline" className="text-xs mt-0.5 border-purple-300">
+              Покупка {daysUntil === 0 ? "сегодня" : `через ${daysUntil} дн.`}
+            </Badge>
+          </div>
+          <div className="text-right">
+            <p className="font-bold text-sm text-purple-600 dark:text-purple-400">
+              ${Number(purchase.amount).toLocaleString()}
+            </p>
+            <p className="text-xs text-gray-500">{purchase.targetDate}</p>
+          </div>
+        </div>
+        <div className="flex gap-1 ml-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setEditingPurchase(purchase);
+              setEditPurchaseDialogOpen(true);
+            }}
+            data-testid={`button-edit-purchase-${purchase.id}`}
+            title="Изменить"
+          >
+            <Edit2 className="w-3 h-3" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => deletePurchaseMutation.mutate(purchase.id)}
+            disabled={deletePurchaseMutation.isPending}
+            data-testid={`button-delete-purchase-${purchase.id}`}
+            title="Удалить"
+          >
+            <Trash2 className="w-3 h-3 text-red-600" />
+          </Button>
+          <Button
+            variant="default"
+            size="sm"
+            className="bg-green-600 hover:bg-green-700"
+            onClick={() => confirmPurchaseMutation.mutate(purchase)}
+            disabled={confirmPurchaseMutation.isPending}
+            data-testid={`button-confirm-purchase-${purchase.id}`}
+            title="Подтвердить"
+          >
+            <Check className="w-3 h-3 mr-1" />
+            Подтвердить
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <Card className="mb-6">
@@ -280,7 +445,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
               <TabsTrigger value="planned" data-testid="tab-planned-transactions">
                 Запланированные
                 <Badge variant="secondary" className="ml-2">
-                  {dueRecurringTransactions.length}
+                  {dueRecurringTransactions.length + plannedPurchases.length}
                 </Badge>
               </TabsTrigger>
             </TabsList>
@@ -346,11 +511,11 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
             </TabsContent>
 
             <TabsContent value="planned">
-              {loadingPlanned ? (
+              {loadingPlanned || loadingPurchases ? (
                 <div className="text-center py-8 text-gray-500">Загрузка...</div>
-              ) : dueRecurringTransactions.length === 0 ? (
+              ) : dueRecurringTransactions.length === 0 && plannedPurchases.length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
-                  Нет запланированных транзакций на сегодня
+                  Нет запланированных транзакций
                 </div>
               ) : (
                 <>
@@ -376,19 +541,24 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
                       <h3 className="font-semibold text-sm text-red-700 dark:text-red-400 mb-2">
                         Расходы
                       </h3>
-                      {plannedExpenses.length === 0 ? (
+                      {plannedExpenses.length === 0 && plannedPurchases.length === 0 ? (
                         <p className="text-sm text-gray-500 italic">Нет запланированных расходов</p>
                       ) : (
                         <div className="space-y-2">
-                          {plannedExpenses.slice(0, 5).map((tx) => (
-                            <PlannedTransactionItem key={tx.id} tx={tx} />
+                          {/* Recurring expenses */}
+                          {plannedExpenses.slice(0, 3).map((tx) => (
+                            <PlannedTransactionItem key={`recurring-${tx.id}`} tx={tx} />
+                          ))}
+                          {/* Future purchases */}
+                          {plannedPurchases.slice(0, 5).map((purchase) => (
+                            <PlannedPurchaseItem key={`purchase-${purchase.id}`} purchase={purchase} />
                           ))}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {dueRecurringTransactions.length > 5 && (
+                  {(dueRecurringTransactions.length + plannedPurchases.length) > 5 && (
                     <div className="text-center mt-4">
                       <Button
                         variant="outline"
@@ -397,7 +567,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
                         data-testid="button-show-all-planned"
                       >
                         <Eye className="w-4 h-4 mr-2" />
-                        Показать все ({dueRecurringTransactions.length})
+                        Показать все ({dueRecurringTransactions.length + plannedPurchases.length})
                       </Button>
                     </div>
                   )}
@@ -453,15 +623,37 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
                     actualExpenses.map((tx) => <ActualTransactionItem key={tx.id} tx={tx} />)
                   )
                 ) : (
-                  plannedExpenses.length === 0 ? (
+                  plannedExpenses.length === 0 && plannedPurchases.length === 0 ? (
                     <p className="text-sm text-gray-500 italic">Нет запланированных расходов</p>
                   ) : (
-                    plannedExpenses.map((tx) => <PlannedTransactionItem key={tx.id} tx={tx} />)
+                    <>
+                      {plannedExpenses.map((tx) => <PlannedTransactionItem key={`recurring-${tx.id}`} tx={tx} />)}
+                      {plannedPurchases.map((purchase) => <PlannedPurchaseItem key={`purchase-${purchase.id}`} purchase={purchase} />)}
+                    </>
                   )
                 )}
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Purchase Dialog */}
+      <Dialog open={editPurchaseDialogOpen} onOpenChange={setEditPurchaseDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Изменить запланированную покупку</DialogTitle>
+          </DialogHeader>
+          {editingPurchase && partner && (
+            <FuturePurchaseForm
+              partner={partner}
+              purchase={editingPurchase as any}
+              onClose={() => {
+                setEditPurchaseDialogOpen(false);
+                setEditingPurchase(null);
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
