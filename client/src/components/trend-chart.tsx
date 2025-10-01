@@ -66,6 +66,12 @@ export default function TrendChart({
     queryKey: ['/api/planning/recurring-transactions'],
     enabled: !!partnerId,
   });
+
+  // Fetch future purchases for forecast
+  const { data: futurePurchases = [] } = useQuery<any[]>({
+    queryKey: ['/api/planning/future-purchases'],
+    enabled: !!partnerId,
+  });
   
   // Aggregate actual transactions by date (normalized)
   const actualDataMap = new Map<string, { income: number; expenses: number }>();
@@ -112,6 +118,22 @@ export default function TrendChart({
     forecastDataMap.set(dateStr, { ...dailyRecurring });
     currentDate = addDays(currentDate, 1);
   }
+
+  // Add future purchases to forecast (on specific target dates)
+  futurePurchases.forEach((purchase: any) => {
+    if (
+      purchase.partnerId === partnerId &&
+      purchase.isActive &&
+      !purchase.isPurchased &&
+      purchase.targetDate &&
+      purchase.targetDate > today &&
+      purchase.targetDate <= end
+    ) {
+      const existingForecast = forecastDataMap.get(purchase.targetDate) || { income: 0, expenses: 0 };
+      existingForecast.expenses += Number(purchase.amount || 0);
+      forecastDataMap.set(purchase.targetDate, existingForecast);
+    }
+  });
   
   // Combine actual and forecast data with CUMULATIVE capital calculation
   const chartData: ChartDataPoint[] = [];

@@ -98,6 +98,11 @@ export default function Dashboard() {
   const { data: recurringTransactions = [] } = useQuery<RecurringTransaction[]>({
     queryKey: ["/api/planning/recurring-transactions"],
   });
+
+  // Загрузка планируемых покупок
+  const { data: futurePurchases = [] } = useQuery<any[]>({
+    queryKey: ["/api/planning/future-purchases"],
+  });
   
   // Для календаря - месяц выбранный в selectedMonth
   const calendarDateRange = useMemo(() => {
@@ -215,7 +220,7 @@ export default function Dashboard() {
 
   // Вычисляем метрики из транзакций
   const metricsFromTransactions = useMemo(() => {
-    const calculateMetrics = (transactions: any[]) => {
+    const calculateMetrics = (transactions: any[], partnerId?: number) => {
       const income = transactions
         .filter(t => t.type === 'income')
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -223,12 +228,32 @@ export default function Dashboard() {
       const expenses = transactions
         .filter(t => t.type === 'expense')
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+      // Добавляем планируемые покупки к расходам (для прогноза)
+      const plannedPurchasesAmount = partnerId 
+        ? futurePurchases
+            .filter((p: any) => 
+              p.partnerId === partnerId &&
+              p.isActive &&
+              !p.isPurchased &&
+              p.targetDate &&
+              p.targetDate >= dateRange.startDate &&
+              p.targetDate <= dateRange.endDate
+            )
+            .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
+        : 0;
       
-      return { income, expenses, freeCapital: income - expenses };
+      return { 
+        income, 
+        expenses, 
+        plannedPurchases: plannedPurchasesAmount,
+        totalPlannedExpenses: expenses + plannedPurchasesAmount,
+        freeCapital: income - expenses 
+      };
     };
 
-    const metricsA = partnerA ? calculateMetrics(transactionsA) : { income: 0, expenses: 0, freeCapital: 0 };
-    const metricsB = partnerB ? calculateMetrics(transactionsB) : { income: 0, expenses: 0, freeCapital: 0 };
+    const metricsA = partnerA ? calculateMetrics(transactionsA, partnerA.id) : { income: 0, expenses: 0, plannedPurchases: 0, totalPlannedExpenses: 0, freeCapital: 0 };
+    const metricsB = partnerB ? calculateMetrics(transactionsB, partnerB.id) : { income: 0, expenses: 0, plannedPurchases: 0, totalPlannedExpenses: 0, freeCapital: 0 };
 
     return {
       partnerA: metricsA,
@@ -236,10 +261,12 @@ export default function Dashboard() {
       combined: {
         income: metricsA.income + metricsB.income,
         expenses: metricsA.expenses + metricsB.expenses,
+        plannedPurchases: metricsA.plannedPurchases + metricsB.plannedPurchases,
+        totalPlannedExpenses: metricsA.totalPlannedExpenses + metricsB.totalPlannedExpenses,
         freeCapital: metricsA.freeCapital + metricsB.freeCapital
       }
     };
-  }, [transactionsA, transactionsB, partnerA, partnerB]);
+  }, [transactionsA, transactionsB, partnerA, partnerB, futurePurchases, dateRange]);
 
   // 🚀 OPTIMIZATION: Memoize calculateFreeCapital function 
   const calculateFreeCapital = useCallback((partner: Partner) => {
@@ -392,6 +419,7 @@ export default function Dashboard() {
             <CapitalForecastCard
               income={personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income}
               expenses={personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses}
+              plannedPurchases={personalPartner === partnerA ? metricsFromTransactions.partnerA.plannedPurchases : metricsFromTransactions.partnerB.plannedPurchases}
               currentCapital={personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital}
             />
           )}

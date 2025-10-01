@@ -4,12 +4,14 @@ import { Card, CardContent } from "@/components/ui/card";
 interface CapitalForecastCardProps {
   income: number;
   expenses: number;
+  plannedPurchases?: number;
   currentCapital: number;
 }
 
-export function CapitalForecastCard({ income, expenses, currentCapital }: CapitalForecastCardProps) {
-  // Calculate monthly projection
-  const monthlyDelta = income - expenses;
+export function CapitalForecastCard({ income, expenses, plannedPurchases = 0, currentCapital }: CapitalForecastCardProps) {
+  // Calculate monthly projection (actual + planned)
+  const totalExpenses = expenses + plannedPurchases;
+  const monthlyDelta = income - totalExpenses;
   const isGrowing = monthlyDelta > 0;
   
   // Calculate percentage change (if we have expenses to compare against)
@@ -86,6 +88,12 @@ export function CapitalForecastCard({ income, expenses, currentCapital }: Capita
                 <span className="text-xs text-gray-500">Расход:</span>
                 <span className="font-semibold text-red-600">${expenses.toLocaleString()}</span>
               </div>
+              {plannedPurchases > 0 && (
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xs text-gray-500">Планируемые:</span>
+                  <span className="font-semibold text-purple-600">${plannedPurchases.toLocaleString()}</span>
+                </div>
+              )}
             </div>
           </div>
           
