@@ -1465,6 +1465,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get initial capital (sum of all wallets) for a partner
+  app.get("/api/partners/:partnerId/initial-capital", requireAuth, requirePartnerAccess, async (req, res) => {
+    try {
+      const partnerId = parseInt(req.params.partnerId);
+      
+      // Get all wallets for the partner
+      const wallets = await storage.getWalletsByPartnerId(partnerId);
+      
+      // Import currency conversion functions
+      const { convertRubToUsd, convertIdrToUsd } = await import('./currency-service');
+      
+      // Convert each wallet balance to USD and sum them
+      let totalCapitalUSD = 0;
+      
+      for (const wallet of wallets) {
+        const balance = parseFloat(wallet.balance);
+        const currency = wallet.currency;
+        
+        if (currency === 'USD') {
+          totalCapitalUSD += balance;
+        } else if (currency === 'RUB') {
+          const usdAmount = await convertRubToUsd(balance);
+          totalCapitalUSD += usdAmount;
+        } else if (currency === 'IDR') {
+          const usdAmount = await convertIdrToUsd(balance);
+          totalCapitalUSD += usdAmount;
+        } else {
+          // Unknown currency, treat as USD
+          totalCapitalUSD += balance;
+        }
+      }
+      
+      res.json({ 
+        initialCapital: Math.round(totalCapitalUSD * 100) / 100, // Round to 2 decimal places
+        walletsCount: wallets.length 
+      });
+    } catch (error) {
+      logger.error("Error fetching initial capital", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to fetch initial capital" });
+    }
+  });
+
   // Partner invite routes
   app.post("/api/invites", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
