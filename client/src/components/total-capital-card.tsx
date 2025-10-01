@@ -11,17 +11,18 @@ interface TotalCapitalCardProps {
 }
 
 export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
-  const { data: wallets = [], isLoading } = useQuery<Wallet[]>({
+  const { data: wallets = [], isLoading, error } = useQuery<{ wallets: Wallet[] }, Error, Wallet[]>({
     queryKey: ["/api/wallets"],
+    select: (data) => data?.wallets || [],
   });
 
-  // Calculate total capital in USD - ensure wallets is an array
-  const totalCapital = Array.isArray(wallets) ? wallets.reduce((sum, wallet) => {
+  // Calculate total capital in USD
+  const totalCapital = wallets.reduce((sum, wallet) => {
     return sum + (wallet.isActive ? Number(wallet.balanceUsd || 0) : 0);
-  }, 0) : 0;
+  }, 0);
 
-  // Count active wallets - ensure wallets is an array
-  const activeWalletsCount = Array.isArray(wallets) ? wallets.filter((w) => w.isActive).length : 0;
+  // Count active wallets
+  const activeWalletsCount = wallets.filter((w) => w.isActive).length;
 
   // Get icon based on wallet type
   const getWalletIcon = (type: string) => {
@@ -72,6 +73,11 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
         <div className="space-y-2">
           {isLoading ? (
             <div className="text-center py-4 text-blue-100">Загрузка кошельков...</div>
+          ) : error ? (
+            <div className="text-center py-4">
+              <p className="text-red-200 mb-3">Ошибка загрузки кошельков</p>
+              <p className="text-xs text-blue-200">{error.message}</p>
+            </div>
           ) : wallets.length === 0 ? (
             <div className="text-center py-4">
               <p className="text-blue-100 mb-3">У вас пока нет кошельков</p>
@@ -83,7 +89,7 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
             </div>
           ) : (
             <>
-              {Array.isArray(wallets) && wallets.slice(0, 3).map((wallet) => (
+              {wallets.slice(0, 3).map((wallet) => (
                 <div
                   key={wallet.id}
                   className="flex items-center justify-between p-3 bg-white/10 rounded-lg hover:bg-white/20 transition-colors"
@@ -112,7 +118,7 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
                   </div>
                 </div>
               ))}
-              {Array.isArray(wallets) && wallets.length > 3 && (
+              {wallets.length > 3 && (
                 <Link href="/wallets">
                   <Button
                     variant="secondary"
