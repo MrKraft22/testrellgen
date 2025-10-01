@@ -378,6 +378,31 @@ export const savingsPlans = pgTable("savings_plans", {
   notes: text("notes"),
 });
 
+export const futurePurchases = pgTable("future_purchases", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
+  
+  // Security: Enterprise-grade dual ownership verification
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  
+  // Purchase details
+  title: varchar("title", { length: 100 }).notNull(),
+  description: text("description"),
+  amount: decimal("amount", { precision: 12, scale: 2 }).notNull(), // USD
+  
+  // Timeline - OPTIONAL! If set, goes to "Planned", if null, goes to "Wishlist"
+  targetDate: date("target_date"), // Nullable - key feature!
+  
+  // Metadata
+  isActive: boolean("is_active").default(true),
+  isPurchased: boolean("is_purchased").default(false), // Mark as completed
+  purchasedAt: timestamp("purchased_at"),
+  tags: text("tags").array().default(sql`ARRAY[]::text[]`),
+  notes: text("notes"),
+});
+
 // ===================== BUDGET LIMITS SECTION =====================
 // System for setting spending limits per category and tracking overages
 
@@ -482,6 +507,17 @@ export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
   linkedGoal: one(goals, {
     fields: [savingsPlans.linkedGoalId],
     references: [goals.id],
+  }),
+}));
+
+export const futurePurchasesRelations = relations(futurePurchases, ({ one }) => ({
+  partner: one(partners, {
+    fields: [futurePurchases.partnerId],
+    references: [partners.id],
+  }),
+  couple: one(couples, {
+    fields: [futurePurchases.coupleId],
+    references: [couples.id],
   }),
 }));
 
@@ -772,6 +808,21 @@ export const insertSavingsPlanSchema = createInsertSchema(savingsPlans).omit({
   planType: z.enum(["emergency", "goal", "investment", "retirement"], { message: "Выберите тип плана" }),
   priority: z.enum(["low", "medium", "high", "critical"], { message: "Выберите приоритет" }).optional(),
   monthlyContribution: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат месячного взноса").optional(),
+});
+
+export const insertFuturePurchaseSchema = createInsertSchema(futurePurchases).omit({
+  id: true,
+  partnerId: true, // Set by server
+  coupleId: true, // Set by server
+  createdAt: true,
+  updatedAt: true,
+  isPurchased: true,
+  purchasedAt: true,
+}).extend({
+  title: z.string().min(1, "Название покупки обязательно").max(100, "Название слишком длинное"),
+  description: z.string().optional(),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD").optional().nullable(), // OPTIONAL!
 });
 
 export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
