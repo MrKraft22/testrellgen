@@ -5,7 +5,9 @@ import { TrendingUp, TrendingDown } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { format, addDays, parseISO, startOfDay, endOfDay } from "date-fns";
 import { ru } from "date-fns/locale";
-import type { Transaction, RecurringTransaction } from "@shared/schema";
+import { useState } from "react";
+import type { DailyTransaction, RecurringTransaction } from "@shared/schema";
+import { Button } from "@/components/ui/button";
 
 interface TrendChartProps {
   partnerId: number;
@@ -44,8 +46,11 @@ export default function TrendChart({
   const start = dateRange?.start || defaultStart;
   const end = dateRange?.end || defaultEnd;
   
+  // State for line visibility
+  const [visibleLines, setVisibleLines] = useState<'all' | 'income' | 'expense' | 'capital'>('all');
+
   // Fetch actual transactions
-  const { data: transactions = [] } = useQuery<Transaction[]>({
+  const { data: transactions = [] } = useQuery<DailyTransaction[]>({
     queryKey: [`/api/partners/${partnerId}/transactions?startDate=${start}&endDate=${today}`],
     enabled: !!partnerId,
   });
@@ -148,15 +153,31 @@ export default function TrendChart({
     if (active && payload && payload.length) {
       const dataPoint = chartData.find(d => d.date === label);
       const status = dataPoint?.isForecast ? 'Прогноз' : 'Факт';
-      const value = dataPoint?.freeCapitalActual ?? dataPoint?.freeCapitalForecast ?? 0;
       
       return (
         <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-md">
           <p className="font-medium text-gray-900">{label}</p>
-          <p className="text-xs text-gray-500 mb-1">{status}</p>
-          <p className="text-sm" style={{ color: chartColor }}>
-            Свободный капитал: ${value.toLocaleString()}
-          </p>
+          <p className="text-xs text-gray-500 mb-2">{status}</p>
+          <div className="space-y-1">
+            {(visibleLines === 'all' || visibleLines === 'income') && dataPoint && (
+              <p className="text-sm flex items-center justify-between gap-3">
+                <span className="text-green-600">Доход:</span>
+                <span className="font-medium">${dataPoint.income.toLocaleString()}</span>
+              </p>
+            )}
+            {(visibleLines === 'all' || visibleLines === 'expense') && dataPoint && (
+              <p className="text-sm flex items-center justify-between gap-3">
+                <span className="text-red-600">Расход:</span>
+                <span className="font-medium">${dataPoint.expenses.toLocaleString()}</span>
+              </p>
+            )}
+            {(visibleLines === 'all' || visibleLines === 'capital') && dataPoint && (
+              <p className="text-sm flex items-center justify-between gap-3">
+                <span style={{ color: chartColor }}>Капитал:</span>
+                <span className="font-medium">${(dataPoint.freeCapitalActual ?? dataPoint.freeCapitalForecast ?? 0).toLocaleString()}</span>
+              </p>
+            )}
+          </div>
         </div>
       );
     }
@@ -193,6 +214,49 @@ export default function TrendChart({
               {trend >= 0 ? '+' : ''}{trendPercentage}%
             </span>
           </div>
+        </div>
+        
+        {/* Line visibility toggle buttons */}
+        <div className="flex gap-2 mt-4">
+          <Button
+            variant={visibleLines === 'all' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setVisibleLines('all')}
+            className="text-xs"
+            data-testid="button-chart-all"
+          >
+            Все
+          </Button>
+          <Button
+            variant={visibleLines === 'income' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setVisibleLines('income')}
+            className="text-xs"
+            style={visibleLines === 'income' ? { backgroundColor: '#10b981', borderColor: '#10b981' } : {}}
+            data-testid="button-chart-income"
+          >
+            Доход
+          </Button>
+          <Button
+            variant={visibleLines === 'expense' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setVisibleLines('expense')}
+            className="text-xs"
+            style={visibleLines === 'expense' ? { backgroundColor: '#ef4444', borderColor: '#ef4444' } : {}}
+            data-testid="button-chart-expense"
+          >
+            Расход
+          </Button>
+          <Button
+            variant={visibleLines === 'capital' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setVisibleLines('capital')}
+            className="text-xs"
+            style={visibleLines === 'capital' ? { backgroundColor: chartColor, borderColor: chartColor } : {}}
+            data-testid="button-chart-capital"
+          >
+            Капитал
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="pt-2">
@@ -231,28 +295,60 @@ export default function TrendChart({
                 />
               )}
               
-              {/* Actual Data Line (solid) */}
-              <Line 
-                type="monotone" 
-                dataKey="freeCapitalActual" 
-                stroke={chartColor}
-                strokeWidth={2.5}
-                dot={false}
-                activeDot={{ r: 5 }}
-                connectNulls={false}
-              />
+              {/* Income Line (Green) */}
+              {(visibleLines === 'all' || visibleLines === 'income') && (
+                <Line 
+                  type="monotone" 
+                  dataKey="income" 
+                  stroke="#10b981"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                  name="Доход"
+                />
+              )}
               
-              {/* Forecast Data Line (dashed) */}
-              <Line 
-                type="monotone" 
-                dataKey="freeCapitalForecast" 
-                stroke={chartColor}
-                strokeWidth={2.5}
-                strokeDasharray="5 5"
-                dot={false}
-                activeDot={{ r: 5 }}
-                connectNulls={false}
-              />
+              {/* Expense Line (Red) */}
+              {(visibleLines === 'all' || visibleLines === 'expense') && (
+                <Line 
+                  type="monotone" 
+                  dataKey="expenses" 
+                  stroke="#ef4444"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                  name="Расход"
+                />
+              )}
+              
+              {/* Capital Actual Data Line (solid) */}
+              {(visibleLines === 'all' || visibleLines === 'capital') && (
+                <Line 
+                  type="monotone" 
+                  dataKey="freeCapitalActual" 
+                  stroke={chartColor}
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                  connectNulls={false}
+                  name="Капитал"
+                />
+              )}
+              
+              {/* Capital Forecast Data Line (dashed) */}
+              {(visibleLines === 'all' || visibleLines === 'capital') && (
+                <Line 
+                  type="monotone" 
+                  dataKey="freeCapitalForecast" 
+                  stroke={chartColor}
+                  strokeWidth={2.5}
+                  strokeDasharray="5 5"
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                  connectNulls={false}
+                  name="Капитал (прогноз)"
+                />
+              )}
             </LineChart>
           </ResponsiveContainer>
         </div>
