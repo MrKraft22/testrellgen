@@ -50,7 +50,7 @@ export function DailySummaryCard({ income, expenses, period, partnerId, operatio
 
   const createTransactionMutation = useMutation({
     mutationFn: async (data: TransactionFormValues) => {
-      return await apiRequest(`/api/partners/${partnerId}/transactions`, "POST", {
+      return await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
         ...data,
         amount: Number(data.amount),
         date: data.date || new Date().toISOString().split('T')[0],

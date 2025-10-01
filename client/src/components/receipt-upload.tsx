@@ -88,7 +88,7 @@ export function ReceiptUpload({ onTransactionCreated }: ReceiptUploadProps) {
   // Create Transaction Mutation
   const createTransactionMutation = useMutation({
     mutationFn: async (receiptData: ReceiptData) => {
-      return await apiRequest('/api/ocr/create-transaction', 'POST', { receiptData });
+      return await apiRequest('POST', '/api/ocr/create-transaction', { receiptData });
     },
     onSuccess: (data: any) => {
       toast({

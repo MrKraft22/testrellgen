@@ -55,7 +55,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Confirm recurring transaction mutation
   const confirmRecurringMutation = useMutation({
     mutationFn: async (recurringTx: RecurringTransaction) => {
-      await apiRequest(`/api/partners/${partnerId}/transactions`, "POST", {
+      await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
         type: recurringTx.category,
         amount: Number(recurringTx.amount),
         description: recurringTx.title,
@@ -83,7 +83,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Delete transaction mutation
   const deleteTransactionMutation = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest(`/api/transactions/${id}`, "DELETE");
+      await apiRequest("DELETE", `/api/transactions/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
@@ -104,7 +104,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Delete recurring transaction mutation
   const deleteRecurringMutation = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest(`/api/planning/recurring-transactions/${id}`, "DELETE");
+      await apiRequest("DELETE", `/api/planning/recurring-transactions/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/planning/recurring-transactions"] });
