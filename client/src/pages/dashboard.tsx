@@ -17,6 +17,7 @@ import { DailySummaryCard } from "@/components/daily-summary-card";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { CapitalForecastCard } from "@/components/capital-forecast-card";
 import { TotalCapitalCard } from "@/components/total-capital-card";
+import { PurchaseWarnings } from "@/components/purchase-warnings";
 import { PeriodSelector } from "@/components/period-selector";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -422,6 +423,11 @@ export default function Dashboard() {
               plannedPurchases={personalPartner === partnerA ? metricsFromTransactions.partnerA.plannedPurchases : metricsFromTransactions.partnerB.plannedPurchases}
               currentCapital={personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital}
             />
+          )}
+
+          {/* Блок 3.5: Предупреждения о покупках */}
+          {personalPartner && (
+            <PurchaseWarnings partnerId={personalPartner.id} />
           )}
 
           {/* Блок 4: Общий капитал с кошельками */}
