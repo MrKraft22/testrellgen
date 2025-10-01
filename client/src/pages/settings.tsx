@@ -236,74 +236,76 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          {/* Настройки приватности */}
-          <Card data-testid="card-privacy-settings">
-            <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <Shield className="w-5 h-5 text-green-600" />
-                <span>Настройки приватности</span>
-                <Badge variant="outline" className="ml-2">Безопасность</Badge>
-              </CardTitle>
-              <CardDescription>
-                Контролируйте какую информацию видит ваш партнер в общем бюджете
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Скрытие доходов */}
-              <div className="flex items-center justify-between p-4 border rounded-lg">
-                <div className="flex-1">
-                  <Label htmlFor="hide-income" className="text-base font-medium">
-                    Скрыть доходы от партнера
-                  </Label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Партнер не будет видеть ваши доходы в общем бюджете, только расходы
-                  </p>
-                  {localSettings.hideIncomeFromPartner && (
-                    <div className="flex items-center space-x-2 mt-2">
-                      <AlertTriangle className="w-4 h-4 text-orange-500" />
-                      <span className="text-sm text-orange-600">
-                        Доходы скрыты от партнера
-                      </span>
-                    </div>
-                  )}
+          {/* Настройки приватности - только для Advanced тарифа */}
+          {settings?.tier === "advanced" && (
+            <Card data-testid="card-privacy-settings">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Shield className="w-5 h-5 text-green-600" />
+                  <span>Настройки приватности</span>
+                  <Badge variant="outline" className="ml-2">Безопасность</Badge>
+                </CardTitle>
+                <CardDescription>
+                  Контролируйте какую информацию видит ваш партнер в общем бюджете
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                {/* Скрытие доходов */}
+                <div className="flex items-center justify-between p-4 border rounded-lg">
+                  <div className="flex-1">
+                    <Label htmlFor="hide-income" className="text-base font-medium">
+                      Скрыть доходы от партнера
+                    </Label>
+                    <p className="text-sm text-gray-600 mt-1">
+                      Партнер не будет видеть ваши доходы в общем бюджете, только расходы
+                    </p>
+                    {localSettings.hideIncomeFromPartner && (
+                      <div className="flex items-center space-x-2 mt-2">
+                        <AlertTriangle className="w-4 h-4 text-orange-500" />
+                        <span className="text-sm text-orange-600">
+                          Доходы скрыты от партнера
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <Switch
+                    id="hide-income"
+                    checked={localSettings.hideIncomeFromPartner || false}
+                    onCheckedChange={(checked) => handleSettingChange('hideIncomeFromPartner', checked)}
+                    data-testid="switch-hide-income"
+                  />
                 </div>
-                <Switch
-                  id="hide-income"
-                  checked={localSettings.hideIncomeFromPartner || false}
-                  onCheckedChange={(checked) => handleSettingChange('hideIncomeFromPartner', checked)}
-                  data-testid="switch-hide-income"
-                />
-              </div>
 
-              <Separator />
+                <Separator />
 
-              {/* Показ только расходов */}
-              <div className="flex items-center justify-between p-4 border rounded-lg">
-                <div className="flex-1">
-                  <Label htmlFor="expenses-only" className="text-base font-medium">
-                    Показывать только расходы в общем бюджете
-                  </Label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    В общем бюджете партнер увидит только ваши расходы, без доходов и инвестиций
-                  </p>
-                  {localSettings.showOnlyExpensesToPartner && (
-                    <div className="flex items-center space-x-2 mt-2">
-                      <Shield className="w-4 h-4 text-blue-500" />
-                      <span className="text-sm text-blue-600">
-                        Показываются только расходы
-                      </span>
-                    </div>
-                  )}
+                {/* Показ только расходов */}
+                <div className="flex items-center justify-between p-4 border rounded-lg">
+                  <div className="flex-1">
+                    <Label htmlFor="expenses-only" className="text-base font-medium">
+                      Показывать только расходы в общем бюджете
+                    </Label>
+                    <p className="text-sm text-gray-600 mt-1">
+                      В общем бюджете партнер увидит только ваши расходы, без доходов и инвестиций
+                    </p>
+                    {localSettings.showOnlyExpensesToPartner && (
+                      <div className="flex items-center space-x-2 mt-2">
+                        <Shield className="w-4 h-4 text-blue-500" />
+                        <span className="text-sm text-blue-600">
+                          Показываются только расходы
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <Switch
+                    id="expenses-only"
+                    checked={localSettings.showOnlyExpensesToPartner || false}
+                    onCheckedChange={(checked) => handleSettingChange('showOnlyExpensesToPartner', checked)}
+                    data-testid="switch-expenses-only"
+                  />
                 </div>
-                <Switch
-                  id="expenses-only"
-                  checked={localSettings.showOnlyExpensesToPartner || false}
-                  onCheckedChange={(checked) => handleSettingChange('showOnlyExpensesToPartner', checked)}
-                  data-testid="switch-expenses-only"
-                />
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Настройки уведомлений */}
           <Card data-testid="card-notification-settings">

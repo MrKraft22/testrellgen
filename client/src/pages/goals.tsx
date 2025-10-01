@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Target, Users, UserPlus } from "lucide-react";
+import { Target, Users, UserPlus, Sparkles } from "lucide-react";
+import { Link } from "wouter";
 import SharedGoals from "@/components/shared-goals";
 import GoalForm from "@/components/goal-form";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import type { Partner, GoalWithItems } from "@shared/schema";
+import type { Partner, GoalWithItems, UserSettings } from "@shared/schema";
 
 export default function GoalsPage() {
   const [isGoalFormOpen, setIsGoalFormOpen] = useState(false);
@@ -22,6 +23,10 @@ export default function GoalsPage() {
 
   const { data: goals = [], isLoading: goalsLoading } = useQuery<GoalWithItems[]>({
     queryKey: ["/api/goals"],
+  });
+
+  const { data: settings, isLoading: settingsLoading } = useQuery<UserSettings>({
+    queryKey: ["/api/settings"],
   });
 
   // Определяем партнеров
@@ -42,8 +47,42 @@ export default function GoalsPage() {
     }
   };
 
-  if (partnersLoading || goalsLoading) {
+  if (partnersLoading || goalsLoading || settingsLoading) {
     return <GoalsSkeleton />;
+  }
+
+  if (settings?.tier === "basic") {
+    return (
+      <div className="font-sans bg-gray-50 min-h-screen">
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <Card className="bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200">
+            <CardContent className="p-12 text-center">
+              <div className="w-20 h-20 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                <Sparkles className="w-10 h-10 text-white" />
+              </div>
+              <h2 className="text-3xl font-bold text-gray-900 mb-4">Общие цели доступны в Продвинутом тарифе</h2>
+              <p className="text-lg text-gray-600 mb-8 max-w-2xl mx-auto">
+                Функция совместного планирования целей с партнёром доступна только в Продвинутом тарифе. 
+                Переключитесь на Продвинутый тариф, чтобы создавать общие финансовые цели и достигать их вместе.
+              </p>
+              <div className="flex justify-center space-x-4">
+                <Link href="/settings">
+                  <Button className="bg-gradient-to-r from-purple-600 to-blue-600">
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Перейти на Продвинутый тариф
+                  </Button>
+                </Link>
+                <Link href="/">
+                  <Button variant="outline">
+                    Вернуться на главную
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
   }
 
   return (

@@ -6,6 +6,7 @@ import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
 import TrendChart from "@/components/trend-chart";
 import { CapitalGrowthChart } from "@/components/capital-growth-chart";
+import { CapitalTrendIndicator } from "@/components/capital-trend-indicator";
 import InvitePartnerDialog from "@/components/invite-partner-dialog";
 import CreatePartnerDialog from "@/components/create-partner-dialog";
 import EditPartnerDialog from "@/components/edit-partner-dialog";
@@ -51,7 +52,7 @@ export default function Dashboard() {
   });
 
   // Получаем настройки для проверки tier
-  const { data: settings } = useQuery<UserSettings>({
+  const { data: settings, isLoading: settingsLoading } = useQuery<UserSettings>({
     queryKey: ["/api/settings"],
   });
 
@@ -85,6 +86,9 @@ export default function Dashboard() {
     partnerA: partners.find(p => p.color === "blue"),
     partnerB: partners.find(p => p.color === "pink")
   }), [partners]);
+
+  // Для базового тарифа используем первого доступного партнера
+  const personalPartner = partnerA || partnerB;
 
   // Загружаем транзакции для Partner A
   const { data: transactionsA = [] } = useQuery<any[]>({
@@ -193,10 +197,229 @@ export default function Dashboard() {
   const hasOnePartner = (partnerA && !partnerB) || (!partnerA && partnerB);
   const hasBothPartners = partnerA && partnerB;
 
-  if (partnersLoading) {
+  if (partnersLoading || settingsLoading) {
     return <DashboardSkeleton />;
   }
 
+  // BASIC TIER LAYOUT
+  if (settings?.tier === "basic") {
+    return (
+      <div className="font-sans bg-gray-50 min-h-screen">
+        {/* Header */}
+        <header className="bg-white border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold text-gray-900">TogetherBudget</h1>
+                <p className="text-gray-600 mt-1">Личный бюджет</p>
+              </div>
+              <div className="flex items-center space-x-4">
+                <Link href="/calendar">
+                  <Button variant="outline" size="sm">
+                    <Calendar className="w-4 h-4 mr-2" />
+                    Calendar
+                  </Button>
+                </Link>
+              </div>
+            </div>
+
+            {/* Period Filter */}
+            <div className="mt-4 flex items-center justify-between border-t pt-4">
+              <div className="flex items-center space-x-2">
+                {periodType === 'month' && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const [year, month] = selectedMonth.split('-').map(Number);
+                        const prevDate = new Date(year, month - 2, 1);
+                        setSelectedMonth(`${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`);
+                      }}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <span className="text-lg font-semibold min-w-[200px] text-center">
+                      {new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const [year, month] = selectedMonth.split('-').map(Number);
+                        const nextDate = new Date(year, month, 1);
+                        setSelectedMonth(`${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`);
+                      }}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
+                {periodType === 'all' && (
+                  <span className="text-lg font-semibold">За всё время</span>
+                )}
+              </div>
+              <div className="flex items-center space-x-2">
+                <Button
+                  variant={periodType === 'month' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setPeriodType('month')}
+                >
+                  Месяц
+                </Button>
+                <Button
+                  variant={periodType === 'all' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setPeriodType('all')}
+                >
+                  Всё время
+                </Button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          
+          {/* Basic Tier Welcome Message */}
+          {hasNoPartners && (
+            <Card className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
+              <CardContent className="p-8 text-center">
+                <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Users className="w-8 h-8 text-white" />
+                </div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в Базовый тариф!</h2>
+                <p className="text-gray-600 mb-4 max-w-2xl mx-auto">
+                  Начните отслеживать свои финансы в индивидуальном режиме. 
+                  Используйте Telegram бот для учёта расходов, управляйте кошельками и анализируйте рост капитала.
+                </p>
+                <p className="text-sm text-gray-500">
+                  Для совместного планирования с партнёром переключитесь на Продвинутый тариф
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Personal Balance Card */}
+          {personalPartner && (
+            <Card className="mb-8">
+              <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
+                      <span className="text-white font-bold text-lg">
+                        {personalPartner.name[0].toUpperCase()}
+                      </span>
+                    </div>
+                    <div>
+                      <h2 className="text-white font-semibold text-lg">{personalPartner.name}</h2>
+                      <Badge variant="secondary" className="bg-white/20 text-white border-white/30">
+                        Личный бюджет
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="text-white/80 hover:text-white hover:bg-white/10"
+                    onClick={() => handleEditPartner(personalPartner)}
+                  >
+                    <Settings className="w-5 h-5" />
+                  </Button>
+                </div>
+              </div>
+              <CardContent className="p-6">
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div>
+                    <p className="text-2xl font-bold text-green-600">
+                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income).toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Income</p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold text-red-600">
+                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses).toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Total Expenses</p>
+                  </div>
+                  <div>
+                    <p className={`text-2xl font-bold ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital) >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital).toLocaleString()}
+                    </p>
+                    <p className="text-sm text-gray-500">Free Capital</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Capital Trend Indicator */}
+          {personalPartner && (
+            <CapitalTrendIndicator
+              income={personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income}
+              expenses={personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses}
+              currentCapital={personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital}
+              className="mb-8"
+            />
+          )}
+
+          {/* Financial Trend Chart */}
+          {personalPartner && (
+            <div className="mb-8">
+              <TrendChart
+                partner={{ 
+                  name: personalPartner.name, 
+                  color: personalPartner.color as "blue" | "pink",
+                  activeIncome: personalPartner.activeIncome,
+                  passiveIncome: personalPartner.passiveIncome,
+                  investmentReturns: personalPartner.investmentReturns,
+                  basicExpenses: personalPartner.basicExpenses,
+                  personalExpenses: personalPartner.personalExpenses,
+                  investments: personalPartner.investments
+                }}
+                className="h-full"
+              />
+            </div>
+          )}
+
+          {/* Capital Growth Chart */}
+          {personalPartner && (
+            <div className="mb-8">
+              <CapitalGrowthChart />
+            </div>
+          )}
+
+        </main>
+
+        {/* Create Partner Dialog */}
+        <CreatePartnerDialog
+          open={createPartnerDialogOpen}
+          onOpenChange={setCreatePartnerDialogOpen}
+          partnerType={creatingPartnerType}
+        />
+
+        {/* Edit Partner Dialog */}
+        {editingPartner && (
+          <EditPartnerDialog
+            open={editPartnerDialogOpen}
+            onOpenChange={setEditPartnerDialogOpen}
+            partner={editingPartner}
+          />
+        )}
+
+        {/* Welcome Tour */}
+        <WelcomeTour
+          isOpen={shouldShowTour}
+          onClose={markWelcomeTourCompleted}
+          onComplete={markWelcomeTourCompleted}
+          userName={user?.email?.split('@')[0] || 'друг'}
+        />
+      </div>
+    );
+  }
+
+  // ADVANCED TIER LAYOUT (default)
   return (
     <div className="font-sans bg-gray-50 min-h-screen">
       {/* Header */}
@@ -212,7 +435,7 @@ export default function Dashboard() {
                 <Users className="w-4 h-4" />
                 <span>{partners.length}/2 Partners</span>
               </Badge>
-              {!hasBothPartners && settings?.tier === "advanced" && (
+              {!hasBothPartners && (
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -292,7 +515,7 @@ export default function Dashboard() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
         {/* Welcome Message for New Users */}
-        {hasNoPartners && settings?.tier === "advanced" && (
+        {hasNoPartners && (
           <Card className="mb-8 bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
             <CardContent className="p-8 text-center">
               <div className="w-16 h-16 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -321,25 +544,6 @@ export default function Dashboard() {
                   Создать партнера B
                 </Button>
               </div>
-            </CardContent>
-          </Card>
-        )}
-        
-        {/* Basic Tier Welcome Message */}
-        {hasNoPartners && settings?.tier === "basic" && (
-          <Card className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
-            <CardContent className="p-8 text-center">
-              <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Users className="w-8 h-8 text-white" />
-              </div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в Базовый тариф!</h2>
-              <p className="text-gray-600 mb-4 max-w-2xl mx-auto">
-                Начните отслеживать свои финансы в индивидуальном режиме. 
-                Используйте Telegram бот для учёта расходов, управляйте кошельками и анализируйте рост капитала.
-              </p>
-              <p className="text-sm text-gray-500">
-                Для совместного планирования с партнёром переключитесь на Продвинутый тариф
-              </p>
             </CardContent>
           </Card>
         )}
@@ -401,7 +605,7 @@ export default function Dashboard() {
             <PartnerCard
               partner={null}
               partnerType="A"
-              onInvite={settings?.tier === "advanced" ? () => handleInvitePartner("A") : undefined}
+              onInvite={() => handleInvitePartner("A")}
               onSettings={() => {}}
             />
           )}
@@ -461,7 +665,7 @@ export default function Dashboard() {
             <PartnerCard
               partner={null}
               partnerType="B"
-              onInvite={settings?.tier === "advanced" ? () => handleInvitePartner("B") : undefined}
+              onInvite={() => handleInvitePartner("B")}
               onSettings={() => {}}
             />
           )}
