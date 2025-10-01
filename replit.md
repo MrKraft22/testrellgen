@@ -6,6 +6,16 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### October 1, 2025 - Transactions List UI Redesign (Complete)
+- ✅ Redesigned RecentTransactionsList with two-column layout separating Income and Expenses
+- ✅ Limited display to 5 most recent transactions per column for better readability
+- ✅ Added "Show All" button that opens full-screen dialog with complete transaction history
+- ✅ Dialog displays all transactions in two columns: Income (left) and Expenses (right)
+- ✅ Applied consistent structure to both Actual and Planned transaction tabs
+- ✅ Maintained all CRUD operations (confirm, edit, delete) in the compact and expanded views
+- ✅ Improved visual hierarchy with color-coded columns (green for income, red for expenses)
+- ✅ Enhanced mobile responsiveness with adaptive grid layout
+
 ### October 1, 2025 - Enhanced Period Selector with 4 Modes (Complete)
 - ✅ Implemented flexible period filtering system with 4 modes: "Сегодня" (Today), "Месяц" (Month), "Всё время" (All time), and "Выбрать период" (Custom range)
 - ✅ Created reusable PeriodSelector component with visual button states and calendar dialog for custom date selection
