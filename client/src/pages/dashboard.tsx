@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo, useCallback } from "react";
-import { Plus, Users, Target, TrendingUp, Calendar, UserPlus, ChevronLeft, ChevronRight, Settings } from "lucide-react";
+import { Plus, Users, Target, TrendingUp, Calendar, UserPlus, ChevronLeft, ChevronRight, Settings, Repeat, Edit2, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
@@ -16,9 +16,12 @@ import { useOnboarding } from "@/hooks/useOnboarding";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import type { Partner, UserSettings } from "@shared/schema";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RecurringTransactionForm } from "@/components/recurring-transaction-form";
+import CalendarGridView from "@/components/calendar-grid-view";
+import type { Partner, UserSettings, RecurringTransaction, DailyTransaction } from "@shared/schema";
 
 export default function Dashboard() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
@@ -36,6 +39,14 @@ export default function Dashboard() {
   });
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
+  
+  // State для режима отображения (фактические/запланированные)
+  const [viewMode, setViewMode] = useState<'actual' | 'planned'>('actual');
+  
+  // State для повторяющихся транзакций
+  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
+  const [editingRecurring, setEditingRecurring] = useState<RecurringTransaction | undefined>(undefined);
+  const [recurringTabValue, setRecurringTabValue] = useState<"expense" | "income">("expense");
 
   // Onboarding hooks
   const { user } = useAuth();
@@ -55,6 +66,28 @@ export default function Dashboard() {
   const { data: settings, isLoading: settingsLoading } = useQuery<UserSettings>({
     queryKey: ["/api/settings"],
   });
+  
+  // Загрузка повторяющихся транзакций
+  const { data: recurringTransactions = [] } = useQuery<RecurringTransaction[]>({
+    queryKey: ["/api/planning/recurring-transactions"],
+  });
+  
+  // Для календаря - месяц выбранный в selectedMonth
+  const calendarDateRange = useMemo(() => {
+    const [year, month] = selectedMonth.split('-').map(Number);
+    const firstDay = new Date(year, month - 1, 1);
+    const lastDay = new Date(year, month, 0);
+    const formatDate = (date: Date) => {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+    return {
+      startDate: formatDate(firstDay),
+      endDate: formatDate(lastDay)
+    };
+  }, [selectedMonth]);
 
   // Вычисляем диапазон дат на основе выбранного периода (timezone-safe)
   const dateRange = useMemo(() => {
@@ -100,6 +133,12 @@ export default function Dashboard() {
   const { data: transactionsB = [] } = useQuery<any[]>({
     queryKey: partnerB ? [`/api/partners/${partnerB.id}/transactions?startDate=${dateRange.startDate}&endDate=${dateRange.endDate}`] : ['no-partner-b'],
     enabled: !!partnerB && !!dateRange.startDate && !!dateRange.endDate
+  });
+  
+  // Загружаем транзакции для календаря (для personalPartner за выбранный месяц)
+  const { data: calendarTransactions = [] } = useQuery<DailyTransaction[]>({
+    queryKey: personalPartner ? [`/api/partners/${personalPartner.id}/transactions?startDate=${calendarDateRange.startDate}&endDate=${calendarDateRange.endDate}`] : ['no-calendar-transactions'],
+    enabled: !!personalPartner && !!calendarDateRange.startDate && !!calendarDateRange.endDate
   });
 
   // Вычисляем метрики из транзакций
@@ -364,6 +403,35 @@ export default function Dashboard() {
             />
           )}
 
+          {/* Переключатель режима отображения */}
+          {personalPartner && (
+            <Card className="mb-6">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Выберите режим отображения</span>
+                  <div className="flex gap-2">
+                    <Button
+                      variant={viewMode === 'actual' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('actual')}
+                      data-testid="button-view-actual"
+                    >
+                      Фактические
+                    </Button>
+                    <Button
+                      variant={viewMode === 'planned' ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => setViewMode('planned')}
+                      data-testid="button-view-planned"
+                    >
+                      Запланированные
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Financial Trend Chart */}
           {personalPartner && (
             <div className="mb-8">
@@ -390,6 +458,137 @@ export default function Dashboard() {
             </div>
           )}
 
+          {/* Секция "Планирование бюджета" */}
+          {personalPartner && (
+            <Card className="mb-8">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <Calendar className="w-5 h-5 text-blue-600" />
+                      Планирование бюджета
+                    </CardTitle>
+                    <p className="text-sm text-gray-600 mt-1">
+                      Управляйте повторяющимися доходами, расходами и планируемыми покупками
+                    </p>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      setEditingRecurring(undefined);
+                      setRecurringDialogOpen(true);
+                    }}
+                    size="sm"
+                    className="bg-gradient-to-r from-blue-600 to-purple-600"
+                    data-testid="button-add-recurring"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Добавить
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <Tabs value={recurringTabValue} onValueChange={(v) => setRecurringTabValue(v as "expense" | "income")}>
+                  <TabsList className="grid w-full grid-cols-2 mb-4">
+                    <TabsTrigger value="expense" data-testid="tab-recurring-expense">
+                      Повторяющиеся расходы
+                    </TabsTrigger>
+                    <TabsTrigger value="income" data-testid="tab-recurring-income">
+                      Повторяющиеся доходы
+                    </TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="expense" className="space-y-3">
+                    {recurringTransactions
+                      .filter(t => t.category === "expense" && t.partnerId === personalPartner.id)
+                      .map(transaction => (
+                        <div
+                          key={transaction.id}
+                          className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50"
+                          data-testid={`recurring-item-${transaction.id}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Repeat className="w-5 h-5 text-red-600" />
+                            <div>
+                              <p className="font-medium">{transaction.title}</p>
+                              <p className="text-sm text-gray-600">
+                                {transaction.type === 'monthly' && transaction.frequency === 1 ? 'Ежемесячно' :
+                                 transaction.type === 'monthly' ? `Раз в ${transaction.frequency} месяцев` :
+                                 transaction.type === 'weekly' && transaction.frequency === 1 ? 'Еженедельно' :
+                                 transaction.type === 'weekly' ? `Раз в ${transaction.frequency} недель` :
+                                 transaction.type === 'yearly' && transaction.frequency === 1 ? 'Ежегодно' :
+                                 transaction.type === 'yearly' ? `Раз в ${transaction.frequency} лет` :
+                                 `Каждые ${transaction.frequency} дней`}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-semibold text-red-600">${transaction.amount}</span>
+                          </div>
+                        </div>
+                      ))}
+                    {recurringTransactions.filter(t => t.category === "expense" && t.partnerId === personalPartner.id).length === 0 && (
+                      <p className="text-center text-gray-500 py-6">Нет повторяющихся расходов</p>
+                    )}
+                  </TabsContent>
+                  
+                  <TabsContent value="income" className="space-y-3">
+                    {recurringTransactions
+                      .filter(t => t.category === "income" && t.partnerId === personalPartner.id)
+                      .map(transaction => (
+                        <div
+                          key={transaction.id}
+                          className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50"
+                          data-testid={`recurring-item-${transaction.id}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Repeat className="w-5 h-5 text-green-600" />
+                            <div>
+                              <p className="font-medium">{transaction.title}</p>
+                              <p className="text-sm text-gray-600">
+                                {transaction.type === 'monthly' && transaction.frequency === 1 ? 'Ежемесячно' :
+                                 transaction.type === 'monthly' ? `Раз в ${transaction.frequency} месяцев` :
+                                 transaction.type === 'weekly' && transaction.frequency === 1 ? 'Еженедельно' :
+                                 transaction.type === 'weekly' ? `Раз в ${transaction.frequency} недель` :
+                                 transaction.type === 'yearly' && transaction.frequency === 1 ? 'Ежегодно' :
+                                 transaction.type === 'yearly' ? `Раз в ${transaction.frequency} лет` :
+                                 `Каждые ${transaction.frequency} дней`}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-semibold text-green-600">${transaction.amount}</span>
+                          </div>
+                        </div>
+                      ))}
+                    {recurringTransactions.filter(t => t.category === "income" && t.partnerId === personalPartner.id).length === 0 && (
+                      <p className="text-center text-gray-500 py-6">Нет повторяющихся доходов</p>
+                    )}
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Календарь месяца */}
+          {personalPartner && (
+            <Card className="mb-8">
+              <CardContent className="p-6">
+                <CalendarGridView
+                  partner={personalPartner}
+                  transactions={calendarTransactions}
+                  selectedMonth={selectedMonth}
+                  onMonthChange={setSelectedMonth}
+                  onDayClick={(date) => {
+                    // Открыть детальный вид дня (пока ничего не делаем)
+                  }}
+                  onAddTransaction={(date, type) => {
+                    // Открыть форму добавления транзакции (пока ничего не делаем)
+                  }}
+                />
+              </CardContent>
+            </Card>
+          )}
+
         </main>
 
         {/* Create Partner Dialog */}
@@ -406,6 +605,27 @@ export default function Dashboard() {
             onOpenChange={setEditPartnerDialogOpen}
             partner={editingPartner}
           />
+        )}
+
+        {/* Recurring Transaction Dialog */}
+        {personalPartner && (
+          <Dialog open={recurringDialogOpen} onOpenChange={setRecurringDialogOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>
+                  {editingRecurring ? "Редактировать операцию" : "Новая повторяющаяся операция"}
+                </DialogTitle>
+              </DialogHeader>
+              <RecurringTransactionForm
+                partner={personalPartner}
+                transaction={editingRecurring}
+                onClose={() => {
+                  setRecurringDialogOpen(false);
+                  setEditingRecurring(undefined);
+                }}
+              />
+            </DialogContent>
+          </Dialog>
         )}
 
         {/* Welcome Tour */}
