@@ -77,21 +77,6 @@ export default function HeaderNavigation() {
       description: "Умные рекомендации",
       active: location === "/ai-analysis",
       badge: "AI"
-    },
-    {
-      path: "/telegram-bot",
-      icon: MessageSquare,
-      label: "Telegram Bot",
-      description: "Учет расходов",
-      active: location === "/telegram-bot",
-      badge: "Новый"
-    },
-    {
-      path: "/settings",
-      icon: Settings,
-      label: "Настройки", 
-      description: "Конфигурация",
-      active: location === "/settings"
     }
   ];
 
