@@ -98,6 +98,43 @@ const generatePlannedTransactions = (
   return planned;
 };
 
+// Функция для генерации запланированных покупок из Future Purchases
+const generatePlannedPurchases = (
+  futurePurchases: any[], 
+  startDate: string, 
+  endDate: string
+): DailyTransaction[] => {
+  const planned: DailyTransaction[] = [];
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  futurePurchases.forEach(purchase => {
+    // Только активные покупки с установленной датой
+    if (!purchase.isActive || !purchase.targetDate || purchase.isPurchased) return;
+
+    const targetDate = new Date(purchase.targetDate);
+    
+    // Проверяем что дата попадает в диапазон
+    if (targetDate >= start && targetDate <= end) {
+      planned.push({
+        id: `purchase-${purchase.id}` as any,
+        partnerId: purchase.partnerId,
+        date: purchase.targetDate,
+        type: 'expense',
+        amount: purchase.amount,
+        description: `🛒 ${purchase.title}`,
+        category: 'planned_purchase',
+        status: 'pending' as any,
+        isPlanned: true as any,
+        isPurchase: true as any, // Специальный флаг для покупок
+        purchaseId: purchase.id as any,
+      } as any);
+    }
+  });
+
+  return planned;
+};
+
 export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const today = new Date();
@@ -131,6 +168,11 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     queryKey: ['/api/planning/recurring-transactions'],
   });
 
+  // Загружаем Future Purchases для отображения в календаре
+  const { data: futurePurchases = [] } = useQuery<any[]>({
+    queryKey: ['/api/planning/future-purchases'],
+  });
+
   // Генерируем планируемые транзакции из recurring для отображения в календаре
   const plannedTransactions = generatePlannedTransactions(
     recurringTransactions.filter(r => r.partnerId === partner.id),
@@ -138,8 +180,15 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     endDate
   );
 
-  // Объединяем реальные и планируемые транзакции
-  const allTransactions = [...transactions, ...plannedTransactions];
+  // Генерируем запланированные покупки для отображения в календаре
+  const plannedPurchases = generatePlannedPurchases(
+    futurePurchases.filter(p => p.partnerId === partner.id),
+    startDate,
+    endDate
+  );
+
+  // Объединяем реальные, планируемые транзакции и покупки
+  const allTransactions = [...transactions, ...plannedTransactions, ...plannedPurchases];
 
   // Мутация для создания новой транзакции
   const createTransactionMutation = useMutation({
