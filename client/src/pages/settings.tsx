@@ -16,12 +16,8 @@ export default function SettingsPage() {
   const [hasChanges, setHasChanges] = useState(false);
 
   // Получаем текущие настройки пользователя
-  const { data: settings, isLoading } = useQuery({
+  const { data: settings, isLoading } = useQuery<UserSettings>({
     queryKey: ["/api/settings"],
-    queryFn: async () => {
-      const response = await apiRequest("GET", "/api/settings");
-      return response as UserSettings;
-    },
   });
 
   // Локальное состояние для редактирования
@@ -43,7 +39,7 @@ export default function SettingsPage() {
   const updateSettingsMutation = useMutation({
     mutationFn: async (data: UpdateUserSettings) => {
       const response = await apiRequest("PUT", "/api/settings", data);
-      return response as UserSettings;
+      return await response.json() as UserSettings;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
@@ -58,6 +54,24 @@ export default function SettingsPage() {
         title: "Ошибка сохранения",
         description: error.message || "Не удалось сохранить настройки",
         variant: "destructive",
+      });
+    },
+  });
+
+  // Мутация для изменения tier
+  const updateTierMutation = useMutation({
+    mutationFn: async (tier: "basic" | "advanced") => {
+      const response = await apiRequest("PUT", "/api/settings", { tier } as UpdateUserSettings);
+      return await response.json() as UserSettings;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
+      const tierName = data.tier === "basic" ? "Базовый" : "Продвинутый";
+      toast({
+        title: `Тариф изменён на ${tierName}`,
+        description: data.tier === "basic" 
+          ? "Показаны только основные функции"
+          : "Доступен весь функционал приложения",
       });
     },
   });
@@ -130,6 +144,98 @@ export default function SettingsPage() {
         </div>
 
         <div className="space-y-6">
+          {/* Тарифный план */}
+          <Card data-testid="card-tier-plan">
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <SettingsIcon className="w-5 h-5 text-indigo-600" />
+                <span>Тарифный план</span>
+              </CardTitle>
+              <CardDescription>
+                Выберите тариф, который подходит для вашего использования
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Tier Switcher */}
+              <div className="flex items-center justify-center space-x-4 p-6 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg border-2 border-dashed border-gray-300">
+                <div className="text-center">
+                  <Label 
+                    htmlFor="tier-switch-settings" 
+                    className={`text-lg font-semibold cursor-pointer transition-all ${
+                      settings?.tier === "basic" ? "text-blue-600 scale-110" : "text-gray-500"
+                    }`}
+                  >
+                    Базовый
+                  </Label>
+                  {settings?.tier === "basic" && (
+                    <Badge variant="secondary" className="mt-1 bg-blue-100 text-blue-700">Активен</Badge>
+                  )}
+                </div>
+                <Switch
+                  id="tier-switch-settings"
+                  checked={settings?.tier === "advanced"}
+                  onCheckedChange={(checked) => updateTierMutation.mutate(checked ? "advanced" : "basic")}
+                  disabled={updateTierMutation.isPending}
+                  data-testid="tier-switch"
+                  className="data-[state=checked]:bg-purple-600"
+                />
+                <div className="text-center">
+                  <Label 
+                    htmlFor="tier-switch-settings" 
+                    className={`text-lg font-semibold cursor-pointer transition-all ${
+                      settings?.tier === "advanced" ? "text-purple-600 scale-110" : "text-gray-500"
+                    }`}
+                  >
+                    Продвинутый
+                  </Label>
+                  {settings?.tier === "advanced" && (
+                    <Badge variant="secondary" className="mt-1 bg-purple-100 text-purple-700">Активен</Badge>
+                  )}
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Описание тарифов */}
+              <div className="grid md:grid-cols-2 gap-4">
+                {/* Базовый тариф */}
+                <div className={`p-4 rounded-lg border-2 transition-all ${
+                  settings?.tier === "basic" 
+                    ? "border-blue-500 bg-blue-50" 
+                    : "border-gray-200 bg-gray-50"
+                }`}>
+                  <h3 className="font-semibold text-blue-900 mb-2">📊 Базовый тариф</h3>
+                  <ul className="text-sm text-gray-700 space-y-1">
+                    <li>✓ Учет личных расходов</li>
+                    <li>✓ Telegram бот (фото/голос/текст)</li>
+                    <li>✓ Управление кошельками</li>
+                    <li>✓ Калибровка капитала</li>
+                    <li>✓ График роста капитала</li>
+                    <li>✓ Повторяющиеся платежи</li>
+                    <li>✓ AI анализ финансов</li>
+                  </ul>
+                </div>
+
+                {/* Продвинутый тариф */}
+                <div className={`p-4 rounded-lg border-2 transition-all ${
+                  settings?.tier === "advanced" 
+                    ? "border-purple-500 bg-purple-50" 
+                    : "border-gray-200 bg-gray-50"
+                }`}>
+                  <h3 className="font-semibold text-purple-900 mb-2">💑 Продвинутый тариф</h3>
+                  <ul className="text-sm text-gray-700 space-y-1">
+                    <li>✓ Всё из Базового</li>
+                    <li>✓ Приглашение партнера</li>
+                    <li>✓ Общий семейный бюджет</li>
+                    <li>✓ Совместные финансовые цели</li>
+                    <li>✓ Синхронизация данных пары</li>
+                    <li>✓ Настройки приватности</li>
+                  </ul>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Настройки приватности */}
           <Card data-testid="card-privacy-settings">
             <CardHeader>
