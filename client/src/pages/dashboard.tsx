@@ -18,6 +18,7 @@ import { DailySummaryCard } from "@/components/daily-summary-card";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { CapitalForecastCard } from "@/components/capital-forecast-card";
 import { TotalCapitalCard } from "@/components/total-capital-card";
+import { PeriodSelector } from "@/components/period-selector";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -36,7 +37,7 @@ export default function Dashboard() {
   const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
 
   // State для фильтра периодов
-  const [periodType, setPeriodType] = useState<'month' | 'custom' | 'all'>('month');
+  const [periodType, setPeriodType] = useState<'today' | 'month' | 'custom' | 'all'>('today');
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
@@ -102,7 +103,10 @@ export default function Dashboard() {
       return `${year}-${month}-${day}`;
     };
 
-    if (periodType === 'all') {
+    if (periodType === 'today') {
+      const today = formatDate(new Date());
+      return { startDate: today, endDate: today };
+    } else if (periodType === 'all') {
       return { startDate: '2020-01-01', endDate: formatDate(new Date()) };
     } else if (periodType === 'custom') {
       return { startDate: customStartDate, endDate: customEndDate };
@@ -267,57 +271,17 @@ export default function Dashboard() {
             </div>
 
             {/* Period Filter */}
-            <div className="mt-4 flex items-center justify-between border-t pt-4">
-              <div className="flex items-center space-x-2">
-                {periodType === 'month' && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const [year, month] = selectedMonth.split('-').map(Number);
-                        const prevDate = new Date(year, month - 2, 1);
-                        setSelectedMonth(`${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`);
-                      }}
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <span className="text-lg font-semibold min-w-[200px] text-center">
-                      {new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const [year, month] = selectedMonth.split('-').map(Number);
-                        const nextDate = new Date(year, month, 1);
-                        setSelectedMonth(`${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`);
-                      }}
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </>
-                )}
-                {periodType === 'all' && (
-                  <span className="text-lg font-semibold">За всё время</span>
-                )}
-              </div>
-              <div className="flex items-center space-x-2">
-                <Button
-                  variant={periodType === 'month' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setPeriodType('month')}
-                >
-                  Месяц
-                </Button>
-                <Button
-                  variant={periodType === 'all' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setPeriodType('all')}
-                >
-                  Всё время
-                </Button>
-              </div>
+            <div className="mt-4">
+              <PeriodSelector
+                periodType={periodType}
+                setPeriodType={setPeriodType}
+                selectedMonth={selectedMonth}
+                setSelectedMonth={setSelectedMonth}
+                customStartDate={customStartDate}
+                customEndDate={customEndDate}
+                setCustomStartDate={setCustomStartDate}
+                setCustomEndDate={setCustomEndDate}
+              />
             </div>
           </div>
         </header>
@@ -353,7 +317,13 @@ export default function Dashboard() {
             <DailySummaryCard
               income={personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income}
               expenses={personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses}
-              period={periodType === 'month' ? new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) : 'За всё время'}
+              period={
+                periodType === 'today' ? 'Сегодня' :
+                periodType === 'month' ? new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) :
+                periodType === 'custom' && customStartDate && customEndDate ? 
+                  `${new Date(customStartDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} - ${new Date(customEndDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}` :
+                'За всё время'
+              }
               partnerId={personalPartner.id}
               operationCount={(personalPartner === partnerA ? transactionsA : transactionsB).length}
             />
@@ -627,57 +597,17 @@ export default function Dashboard() {
           </div>
 
           {/* Period Filter */}
-          <div className="mt-4 flex items-center justify-between border-t pt-4">
-            <div className="flex items-center space-x-2">
-              {periodType === 'month' && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const [year, month] = selectedMonth.split('-').map(Number);
-                      const prevDate = new Date(year, month - 2, 1);
-                      setSelectedMonth(`${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`);
-                    }}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <span className="text-lg font-semibold min-w-[200px] text-center">
-                    {new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const [year, month] = selectedMonth.split('-').map(Number);
-                      const nextDate = new Date(year, month, 1);
-                      setSelectedMonth(`${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`);
-                    }}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </>
-              )}
-              {periodType === 'all' && (
-                <span className="text-lg font-semibold">За всё время</span>
-              )}
-            </div>
-            <div className="flex items-center space-x-2">
-              <Button
-                variant={periodType === 'month' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setPeriodType('month')}
-              >
-                Месяц
-              </Button>
-              <Button
-                variant={periodType === 'all' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setPeriodType('all')}
-              >
-                Всё время
-              </Button>
-            </div>
+          <div className="mt-4">
+            <PeriodSelector
+              periodType={periodType}
+              setPeriodType={setPeriodType}
+              selectedMonth={selectedMonth}
+              setSelectedMonth={setSelectedMonth}
+              customStartDate={customStartDate}
+              customEndDate={customEndDate}
+              setCustomStartDate={setCustomStartDate}
+              setCustomEndDate={setCustomEndDate}
+            />
           </div>
         </div>
       </header>
