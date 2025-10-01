@@ -364,6 +364,17 @@ Return only valid JSON, no additional text.
         usdAmount = await convertRubToUsd(originalAmount);
         const rateInfo = await getExchangeRateInfo();
         exchangeRate = rateInfo.rate;
+      } else if (originalCurrency === 'IDR') {
+        const { convertIdrToUsd } = await import('./currency-service');
+        usdAmount = await convertIdrToUsd(originalAmount);
+        // Get IDR rate from cache or use fallback
+        try {
+          const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+          const data = await response.json() as any;
+          exchangeRate = data.rates?.IDR || 16700;
+        } catch {
+          exchangeRate = 16700; // Fallback rate
+        }
       } else {
         // Assume USD or convert other currencies to USD 1:1 for now
         usdAmount = originalAmount;
