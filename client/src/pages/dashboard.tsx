@@ -14,6 +14,10 @@ import { WelcomeTour } from "@/components/welcome-tour";
 import { DashboardSkeleton } from "@/components/skeletons";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { useAuth } from "@/hooks/useAuth";
+import { DailySummaryCard } from "@/components/daily-summary-card";
+import { RecentTransactionsList } from "@/components/recent-transactions-list";
+import { CapitalForecastCard } from "@/components/capital-forecast-card";
+import { TotalCapitalCard } from "@/components/total-capital-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -340,98 +344,48 @@ export default function Dashboard() {
             </Card>
           )}
 
-          {/* Personal Balance Card */}
+          {/* ======================== */}
+          {/* ЭКРАН 1: 4 БЛОКА */}
+          {/* ======================== */}
+          
+          {/* Блок 1: Суммарные показатели (доход/расход) */}
           {personalPartner && (
-            <Card className="mb-8">
-              <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
-                      <span className="text-white font-bold text-lg">
-                        {personalPartner.name[0].toUpperCase()}
-                      </span>
-                    </div>
-                    <div>
-                      <h2 className="text-white font-semibold text-lg">{personalPartner.name}</h2>
-                      <Badge variant="secondary" className="bg-white/20 text-white border-white/30">
-                        Личный бюджет
-                      </Badge>
-                    </div>
-                  </div>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="text-white/80 hover:text-white hover:bg-white/10"
-                    onClick={() => handleEditPartner(personalPartner)}
-                  >
-                    <Settings className="w-5 h-5" />
-                  </Button>
-                </div>
-              </div>
-              <CardContent className="p-6">
-                <div className="grid grid-cols-3 gap-4 text-center">
-                  <div>
-                    <p className="text-2xl font-bold text-green-600">
-                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income).toLocaleString()}
-                    </p>
-                    <p className="text-sm text-gray-500">Total Income</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold text-red-600">
-                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses).toLocaleString()}
-                    </p>
-                    <p className="text-sm text-gray-500">Total Expenses</p>
-                  </div>
-                  <div>
-                    <p className={`text-2xl font-bold ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital) >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                      ${(personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital).toLocaleString()}
-                    </p>
-                    <p className="text-sm text-gray-500">Free Capital</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Capital Trend Indicator */}
-          {personalPartner && (
-            <CapitalTrendIndicator
+            <DailySummaryCard
               income={personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income}
               expenses={personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses}
-              currentCapital={personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital}
-              className="mb-8"
+              period={periodType === 'month' ? new Date(selectedMonth + '-01').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }) : 'За всё время'}
+              partnerId={personalPartner.id}
+              operationCount={(personalPartner === partnerA ? transactionsA : transactionsB).length}
             />
           )}
 
-          {/* Переключатель режима отображения */}
+          {/* Блок 2: Список последних транзакций */}
           {personalPartner && (
-            <Card className="mb-6">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">Выберите режим отображения</span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant={viewMode === 'actual' ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setViewMode('actual')}
-                      data-testid="button-view-actual"
-                    >
-                      Фактические
-                    </Button>
-                    <Button
-                      variant={viewMode === 'planned' ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setViewMode('planned')}
-                      data-testid="button-view-planned"
-                    >
-                      Запланированные
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <RecentTransactionsList
+              partnerId={personalPartner.id}
+              startDate={dateRange.startDate}
+              endDate={dateRange.endDate}
+            />
           )}
 
+          {/* Блок 3: Прогноз динамики капитала */}
+          {personalPartner && (
+            <CapitalForecastCard
+              income={personalPartner === partnerA ? metricsFromTransactions.partnerA.income : metricsFromTransactions.partnerB.income}
+              expenses={personalPartner === partnerA ? metricsFromTransactions.partnerA.expenses : metricsFromTransactions.partnerB.expenses}
+              currentCapital={personalPartner === partnerA ? metricsFromTransactions.partnerA.freeCapital : metricsFromTransactions.partnerB.freeCapital}
+            />
+          )}
+
+          {/* Блок 4: Общий капитал с кошельками */}
+          {personalPartner && (
+            <TotalCapitalCard partnerId={personalPartner.id} />
+          )}
+
+          {/* ======================== */}
+          {/* ЭКРАН 2: ГРАФИК */}
+          {/* ======================== */}
+          
           {/* Financial Trend Chart */}
           {personalPartner && (
             <div className="mb-8">
@@ -451,13 +405,10 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Capital Growth Chart */}
-          {personalPartner && (
-            <div className="mb-8">
-              <CapitalGrowthChart />
-            </div>
-          )}
-
+          {/* ======================== */}
+          {/* ЭКРАН 3: ПЛАНИРОВАНИЕ БЮДЖЕТА */}
+          {/* ======================== */}
+          
           {/* Секция "Планирование бюджета" */}
           {personalPartner && (
             <Card className="mb-8">
