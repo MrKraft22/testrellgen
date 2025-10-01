@@ -108,7 +108,7 @@ export default function HeaderNavigation() {
           </Link>
 
           {/* Navigation */}
-          <nav className="hidden md:flex items-center space-x-1">
+          <nav className="hidden md:flex items-center space-x-1 ml-8">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
