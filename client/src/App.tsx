@@ -11,6 +11,7 @@ import PersonalBudgetPage from "@/pages/personal-budget";
 import GoalsPage from "@/pages/goals";
 import PlanningPage from "@/pages/planning";
 import RecurringTransactionsPage from "@/pages/recurring-transactions";
+import WalletsPage from "@/pages/wallets";
 import AIAnalysisPage from "@/pages/ai-analysis";
 import InvitePage from "@/pages/invite";
 import LoginPage from "@/pages/login";
@@ -27,6 +28,7 @@ function AuthenticatedRouter() {
       <Switch>
         <Route path="/" component={Dashboard} />
         <Route path="/personal-budget" component={PersonalBudgetPage} />
+        <Route path="/wallets" component={WalletsPage} />
         <Route path="/goals" component={GoalsPage} />
         <Route path="/planning" component={PlanningPage} />
         <Route path="/planning/recurring" component={RecurringTransactionsPage} />

@@ -6,6 +6,20 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### October 1, 2025 - Dashboard Redesign: Screen 1 with 4 Blocks (Complete)
+- ✅ Created 4 new dashboard components for comprehensive financial overview
+- ✅ **Block 1: DailySummaryCard** - Shows today's income/expense with quick-add buttons (+ Доход, + Расход)
+- ✅ **Block 2: RecentTransactionsList** - Dual-tab interface for actual vs planned transactions with confirm/edit/delete actions
+- ✅ **Block 3: CapitalForecastCard** - Growth/decline forecast with percentage indicators and motivational messaging
+- ✅ **Block 4: TotalCapitalCard** - Large blue card displaying total capital from active wallets with management access
+- ✅ Implemented proper TanStack Query cache invalidation with segmented keys format
+- ✅ Added dedicated /wallets route and page for wallet management UI
+- ✅ Fixed query key mismatches and recurring transaction type handling
+- ✅ Added comprehensive data-testid attributes for all interactive elements
+- ✅ Integrated transaction creation dialogs with form validation
+- ✅ Implemented planned transaction confirmation workflow
+- ✅ All components responsive with dark mode support
+
 ### October 1, 2025 - Tier Switcher UX Improvement (Complete)
 - ✅ Moved tier switcher from header navigation to Settings page for better discoverability
 - ✅ Created dedicated "Тарифный план" section at top of Settings page with visual tier descriptions
