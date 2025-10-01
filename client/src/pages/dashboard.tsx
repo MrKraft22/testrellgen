@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo, useCallback } from "react";
-import { Plus, Users, Target, TrendingUp, Calendar, UserPlus, ChevronLeft, ChevronRight, Settings, Repeat, Edit2, Trash2 } from "lucide-react";
-import { Link } from "wouter";
+import { Plus, Users, Target, TrendingUp, Calendar, ChevronLeft, ChevronRight, Settings, Repeat, Edit2, Trash2 } from "lucide-react";
 import PartnerCard from "@/components/partner-card";
 import FinancialSummary from "@/components/financial-summary";
 import TrendChart from "@/components/trend-chart";
@@ -319,37 +318,20 @@ export default function Dashboard() {
       <div className="font-sans bg-gray-50 min-h-screen">
         {/* Header */}
         <header className="bg-white border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-3xl font-bold text-gray-900">TogetherBudget</h1>
-                <p className="text-gray-600 mt-1">Личный бюджет</p>
-              </div>
-              <div className="flex items-center space-x-4">
-                <Link href="/calendar">
-                  <Button variant="outline" size="sm">
-                    <Calendar className="w-4 h-4 mr-2" />
-                    Calendar
-                  </Button>
-                </Link>
-              </div>
-            </div>
-
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             {/* Period Filter */}
-            <div className="mt-4">
-              <PeriodSelector
-                periodType={periodType}
-                setPeriodType={setPeriodType}
-                selectedMonth={selectedMonth}
-                setSelectedMonth={setSelectedMonth}
-                selectedDate={selectedDate}
-                setSelectedDate={setSelectedDate}
-                customStartDate={customStartDate}
-                customEndDate={customEndDate}
-                setCustomStartDate={setCustomStartDate}
-                setCustomEndDate={setCustomEndDate}
-              />
-            </div>
+            <PeriodSelector
+              periodType={periodType}
+              setPeriodType={setPeriodType}
+              selectedMonth={selectedMonth}
+              setSelectedMonth={setSelectedMonth}
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
+              customStartDate={customStartDate}
+              customEndDate={customEndDate}
+              setCustomStartDate={setCustomStartDate}
+              setCustomEndDate={setCustomEndDate}
+            />
           </div>
         </header>
 
@@ -638,52 +620,20 @@ export default function Dashboard() {
     <div className="font-sans bg-gray-50 min-h-screen">
       {/* Header */}
       <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">TogetherBudget</h1>
-              <p className="text-gray-600 mt-1">Совместное планирование бюджета</p>
-            </div>
-            <div className="flex items-center space-x-4">
-              <Badge variant="outline" className="flex items-center space-x-1">
-                <Users className="w-4 h-4" />
-                <span>{partners.length}/2 Partners</span>
-              </Badge>
-              {!hasBothPartners && (
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => handleInvitePartner(!partnerA ? "A" : "B")}
-                  data-testid="button-invite-partner"
-                >
-                  <UserPlus className="w-4 h-4 mr-2" />
-                  Invite Partner
-                </Button>
-              )}
-              <Link href="/calendar">
-                <Button variant="outline" size="sm">
-                  <Calendar className="w-4 h-4 mr-2" />
-                  Calendar
-                </Button>
-              </Link>
-            </div>
-          </div>
-
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           {/* Period Filter */}
-          <div className="mt-4">
-            <PeriodSelector
-              periodType={periodType}
-              setPeriodType={setPeriodType}
-              selectedMonth={selectedMonth}
-              setSelectedMonth={setSelectedMonth}
-              selectedDate={selectedDate}
-              setSelectedDate={setSelectedDate}
-              customStartDate={customStartDate}
-              customEndDate={customEndDate}
-              setCustomStartDate={setCustomStartDate}
-              setCustomEndDate={setCustomEndDate}
-            />
-          </div>
+          <PeriodSelector
+            periodType={periodType}
+            setPeriodType={setPeriodType}
+            selectedMonth={selectedMonth}
+            setSelectedMonth={setSelectedMonth}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+            customStartDate={customStartDate}
+            customEndDate={customEndDate}
+            setCustomStartDate={setCustomStartDate}
+            setCustomEndDate={setCustomEndDate}
+          />
         </div>
       </header>
 
