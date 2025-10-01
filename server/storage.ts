@@ -1921,9 +1921,21 @@ export class DatabaseStorage implements IStorage {
       return amount;
     }
     
-    // RUB to USD conversion
-    const { convertRubToUsd } = await import('./currency-service');
-    return await convertRubToUsd(amount);
+    if (currency === 'RUB') {
+      // RUB to USD conversion
+      const { convertRubToUsd } = await import('./currency-service');
+      return await convertRubToUsd(amount);
+    }
+    
+    if (currency === 'IDR') {
+      // IDR to USD conversion
+      const { convertIdrToUsd } = await import('./currency-service');
+      return await convertIdrToUsd(amount);
+    }
+    
+    // Fallback: treat unknown currencies as USD (1:1)
+    console.warn(`⚠️ Unknown currency ${currency}, treating as USD`);
+    return amount;
   }
 }
 
