@@ -24,14 +24,15 @@ const exchangeRatesCache = new Map<string, ExchangeRate>();
 // Таймауты для обновления курсов (1 час)
 const CACHE_TTL = 60 * 60 * 1000; // 1 час в миллисекундах
 const FALLBACK_USD_RUB_RATE = 83.75; // Резервный курс на случай недоступности API
+const FALLBACK_USD_IDR_RATE = 16700; // Резервный курс IDR на случай недоступности API
 
 // Настройки для retry логики
 const MAX_RETRY_ATTEMPTS = 3;
 const INITIAL_RETRY_DELAY = 1000; // 1 секунда
 const TIMEOUT_MS = 10000; // 10 секунд timeout для запросов
 
-// Backup API providers для повышения надежности
-const API_PROVIDERS = [
+// Backup API providers для повышения надежности (RUB)
+const API_PROVIDERS_RUB = [
   {
     name: 'ExchangeRate-API',
     url: 'https://api.exchangerate-api.com/v4/latest/USD',
@@ -46,6 +47,25 @@ const API_PROVIDERS = [
     name: 'CurrencyLayer (backup)',
     url: 'https://api.currencylayer.com/live?access_key=free&currencies=RUB&source=USD&format=1',
     parseRate: (data: any) => data.quotes?.USDRUB
+  }
+];
+
+// API providers для IDR
+const API_PROVIDERS_IDR = [
+  {
+    name: 'ExchangeRate-API',
+    url: 'https://api.exchangerate-api.com/v4/latest/USD',
+    parseRate: (data: any) => data.rates?.IDR
+  },
+  {
+    name: 'Fixer.io (free tier)',
+    url: 'https://api.fixer.io/latest?base=USD&symbols=IDR',
+    parseRate: (data: any) => data.rates?.IDR
+  },
+  {
+    name: 'CurrencyLayer (backup)',
+    url: 'https://api.currencylayer.com/live?access_key=free&currencies=IDR&source=USD&format=1',
+    parseRate: (data: any) => data.quotes?.USDIDR
   }
 ];
 
@@ -71,7 +91,7 @@ function getRetryDelay(attempt: number): number {
 /**
  * Попытка получить курс от одного API provider с retry логикой
  */
-async function fetchRateFromProvider(provider: typeof API_PROVIDERS[0], attempt: number = 1): Promise<number> {
+async function fetchRateFromProvider(provider: typeof API_PROVIDERS_RUB[0], attempt: number = 1): Promise<number> {
   try {
     console.log(`🔄 Trying ${provider.name} (attempt ${attempt}/${MAX_RETRY_ATTEMPTS})`);
     
@@ -126,7 +146,7 @@ async function fetchUsdRubRate(): Promise<number> {
   console.log('🔄 Fetching fresh USD/RUB exchange rate...');
   
   // Пробуем каждый API provider по очереди
-  for (const provider of API_PROVIDERS) {
+  for (const provider of API_PROVIDERS_RUB) {
     try {
       const rate = await fetchRateFromProvider(provider);
       
@@ -207,6 +227,105 @@ export async function convertUsdToRub(usdAmount: number): Promise<number> {
   
   // Округляем до 2 знаков после запятой без потери точности
   return rubAmountDecimal.toDecimalPlaces(2).toNumber();
+}
+
+/**
+ * Получение курса USD/IDR с улучшенной обработкой ошибок и fallback API
+ */
+async function fetchUsdIdrRate(): Promise<number> {
+  const cacheKey = 'USD_IDR';
+  
+  // Проверяем кэш
+  const cached = exchangeRatesCache.get(cacheKey);
+  if (cached && (Date.now() - cached.lastUpdated.getTime()) < CACHE_TTL) {
+    console.log(`💰 Using cached USD/IDR rate: ${cached.rate} (age: ${Math.round((Date.now() - cached.lastUpdated.getTime()) / 1000 / 60)} minutes)`);
+    return cached.rate;
+  }
+
+  console.log('🔄 Fetching fresh USD/IDR exchange rate...');
+  
+  // Пробуем каждый API provider по очереди
+  for (const provider of API_PROVIDERS_IDR) {
+    try {
+      const rate = await fetchRateFromProvider(provider);
+      
+      // Валидируем полученный курс (проверяем на разумность для IDR)
+      if (rate < 10000 || rate > 25000) {
+        console.warn(`⚠️ Suspicious rate from ${provider.name}: ${rate}. Expected range 10000-25000.`);
+        continue;
+      }
+      
+      // Сохраняем в кэш
+      exchangeRatesCache.set(cacheKey, {
+        rate,
+        lastUpdated: new Date(),
+        source: provider.name
+      });
+
+      console.log(`✅ Fresh USD/IDR rate cached: ${rate} (source: ${provider.name})`);
+      return rate;
+
+    } catch (error) {
+      console.error(`❌ ${provider.name} completely failed:`, error instanceof Error ? error.message : error);
+      // Продолжаем к следующему provider
+    }
+  }
+
+  // Все API провайдеры не сработали
+  console.error('❌ All IDR exchange rate providers failed');
+  
+  // Используем кэшированное значение, если есть (даже если устаревшее)
+  if (cached) {
+    const ageMinutes = Math.round((Date.now() - cached.lastUpdated.getTime()) / 1000 / 60);
+    console.log(`⚠️ Using stale cached IDR rate: ${cached.rate} (age: ${ageMinutes} minutes, source: ${cached.source})`);
+    return cached.rate;
+  }
+  
+  // Последний fallback - используем резервный курс
+  console.log(`⚠️ Using hardcoded fallback USD/IDR rate: ${FALLBACK_USD_IDR_RATE}`);
+  
+  // Сохраняем fallback в кэш, чтобы не делать множественные запросы
+  exchangeRatesCache.set(cacheKey, {
+    rate: FALLBACK_USD_IDR_RATE,
+    lastUpdated: new Date(),
+    source: 'Hardcoded Fallback'
+  });
+  
+  return FALLBACK_USD_IDR_RATE;
+}
+
+/**
+ * Конвертация рупий в доллары
+ */
+export async function convertIdrToUsd(idrAmount: number): Promise<number> {
+  if (idrAmount <= 0) return 0;
+  
+  const usdIdrRate = await fetchUsdIdrRate();
+  
+  // ✅ Используем Decimal.js для точных финансовых расчетов
+  const idrAmountDecimal = new Decimal(idrAmount);
+  const usdIdrRateDecimal = new Decimal(usdIdrRate);
+  const usdAmountDecimal = idrAmountDecimal.dividedBy(usdIdrRateDecimal);
+  
+  // Округляем до 2 знаков после запятой без потери точности
+  return usdAmountDecimal.toDecimalPlaces(2).toNumber();
+}
+
+/**
+ * Конвертация долларов в рупии (для отображения)
+ */
+export async function convertUsdToIdr(usdAmount: number): Promise<number> {
+  if (usdAmount <= 0) return 0;
+  
+  const usdIdrRate = await fetchUsdIdrRate();
+  
+  // ✅ Используем Decimal.js для точных финансовых расчетов
+  const usdAmountDecimal = new Decimal(usdAmount);
+  const usdIdrRateDecimal = new Decimal(usdIdrRate);
+  const idrAmountDecimal = usdAmountDecimal.times(usdIdrRateDecimal);
+  
+  // Округляем до 2 знаков после запятой без потери точности
+  return idrAmountDecimal.toDecimalPlaces(2).toNumber();
 }
 
 /**
