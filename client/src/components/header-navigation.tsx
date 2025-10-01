@@ -4,8 +4,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -31,24 +29,6 @@ export default function HeaderNavigation() {
       toast({
         title: "До свидания!",
         description: "Вы вышли из системы",
-      });
-    },
-  });
-
-  // Мутация для изменения tier
-  const updateTierMutation = useMutation({
-    mutationFn: async (tier: "basic" | "advanced") => {
-      const response = await apiRequest("PUT", "/api/settings", { tier } as UpdateUserSettings);
-      return await response.json() as UserSettings;
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
-      const tierName = data.tier === "basic" ? "Базовый" : "Продвинутый";
-      toast({
-        title: `Тариф изменён на ${tierName}`,
-        description: data.tier === "basic" 
-          ? "Показаны только основные функции"
-          : "Доступен весь функционал приложения",
       });
     },
   });
@@ -170,33 +150,6 @@ export default function HeaderNavigation() {
               );
             })}
           </nav>
-
-          {/* Tier Switcher */}
-          <div className="hidden lg:flex items-center space-x-2 px-4 py-2 bg-gray-50 rounded-lg border border-gray-200">
-            <Label 
-              htmlFor="tier-switch" 
-              className={`text-sm font-medium cursor-pointer transition-colors ${
-                settings?.tier === "basic" ? "text-blue-600" : "text-gray-500"
-              }`}
-            >
-              Базовый
-            </Label>
-            <Switch
-              id="tier-switch"
-              checked={settings?.tier === "advanced"}
-              onCheckedChange={(checked) => updateTierMutation.mutate(checked ? "advanced" : "basic")}
-              disabled={updateTierMutation.isPending}
-              data-testid="tier-switch"
-            />
-            <Label 
-              htmlFor="tier-switch" 
-              className={`text-sm font-medium cursor-pointer transition-colors ${
-                settings?.tier === "advanced" ? "text-purple-600" : "text-gray-500"
-              }`}
-            >
-              Продвинутый
-            </Label>
-          </div>
 
           {/* Profile/User Area */}
           <div className="flex items-center space-x-3">
