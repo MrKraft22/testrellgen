@@ -10,6 +10,7 @@ import {
   recurringTransactions,
   budgetForecasts,
   savingsPlans,
+  futurePurchases,
   budgetLimits,
   categories,
   categoryRules,
@@ -48,6 +49,9 @@ import {
   type SavingsPlan,
   type InsertSavingsPlan,
   type UpdateSavingsPlan,
+  type FuturePurchase,
+  type InsertFuturePurchase,
+  type UpdateFuturePurchase,
   type BudgetLimit,
   type InsertBudgetLimit,
   type UpdateBudgetLimit,
@@ -204,6 +208,13 @@ export interface IStorage {
   createSavingsPlan(plan: InsertSavingsPlan): Promise<SavingsPlan>;
   updateSavingsPlan(id: number, plan: UpdateSavingsPlan): Promise<SavingsPlan>;
   deleteSavingsPlan(id: number): Promise<void>;
+  
+  // Future Purchases
+  getFuturePurchases(partnerId: number): Promise<FuturePurchase[]>;
+  getFuturePurchase(id: number): Promise<FuturePurchase | undefined>;
+  createFuturePurchase(purchase: InsertFuturePurchase): Promise<FuturePurchase>;
+  updateFuturePurchase(id: number, purchase: UpdateFuturePurchase): Promise<FuturePurchase>;
+  deleteFuturePurchase(id: number): Promise<void>;
   
   // Budget Limits operations - SECURE with ownership verification
   getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]>;
@@ -1175,6 +1186,44 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSavingsPlan(id: number): Promise<void> {
     await db.delete(savingsPlans).where(eq(savingsPlans.id, id));
+  }
+
+  // Future Purchases - SECURE implementation
+  async getFuturePurchases(partnerId: number): Promise<FuturePurchase[]> {
+    return await db
+      .select()
+      .from(futurePurchases)
+      .where(eq(futurePurchases.partnerId, partnerId))
+      .orderBy(futurePurchases.targetDate);
+  }
+
+  async getFuturePurchase(id: number): Promise<FuturePurchase | undefined> {
+    const [purchase] = await db
+      .select()
+      .from(futurePurchases)
+      .where(eq(futurePurchases.id, id));
+    return purchase || undefined;
+  }
+
+  async createFuturePurchase(purchaseData: InsertFuturePurchase): Promise<FuturePurchase> {
+    const [purchase] = await db
+      .insert(futurePurchases)
+      .values(purchaseData)
+      .returning();
+    return purchase;
+  }
+
+  async updateFuturePurchase(id: number, purchaseData: UpdateFuturePurchase): Promise<FuturePurchase> {
+    const [purchase] = await db
+      .update(futurePurchases)
+      .set(purchaseData)
+      .where(eq(futurePurchases.id, id))
+      .returning();
+    return purchase;
+  }
+
+  async deleteFuturePurchase(id: number): Promise<void> {
+    await db.delete(futurePurchases).where(eq(futurePurchases.id, id));
   }
 
   // ===== BUDGET LIMITS OPERATIONS =====

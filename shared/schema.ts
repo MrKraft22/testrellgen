@@ -812,8 +812,6 @@ export const insertSavingsPlanSchema = createInsertSchema(savingsPlans).omit({
 
 export const insertFuturePurchaseSchema = createInsertSchema(futurePurchases).omit({
   id: true,
-  partnerId: true, // Set by server
-  coupleId: true, // Set by server
   createdAt: true,
   updatedAt: true,
   isPurchased: true,
@@ -821,8 +819,15 @@ export const insertFuturePurchaseSchema = createInsertSchema(futurePurchases).om
 }).extend({
   title: z.string().min(1, "Название покупки обязательно").max(100, "Название слишком длинное"),
   description: z.string().optional(),
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
-  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD").optional().nullable(), // OPTIONAL!
+  amount: z.string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
+    .refine(val => {
+      const num = parseFloat(val);
+      return num > 0 && num <= 99999999.99;
+    }, "Сумма должна быть от $0.01 до $99,999,999.99"),
+  targetDate: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD")
+    .nullish(), // OPTIONAL! Если нет - идёт в Wishlist, если есть - в Planned
 });
 
 export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
@@ -892,6 +897,7 @@ export const updateUserCategoryStatsSchema = insertUserCategoryStatsSchema.parti
 export const updateRecurringTransactionSchema = insertRecurringTransactionSchema.partial();
 export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
 export const updateSavingsPlanSchema = insertSavingsPlanSchema.partial();
+export const updateFuturePurchaseSchema = insertFuturePurchaseSchema.partial();
 export const updateBudgetLimitSchema = insertBudgetLimitSchema.partial();
 
 // Wallets & Calibrations update schemas
@@ -965,6 +971,10 @@ export type UpdateBudgetForecast = z.infer<typeof updateBudgetForecastSchema>;
 export type SavingsPlan = typeof savingsPlans.$inferSelect;
 export type InsertSavingsPlan = z.infer<typeof insertSavingsPlanSchema>;
 export type UpdateSavingsPlan = z.infer<typeof updateSavingsPlanSchema>;
+
+export type FuturePurchase = typeof futurePurchases.$inferSelect;
+export type InsertFuturePurchase = z.infer<typeof insertFuturePurchaseSchema>;
+export type UpdateFuturePurchase = z.infer<typeof updateFuturePurchaseSchema>;
 
 export type BudgetLimit = typeof budgetLimits.$inferSelect;
 export type InsertBudgetLimit = z.infer<typeof insertBudgetLimitSchema>;

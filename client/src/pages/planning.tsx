@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Clock, Repeat, Target, TrendingUp, DollarSign, Plus, Users, Edit3, Trash2, MoreVertical } from "lucide-react";
+import { Calendar, Clock, Repeat, Target, TrendingUp, DollarSign, Plus, Users, Edit3, Trash2, MoreVertical, ShoppingBag } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { RecurringTransactionForm } from "@/components/recurring-transaction-form";
-import type { RecurringTransaction, BudgetForecast, SavingsPlan, Partner } from "@shared/schema";
+import { FuturePurchaseForm } from "@/components/future-purchase-form";
+import type { RecurringTransaction, BudgetForecast, SavingsPlan, FuturePurchase, Partner } from "@shared/schema";
 
 export default function PlanningPage() {
   const { toast } = useToast();
@@ -24,6 +25,11 @@ export default function PlanningPage() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<RecurringTransaction | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+
+  // Dialog states for future purchases
+  const [isPurchaseDialogOpen, setIsPurchaseDialogOpen] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<FuturePurchase | null>(null);
+  const [isPurchaseEditDialogOpen, setIsPurchaseEditDialogOpen] = useState(false);
 
   // Получаем данные партнеров для проверки доступа
   const { data: partners = [], isLoading: partnersLoading } = useQuery<Partner[]>({
@@ -43,6 +49,11 @@ export default function PlanningPage() {
 
   const { data: savingsPlans = [], isLoading: savingsLoading } = useQuery<SavingsPlan[]>({
     queryKey: ["/api/planning/savings-plans"],
+    enabled: partners.length > 0,
+  });
+
+  const { data: futurePurchases = [], isLoading: purchasesLoading } = useQuery<FuturePurchase[]>({
+    queryKey: ["/api/planning/future-purchases"],
     enabled: partners.length > 0,
   });
 
@@ -67,15 +78,47 @@ export default function PlanningPage() {
     },
   });
 
+  // Удаление future purchase
+  const deletePurchaseMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return apiRequest("DELETE", `/api/planning/future-purchases/${id}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Успешно!",
+        description: "Покупка удалена",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/planning/future-purchases"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка",
+        description: error.message || "Не удалось удалить покупку",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Функции для управления диалогами
   const handleEditTransaction = (transaction: RecurringTransaction) => {
     setEditingTransaction(transaction);
     setIsEditDialogOpen(true);
   };
 
+  const handleEditPurchase = (purchase: FuturePurchase) => {
+    setEditingPurchase(purchase);
+    setIsPurchaseEditDialogOpen(true);
+  };
+
   const handleDeleteTransaction = (id: number) => {
     if (window.confirm("Вы уверены, что хотите удалить эту операцию?")) {
       deleteMutation.mutate(id);
+    }
+  };
+
+  const handleDeletePurchase = (id: number) => {
+    if (window.confirm("Вы уверены, что хотите удалить эту покупку?")) {
+      deletePurchaseMutation.mutate(id);
     }
   };
 
@@ -198,7 +241,7 @@ export default function PlanningPage() {
 
         {/* Main Content */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 p-1 bg-white border">
+          <TabsList className="grid w-full grid-cols-4 p-1 bg-white border">
             <TabsTrigger 
               value="recurring" 
               className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"
@@ -222,6 +265,14 @@ export default function PlanningPage() {
             >
               <Target className="w-4 h-4 mr-2" />
               Накопления
+            </TabsTrigger>
+            <TabsTrigger 
+              value="purchases"
+              className="data-[state=active]:bg-orange-500 data-[state=active]:text-white"
+              data-testid="tab-purchases"
+            >
+              <ShoppingBag className="w-4 h-4 mr-2" />
+              Будущие покупки
             </TabsTrigger>
           </TabsList>
 
@@ -476,6 +527,169 @@ export default function PlanningPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {/* Future Purchases Tab */}
+          <TabsContent value="purchases" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-xl text-orange-600">Будущие покупки</CardTitle>
+                    <CardDescription>
+                      Планируйте крупные покупки или создавайте список желаний
+                    </CardDescription>
+                  </div>
+                  <Dialog open={isPurchaseDialogOpen} onOpenChange={setIsPurchaseDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="bg-orange-500 hover:bg-orange-600" data-testid="button-add-purchase">
+                        <Plus className="w-4 h-4 mr-2" />
+                        Новая покупка
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                      {partners[0] && (
+                        <FuturePurchaseForm 
+                          partner={partners[0]} 
+                          onClose={() => setIsPurchaseDialogOpen(false)} 
+                        />
+                      )}
+                    </DialogContent>
+                  </Dialog>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {purchasesLoading ? (
+                  <div className="space-y-4">
+                    {[1, 2].map((i) => (
+                      <div key={i} className="h-24 bg-gray-100 rounded-lg animate-pulse" />
+                    ))}
+                  </div>
+                ) : futurePurchases.length === 0 ? (
+                  <div className="text-center py-12">
+                    <ShoppingBag className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500 mb-4">Нет будущих покупок</p>
+                    <p className="text-sm text-gray-400">
+                      Добавьте желаемую покупку с датой или без
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {/* Planned Purchases (with date) */}
+                    {futurePurchases.filter(p => p.targetDate).length > 0 && (
+                      <div>
+                        <h3 className="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                          <Calendar className="w-5 h-5 mr-2 text-orange-500" />
+                          Запланированные покупки
+                        </h3>
+                        <div className="space-y-3">
+                          {futurePurchases
+                            .filter(p => p.targetDate)
+                            .sort((a, b) => new Date(a.targetDate!).getTime() - new Date(b.targetDate!).getTime())
+                            .map((purchase) => {
+                              const daysLeft = Math.ceil((new Date(purchase.targetDate!).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+                              
+                              return (
+                                <div key={purchase.id} className="p-4 border border-orange-200 rounded-lg bg-orange-50/50 hover:bg-orange-50">
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex-1">
+                                      <div className="flex items-center justify-between mb-2">
+                                        <h4 className="font-medium text-gray-900">{purchase.title}</h4>
+                                        <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" size="sm" data-testid={`menu-purchase-${purchase.id}`}>
+                                              <MoreVertical className="w-4 h-4" />
+                                            </Button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent>
+                                            <DropdownMenuItem onClick={() => handleEditPurchase(purchase)}>
+                                              <Edit3 className="w-4 h-4 mr-2" />
+                                              Редактировать
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem 
+                                              onClick={() => handleDeletePurchase(purchase.id)}
+                                              className="text-red-600"
+                                            >
+                                              <Trash2 className="w-4 h-4 mr-2" />
+                                              Удалить
+                                            </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                        </DropdownMenu>
+                                      </div>
+                                      {purchase.description && (
+                                        <p className="text-sm text-gray-600 mb-2">{purchase.description}</p>
+                                      )}
+                                      <div className="flex items-center justify-between text-sm">
+                                        <span className="font-semibold text-orange-600">
+                                          ${Number(purchase.amount).toLocaleString()}
+                                        </span>
+                                        <Badge variant={daysLeft > 0 ? "default" : "destructive"}>
+                                          {daysLeft > 0 ? `${daysLeft} дней` : 'Просрочено'}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Wishlist (without date) */}
+                    {futurePurchases.filter(p => !p.targetDate).length > 0 && (
+                      <div>
+                        <h3 className="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                          <ShoppingBag className="w-5 h-5 mr-2 text-orange-500" />
+                          Список желаний
+                        </h3>
+                        <div className="space-y-3">
+                          {futurePurchases
+                            .filter(p => !p.targetDate)
+                            .map((purchase) => (
+                              <div key={purchase.id} className="p-4 border rounded-lg hover:bg-gray-50">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex-1">
+                                    <div className="flex items-center justify-between mb-2">
+                                      <h4 className="font-medium text-gray-900">{purchase.title}</h4>
+                                      <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                          <Button variant="ghost" size="sm" data-testid={`menu-purchase-${purchase.id}`}>
+                                            <MoreVertical className="w-4 h-4" />
+                                          </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent>
+                                          <DropdownMenuItem onClick={() => handleEditPurchase(purchase)}>
+                                            <Edit3 className="w-4 h-4 mr-2" />
+                                            Редактировать
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem 
+                                            onClick={() => handleDeletePurchase(purchase.id)}
+                                            className="text-red-600"
+                                          >
+                                            <Trash2 className="w-4 h-4 mr-2" />
+                                            Удалить
+                                          </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    </div>
+                                    {purchase.description && (
+                                      <p className="text-sm text-gray-600 mb-2">{purchase.description}</p>
+                                    )}
+                                    <span className="font-semibold text-orange-600">
+                                      ${Number(purchase.amount).toLocaleString()}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
         </Tabs>
 
         {/* Edit Dialog for Recurring Transactions */}
@@ -491,6 +705,25 @@ export default function PlanningPage() {
                 onClose={() => {
                   setIsEditDialogOpen(false);
                   setEditingTransaction(null);
+                }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Dialog for Future Purchases */}
+        <Dialog open={isPurchaseEditDialogOpen} onOpenChange={(open) => {
+          setIsPurchaseEditDialogOpen(open);
+          if (!open) setEditingPurchase(null);
+        }}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            {editingPurchase && userPartner && (
+              <FuturePurchaseForm
+                partner={userPartner}
+                purchase={editingPurchase}
+                onClose={() => {
+                  setIsPurchaseEditDialogOpen(false);
+                  setEditingPurchase(null);
                 }}
               />
             )}

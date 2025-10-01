@@ -5,7 +5,7 @@ import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { logger, requestLogger, type AuditEventType } from "./logger";
 import { healthHandler, readinessHandler, livenessHandler, metricsHandler, metricsMiddleware, metrics } from "./health";
-import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema, insertWalletSchema, updateWalletSchema, insertCalibrationSchema } from "@shared/schema";
+import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerSchema, insertCoupleSchema, insertGoalSchema, updateGoalSchema, insertGoalItemSchema, updateGoalItemSchema, insertDailyTransactionSchema, updateDailyTransactionSchema, insertPartnerInviteSchema, updatePartnerInviteSchema, updateOnboardingSchema, insertUserSettingsSchema, updateUserSettingsSchema, insertRecurringTransactionSchema, insertBudgetForecastSchema, insertSavingsPlanSchema, insertFuturePurchaseSchema, updateFuturePurchaseSchema, insertBudgetLimitSchema, updateBudgetLimitSchema, insertCategorySchema, updateCategorySchema, insertCategoryRuleSchema, updateCategoryRuleSchema, insertWalletSchema, updateWalletSchema, insertCalibrationSchema } from "@shared/schema";
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 import { notificationService } from "./notification-service";
 import { ocrService } from "./ocr-service";
@@ -2511,6 +2511,172 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.status(201).json(newPlan);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  // Future Purchases API - SECURE with couple isolation
+  app.get("/api/planning/future-purchases", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_ACCESS_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'future_purchases',
+          risk: 'MEDIUM',
+          metadata: { reason: 'user_has_no_partner' }
+        });
+        throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const purchases = await storage.getFuturePurchases(userPartner.id);
+
+      logger.audit({
+        eventType: 'PLANNING_PURCHASES_ACCESSED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'future_purchases',
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          purchaseCount: purchases.length
+        }
+      });
+
+      res.json(purchases);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.post("/api/planning/future-purchases", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const purchaseData = insertFuturePurchaseSchema.parse(req.body);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        logger.audit({
+          eventType: 'PLANNING_CREATE_DENIED',
+          userId: req.session.userId,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          resource: 'future_purchases',
+          risk: 'HIGH',
+          metadata: { 
+            reason: 'user_has_no_partner',
+            requestedPurchase: purchaseData
+          }
+        });
+        throw createError("User has no partner - cannot create planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
+
+      const newPurchase = await storage.createFuturePurchase({
+        ...purchaseData,
+        partnerId: userPartner.id,
+        coupleId: userCouple?.id || null,
+      });
+
+      logger.audit({
+        eventType: 'PLANNING_PURCHASE_CREATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'future_purchases',
+        resourceId: newPurchase.id.toString(),
+        risk: 'LOW',
+        metadata: { 
+          partnerId: userPartner.id,
+          amount: purchaseData.amount,
+          hasTargetDate: !!purchaseData.targetDate
+        }
+      });
+
+      res.status(201).json(newPurchase);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.put("/api/planning/future-purchases/:id", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const rawData = updateFuturePurchaseSchema.parse(req.body);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot update planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existing = await storage.getFuturePurchase(id);
+      if (!existing || existing.partnerId !== userPartner.id) {
+        throw createError("Future purchase not found or access denied", 404, "NOT_FOUND");
+      }
+
+      // Remove ownership fields to prevent privilege escalation
+      const { partnerId, coupleId, ...updateData } = rawData;
+
+      const updated = await storage.updateFuturePurchase(id, updateData);
+
+      logger.audit({
+        eventType: 'PLANNING_PURCHASE_UPDATED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'future_purchases',
+        resourceId: id.toString(),
+        risk: 'LOW',
+        metadata: { partnerId: userPartner.id, updateFields: Object.keys(updateData) }
+      });
+
+      res.json(updated);
+    } catch (error) {
+      throw error;
+    }
+  }));
+
+  app.delete("/api/planning/future-purchases/:id", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+
+      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      if (!userPartner) {
+        throw createError("User has no partner - cannot delete planning", 403, "NO_PARTNER_ACCESS");
+      }
+
+      // Verify ownership
+      const existing = await storage.getFuturePurchase(id);
+      if (!existing || existing.partnerId !== userPartner.id) {
+        throw createError("Future purchase not found or access denied", 404, "NOT_FOUND");
+      }
+
+      await storage.deleteFuturePurchase(id);
+
+      logger.audit({
+        eventType: 'PLANNING_PURCHASE_DELETED',
+        userId: req.session.userId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'future_purchases',
+        resourceId: id.toString(),
+        risk: 'MEDIUM',
+        metadata: { partnerId: userPartner.id }
+      });
+
+      res.status(204).send();
     } catch (error) {
       throw error;
     }
