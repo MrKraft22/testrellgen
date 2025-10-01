@@ -1,92 +1,162 @@
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart, ReferenceLine } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrendingUp, TrendingDown } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { format, addDays, parseISO, startOfDay, endOfDay } from "date-fns";
+import { ru } from "date-fns/locale";
+import type { Transaction, RecurringTransaction } from "@shared/schema";
 
 interface TrendChartProps {
-  data?: Array<{
-    date: string;
-    income: number;
-    expenses: number;
-    freeCapital: number;
-  }>;
-  partner?: {
-    name: string;
-    color: "blue" | "pink";
-    activeIncome?: string | null;
-    passiveIncome?: string | null;
-    investmentReturns?: string | null;
-    basicExpenses?: string | null;
-    personalExpenses?: string | null;
-    investments?: string | null;
-  };
+  partnerId: number;
+  partnerName?: string;
+  partnerColor?: "blue" | "pink";
+  dateRange?: { start: string; end: string };
   className?: string;
 }
 
-const mockData = [
-  { date: "Jan", income: 5500, expenses: 3800, freeCapital: 1700 },
-  { date: "Feb", income: 5200, expenses: 4100, freeCapital: 1100 },
-  { date: "Mar", income: 5800, expenses: 3900, freeCapital: 1900 },
-  { date: "Apr", income: 6000, expenses: 4200, freeCapital: 1800 },
-  { date: "May", income: 5900, expenses: 3700, freeCapital: 2200 },
-  { date: "Jun", income: 6200, expenses: 4000, freeCapital: 2200 },
-  { date: "Jul", income: 6500, expenses: 4300, freeCapital: 2200 },
-];
+interface ChartDataPoint {
+  date: string;
+  income: number;
+  expenses: number;
+  freeCapitalActual: number | null;
+  freeCapitalForecast: number | null;
+  isActual: boolean;
+  isForecast: boolean;
+}
 
-export default function TrendChart({ data, partner, className = "" }: TrendChartProps) {
-  const chartColor = partner?.color === "pink" ? "#ec4899" : "#2563eb";
-  const chartColorLight = partner?.color === "pink" ? "#fdf2f8" : "#eff6ff";
+export default function TrendChart({ 
+  partnerId, 
+  partnerName, 
+  partnerColor = "blue", 
+  dateRange,
+  className = "" 
+}: TrendChartProps) {
+  const chartColor = partnerColor === "pink" ? "#ec4899" : "#2563eb";
+  const chartColorLight = partnerColor === "pink" ? "#fdf2f8" : "#eff6ff";
   
-  // Генерируем реальные данные на основе данных партнера
-  const generateDataFromPartner = () => {
-    if (!partner) return mockData;
+  const today = format(new Date(), 'yyyy-MM-dd');
+  
+  // Default date range: 30 days before today to 30 days after
+  const defaultStart = format(addDays(new Date(), -30), 'yyyy-MM-dd');
+  const defaultEnd = format(addDays(new Date(), 30), 'yyyy-MM-dd');
+  
+  const start = dateRange?.start || defaultStart;
+  const end = dateRange?.end || defaultEnd;
+  
+  // Fetch actual transactions
+  const { data: transactions = [] } = useQuery<Transaction[]>({
+    queryKey: [`/api/partners/${partnerId}/transactions?startDate=${start}&endDate=${today}`],
+    enabled: !!partnerId,
+  });
+  
+  // Fetch recurring transactions for forecast
+  const { data: recurringTransactions = [] } = useQuery<RecurringTransaction[]>({
+    queryKey: ['/api/planning/recurring-transactions'],
+    enabled: !!partnerId,
+  });
+  
+  // Aggregate actual transactions by date (normalized)
+  const actualDataMap = new Map<string, { income: number; expenses: number }>();
+  
+  transactions.forEach((tx) => {
+    if (tx.partnerId !== partnerId) return;
+    // Normalize date to yyyy-MM-dd format
+    const dateKey = format(parseISO(tx.date), 'yyyy-MM-dd');
+    const existing = actualDataMap.get(dateKey) || { income: 0, expenses: 0 };
     
-    const currentIncome = Number(partner.activeIncome || 0) + 
-                         Number(partner.passiveIncome || 0) + 
-                         Number(partner.investmentReturns || 0);
+    if (tx.type === 'income') {
+      existing.income += Number(tx.amount || 0);
+    } else if (tx.type === 'expense') {
+      existing.expenses += Number(tx.amount || 0);
+    }
     
-    const currentExpenses = Number(partner.basicExpenses || 0) + 
-                           Number(partner.personalExpenses || 0) + 
-                           Number(partner.investments || 0);
+    actualDataMap.set(dateKey, existing);
+  });
+  
+  // Generate forecast based on recurring transactions
+  const forecastDataMap = new Map<string, { income: number; expenses: number }>();
+  
+  // Calculate daily forecast from recurring transactions
+  const dailyRecurring = { income: 0, expenses: 0 };
+  recurringTransactions.forEach((rt) => {
+    if (rt.partnerId !== partnerId) return;
     
-    const currentFreeCapital = currentIncome - currentExpenses;
+    const monthlyAmount = Number(rt.amount || 0);
+    const dailyAmount = monthlyAmount / 30; // Approximate daily amount
     
-    // Генерируем данные за последние 7 месяцев с небольшими вариациями
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"];
+    if (rt.type === 'income') {
+      dailyRecurring.income += dailyAmount;
+    } else if (rt.type === 'expense') {
+      dailyRecurring.expenses += dailyAmount;
+    }
+  });
+  
+  // Generate forecast data points
+  let currentDate = new Date(today);
+  const endDate = new Date(end);
+  
+  while (currentDate <= endDate) {
+    const dateStr = format(currentDate, 'yyyy-MM-dd');
+    forecastDataMap.set(dateStr, { ...dailyRecurring });
+    currentDate = addDays(currentDate, 1);
+  }
+  
+  // Combine actual and forecast data
+  const chartData: ChartDataPoint[] = [];
+  
+  let currentIter = new Date(start);
+  const endIter = new Date(end);
+  
+  while (currentIter <= endIter) {
+    const dateStr = format(currentIter, 'yyyy-MM-dd');
+    const isBeforeToday = dateStr < today;
+    const isToday = dateStr === today;
+    const isAfterToday = dateStr > today;
     
-    return months.map((month, index) => {
-      const variationFactor = 0.8 + (Math.random() * 0.4); // ±20% вариация
-      const income = Math.round(currentIncome * variationFactor);
-      const expenses = Math.round(currentExpenses * variationFactor);
-      const freeCapital = income - expenses;
-      
-      return {
-        date: month,
-        income,
-        expenses,
-        freeCapital
-      };
+    const actual = actualDataMap.get(dateStr) || { income: 0, expenses: 0 };
+    const forecast = forecastDataMap.get(dateStr) || { income: 0, expenses: 0 };
+    
+    const income = isAfterToday ? forecast.income : actual.income;
+    const expenses = isAfterToday ? forecast.expenses : actual.expenses;
+    
+    chartData.push({
+      date: format(currentIter, 'dd MMM', { locale: ru }),
+      income: Math.round(income),
+      expenses: Math.round(expenses),
+      freeCapitalActual: !isAfterToday ? Math.round(income - expenses) : null,
+      freeCapitalForecast: isAfterToday ? Math.round(income - expenses) : null,
+      isActual: !isAfterToday,
+      isForecast: isAfterToday,
     });
-  };
+    
+    currentIter = addDays(currentIter, 1);
+  }
   
-  const chartData = data || generateDataFromPartner();
+  // Find today's index for ReferenceLine
+  const todayLabel = format(new Date(), 'dd MMM', { locale: ru });
+  const todayIndex = chartData.findIndex(d => d.date === todayLabel);
   
-  // Вычисляем тренд
-  const firstValue = chartData[0]?.freeCapital || 0;
-  const lastValue = chartData[chartData.length - 1]?.freeCapital || 0;
-  const trend = lastValue - firstValue;
+  // Calculate trend (based on actual data only)
+  const actualData = chartData.filter(d => d.isActual);
+  const firstValue = actualData[0]?.freeCapitalActual || 0;
+  const lastActualValue = actualData[actualData.length - 1]?.freeCapitalActual || 0;
+  const trend = lastActualValue - firstValue;
   const trendPercentage = firstValue !== 0 ? ((trend / firstValue) * 100).toFixed(1) : "0.0";
 
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
+      const dataPoint = chartData.find(d => d.date === label);
+      const status = dataPoint?.isForecast ? 'Прогноз' : 'Факт';
+      const value = dataPoint?.freeCapitalActual ?? dataPoint?.freeCapitalForecast ?? 0;
+      
       return (
         <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-md">
           <p className="font-medium text-gray-900">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={index} className="text-sm" style={{ color: entry.color }}>
-              {entry.name}: ${entry.value.toLocaleString()}
-            </p>
-          ))}
+          <p className="text-xs text-gray-500 mb-1">{status}</p>
+          <p className="text-sm" style={{ color: chartColor }}>
+            Свободный капитал: ${value.toLocaleString()}
+          </p>
         </div>
       );
     }
@@ -98,8 +168,8 @@ export default function TrendChart({ data, partner, className = "" }: TrendChart
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-gray-900">
-            Financial Trend
-            {partner && (
+            Финансовый тренд
+            {partnerName && (
               <Badge 
                 variant="secondary" 
                 className="ml-2"
@@ -109,7 +179,7 @@ export default function TrendChart({ data, partner, className = "" }: TrendChart
                   borderColor: chartColor + "30"
                 }}
               >
-                {partner.name}
+                {partnerName}
               </Badge>
             )}
           </CardTitle>
@@ -126,12 +196,12 @@ export default function TrendChart({ data, partner, className = "" }: TrendChart
         </div>
       </CardHeader>
       <CardContent className="pt-2">
-        <div className="h-[200px]">
+        <div className="h-[250px]">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData}>
+            <LineChart data={chartData}>
               <defs>
-                <linearGradient id="colorFreeCapital" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={chartColor} stopOpacity={0.3}/>
+                <linearGradient id={`colorFreeCapital-${partnerId}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={chartColor} stopOpacity={0.1}/>
                   <stop offset="95%" stopColor={chartColor} stopOpacity={0}/>
                 </linearGradient>
               </defs>
@@ -140,45 +210,71 @@ export default function TrendChart({ data, partner, className = "" }: TrendChart
                 dataKey="date" 
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 11, fill: '#64748b' }}
+                interval="preserveStartEnd"
               />
               <YAxis 
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 11, fill: '#64748b' }}
                 tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
               />
               <Tooltip content={<CustomTooltip />} />
-              <Area 
+              
+              {/* Vertical line for "Today" */}
+              {todayIndex >= 0 && (
+                <ReferenceLine 
+                  x={chartData[todayIndex]?.date} 
+                  stroke="#94a3b8" 
+                  strokeDasharray="5 5" 
+                  label={{ value: 'Сегодня', position: 'top', fill: '#64748b', fontSize: 11 }}
+                />
+              )}
+              
+              {/* Actual Data Line (solid) */}
+              <Line 
                 type="monotone" 
-                dataKey="freeCapital" 
+                dataKey="freeCapitalActual" 
                 stroke={chartColor}
-                strokeWidth={3}
-                fillOpacity={1} 
-                fill="url(#colorFreeCapital)" 
+                strokeWidth={2.5}
+                dot={false}
+                activeDot={{ r: 5 }}
+                connectNulls={false}
               />
-            </AreaChart>
+              
+              {/* Forecast Data Line (dashed) */}
+              <Line 
+                type="monotone" 
+                dataKey="freeCapitalForecast" 
+                stroke={chartColor}
+                strokeWidth={2.5}
+                strokeDasharray="5 5"
+                dot={false}
+                activeDot={{ r: 5 }}
+                connectNulls={false}
+              />
+            </LineChart>
           </ResponsiveContainer>
         </div>
         
         {/* Mini Stats */}
         <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-gray-100">
           <div className="text-center">
-            <p className="text-xs text-gray-500 uppercase tracking-wide">Avg Income</p>
+            <p className="text-xs text-gray-500 uppercase tracking-wide">Ср. доход</p>
             <p className="text-lg font-semibold text-gray-900">
-              ${(chartData.reduce((acc, curr) => acc + curr.income, 0) / chartData.length / 1000).toFixed(1)}k
+              ${actualData.length > 0 ? (actualData.reduce((acc, curr) => acc + curr.income, 0) / actualData.length / 1000).toFixed(1) : '0.0'}k
             </p>
           </div>
           <div className="text-center">
-            <p className="text-xs text-gray-500 uppercase tracking-wide">Avg Expenses</p>
+            <p className="text-xs text-gray-500 uppercase tracking-wide">Ср. расход</p>
             <p className="text-lg font-semibold text-gray-900">
-              ${(chartData.reduce((acc, curr) => acc + curr.expenses, 0) / chartData.length / 1000).toFixed(1)}k
+              ${actualData.length > 0 ? (actualData.reduce((acc, curr) => acc + curr.expenses, 0) / actualData.length / 1000).toFixed(1) : '0.0'}k
             </p>
           </div>
           <div className="text-center">
-            <p className="text-xs text-gray-500 uppercase tracking-wide">Current</p>
+            <p className="text-xs text-gray-500 uppercase tracking-wide">Текущий</p>
             <p className="text-lg font-semibold" style={{ color: chartColor }}>
-              ${(lastValue / 1000).toFixed(1)}k
+              ${(lastActualValue / 1000).toFixed(1)}k
             </p>
           </div>
         </div>

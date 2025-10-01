@@ -368,16 +368,9 @@ export default function Dashboard() {
           {personalPartner && (
             <div className="mb-8">
               <TrendChart
-                partner={{ 
-                  name: personalPartner.name, 
-                  color: personalPartner.color as "blue" | "pink",
-                  activeIncome: personalPartner.activeIncome,
-                  passiveIncome: personalPartner.passiveIncome,
-                  investmentReturns: personalPartner.investmentReturns,
-                  basicExpenses: personalPartner.basicExpenses,
-                  personalExpenses: personalPartner.personalExpenses,
-                  investments: personalPartner.investments
-                }}
+                partnerId={personalPartner.id}
+                partnerName={personalPartner.name}
+                partnerColor={personalPartner.color as "blue" | "pink"}
                 className="h-full"
               />
             </div>
@@ -887,31 +880,17 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
             {partnerA && (
               <TrendChart
-                partner={{ 
-                  name: partnerA.name, 
-                  color: "blue",
-                  activeIncome: partnerA.activeIncome,
-                  passiveIncome: partnerA.passiveIncome,
-                  investmentReturns: partnerA.investmentReturns,
-                  basicExpenses: partnerA.basicExpenses,
-                  personalExpenses: partnerA.personalExpenses,
-                  investments: partnerA.investments
-                }}
+                partnerId={partnerA.id}
+                partnerName={partnerA.name}
+                partnerColor="blue"
                 className="h-full"
               />
             )}
             {partnerB && (
               <TrendChart
-                partner={{ 
-                  name: partnerB.name, 
-                  color: "pink",
-                  activeIncome: partnerB.activeIncome,
-                  passiveIncome: partnerB.passiveIncome,
-                  investmentReturns: partnerB.investmentReturns,
-                  basicExpenses: partnerB.basicExpenses,
-                  personalExpenses: partnerB.personalExpenses,
-                  investments: partnerB.investments
-                }}
+                partnerId={partnerB.id}
+                partnerName={partnerB.name}
+                partnerColor="pink"
                 className="h-full"
               />
             )}
