@@ -7,7 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { logger } from './logger';
 import { storage } from './storage';
-import { convertRubToUsd, getExchangeRateInfo } from './currency-service';
+import { convertRubToUsd, getExchangeRateInfo, convertIdrToUsd } from './currency-service';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -365,7 +365,6 @@ Return only valid JSON, no additional text.
         const rateInfo = await getExchangeRateInfo();
         exchangeRate = rateInfo.rate;
       } else if (originalCurrency === 'IDR') {
-        const { convertIdrToUsd } = await import('./currency-service');
         usdAmount = await convertIdrToUsd(originalAmount);
         // Get IDR rate from cache or use fallback
         try {

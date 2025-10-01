@@ -1471,7 +1471,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const partnerId = parseInt(req.params.partnerId);
       
       // Get all wallets for the partner
-      const wallets = await storage.getWalletsByPartnerId(partnerId);
+      const wallets = await storage.getWallets(partnerId);
       
       // Import currency conversion functions
       const { convertRubToUsd, convertIdrToUsd } = await import('./currency-service');

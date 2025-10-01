@@ -49,6 +49,12 @@ export default function TrendChart({
   // State for line visibility
   const [visibleLines, setVisibleLines] = useState<'all' | 'income' | 'expense' | 'capital'>('all');
 
+  // Fetch initial capital (sum of all wallets)
+  const { data: initialCapitalData } = useQuery<{ initialCapital: number; walletsCount: number }>({
+    queryKey: [`/api/partners/${partnerId}/initial-capital`],
+    enabled: !!partnerId,
+  });
+
   // Fetch actual transactions
   const { data: transactions = [] } = useQuery<DailyTransaction[]>({
     queryKey: [`/api/partners/${partnerId}/transactions?startDate=${start}&endDate=${today}`],
@@ -107,11 +113,13 @@ export default function TrendChart({
     currentDate = addDays(currentDate, 1);
   }
   
-  // Combine actual and forecast data
+  // Combine actual and forecast data with CUMULATIVE capital calculation
   const chartData: ChartDataPoint[] = [];
+  const initialCapital = initialCapitalData?.initialCapital || 0;
   
   let currentIter = new Date(start);
   const endIter = new Date(end);
+  let runningCapital = initialCapital; // Start with initial capital from wallets
   
   while (currentIter <= endIter) {
     const dateStr = format(currentIter, 'yyyy-MM-dd');
@@ -125,12 +133,15 @@ export default function TrendChart({
     const income = isAfterToday ? forecast.income : actual.income;
     const expenses = isAfterToday ? forecast.expenses : actual.expenses;
     
+    // ✅ CUMULATIVE CAPITAL: Capital(d) = Capital(d-1) + Income(d) - Expense(d)
+    runningCapital = runningCapital + income - expenses;
+    
     chartData.push({
       date: format(currentIter, 'dd MMM', { locale: ru }),
       income: Math.round(income),
       expenses: Math.round(expenses),
-      freeCapitalActual: !isAfterToday ? Math.round(income - expenses) : null,
-      freeCapitalForecast: isAfterToday ? Math.round(income - expenses) : null,
+      freeCapitalActual: !isAfterToday ? Math.round(runningCapital) : null,
+      freeCapitalForecast: isAfterToday ? Math.round(runningCapital) : null,
       isActual: !isAfterToday,
       isForecast: isAfterToday,
     });
