@@ -128,7 +128,7 @@ export class TelegramService {
   }
 
   isTelegramWebApp(): boolean {
-    return !!this.webApp && !!this.webApp.initData;
+    return !!this.webApp;
   }
 
   getUser(): TelegramUser | null {

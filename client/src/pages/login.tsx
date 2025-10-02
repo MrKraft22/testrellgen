@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
-import { Eye, EyeOff, Heart, Users, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Heart, Users, Loader2, Send } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Введите корректный email"),
@@ -63,7 +63,9 @@ export default function LoginPage() {
 
   // Auto-authenticate with Telegram on mount if in Mini App
   useEffect(() => {
+    console.log('Login page - Telegram check:', { isTelegramWebApp, initData, hasInitData: !!initData });
     if (isTelegramWebApp && initData && !isTelegramAuthenticating) {
+      console.log('Starting Telegram authentication...');
       setIsTelegramAuthenticating(true);
       telegramAuthMutation.mutate(initData);
     }
@@ -113,6 +115,59 @@ export default function LoginPage() {
     );
   }
 
+  // Show manual login button in Telegram Mini App if auto-auth didn't work
+  if (isTelegramWebApp && !initData) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full mb-4 mx-auto">
+              <Send className="w-8 h-8 text-white" />
+            </div>
+            <CardTitle className="text-2xl">Telegram Mini App</CardTitle>
+            <CardDescription>
+              Для авторизации откройте приложение через Telegram
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+              <h3 className="font-semibold text-sm mb-2 text-blue-900 dark:text-blue-100">
+                Как открыть Mini App:
+              </h3>
+              <ol className="text-sm space-y-2 text-blue-800 dark:text-blue-200">
+                <li>1. Откройте Telegram</li>
+                <li>2. Найдите бота <code className="bg-blue-100 dark:bg-blue-900 px-2 py-0.5 rounded">@garri_aibot</code></li>
+                <li>3. Нажмите кнопку "Menu" или отправьте команду <code className="bg-blue-100 dark:bg-blue-900 px-2 py-0.5 rounded">/start</code></li>
+                <li>4. Выберите "TogetherBudget" из меню</li>
+              </ol>
+            </div>
+            
+            <div className="text-center text-sm text-muted-foreground">
+              <p>Или перейдите по прямой ссылке:</p>
+              <a 
+                href="https://t.me/garri_aibot/TogetherBudget" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+              >
+                t.me/garri_aibot/TogetherBudget
+              </a>
+            </div>
+
+            <Button 
+              variant="outline" 
+              className="w-full"
+              onClick={() => window.location.reload()}
+              data-testid="button-reload"
+            >
+              Обновить страницу
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+  
   // Hide email/password form in Telegram Mini App (should never be visible after auto-auth)
   if (isTelegramWebApp) {
     return null;
