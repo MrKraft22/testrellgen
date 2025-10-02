@@ -403,6 +403,23 @@ export const futurePurchases = pgTable("future_purchases", {
   notes: text("notes"),
 });
 
+// Purchase Notifications tracking table - prevents spam and duplicates
+export const purchaseNotifications = pgTable("purchase_notifications", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").defaultNow(),
+  
+  // References
+  purchaseId: integer("purchase_id").notNull().references(() => futurePurchases.id, { onDelete: "cascade" }),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // Notification details
+  notificationType: varchar("notification_type", { length: 20 }).notNull(), // '3_days', '1_day', 'same_day'
+  scheduledFor: date("scheduled_for").notNull(), // When it should be sent (for idempotency)
+  sentAt: timestamp("sent_at"), // null = not sent yet
+  success: boolean("success").default(false),
+  errorMessage: text("error_message"),
+});
+
 // ===================== BUDGET LIMITS SECTION =====================
 // System for setting spending limits per category and tracking overages
 
@@ -510,7 +527,7 @@ export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
   }),
 }));
 
-export const futurePurchasesRelations = relations(futurePurchases, ({ one }) => ({
+export const futurePurchasesRelations = relations(futurePurchases, ({ one, many }) => ({
   partner: one(partners, {
     fields: [futurePurchases.partnerId],
     references: [partners.id],
@@ -518,6 +535,18 @@ export const futurePurchasesRelations = relations(futurePurchases, ({ one }) => 
   couple: one(couples, {
     fields: [futurePurchases.coupleId],
     references: [couples.id],
+  }),
+  notifications: many(purchaseNotifications),
+}));
+
+export const purchaseNotificationsRelations = relations(purchaseNotifications, ({ one }) => ({
+  purchase: one(futurePurchases, {
+    fields: [purchaseNotifications.purchaseId],
+    references: [futurePurchases.id],
+  }),
+  partner: one(partners, {
+    fields: [purchaseNotifications.partnerId],
+    references: [partners.id],
   }),
 }));
 
@@ -830,6 +859,14 @@ export const insertFuturePurchaseSchema = createInsertSchema(futurePurchases).om
     .nullish(), // OPTIONAL! Если нет - идёт в Wishlist, если есть - в Planned
 });
 
+export const insertPurchaseNotificationSchema = createInsertSchema(purchaseNotifications).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  notificationType: z.enum(["3_days", "1_day", "same_day"], { message: "Выберите тип уведомления" }),
+  scheduledFor: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
+});
+
 export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
   id: true,
   createdAt: true,
@@ -898,6 +935,7 @@ export const updateRecurringTransactionSchema = insertRecurringTransactionSchema
 export const updateBudgetForecastSchema = insertBudgetForecastSchema.partial();
 export const updateSavingsPlanSchema = insertSavingsPlanSchema.partial();
 export const updateFuturePurchaseSchema = insertFuturePurchaseSchema.partial();
+export const updatePurchaseNotificationSchema = insertPurchaseNotificationSchema.partial();
 export const updateBudgetLimitSchema = insertBudgetLimitSchema.partial();
 
 // Wallets & Calibrations update schemas
@@ -975,6 +1013,10 @@ export type UpdateSavingsPlan = z.infer<typeof updateSavingsPlanSchema>;
 export type FuturePurchase = typeof futurePurchases.$inferSelect;
 export type InsertFuturePurchase = z.infer<typeof insertFuturePurchaseSchema>;
 export type UpdateFuturePurchase = z.infer<typeof updateFuturePurchaseSchema>;
+
+export type PurchaseNotification = typeof purchaseNotifications.$inferSelect;
+export type InsertPurchaseNotification = z.infer<typeof insertPurchaseNotificationSchema>;
+export type UpdatePurchaseNotification = z.infer<typeof updatePurchaseNotificationSchema>;
 
 export type BudgetLimit = typeof budgetLimits.$inferSelect;
 export type InsertBudgetLimit = z.infer<typeof insertBudgetLimitSchema>;
