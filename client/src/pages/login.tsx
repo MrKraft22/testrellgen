@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -6,12 +6,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useTelegram } from "@/contexts/TelegramContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
-import { Eye, EyeOff, Heart, Users } from "lucide-react";
+import { Eye, EyeOff, Heart, Users, Loader2 } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Введите корректный email"),
@@ -24,6 +25,8 @@ export default function LoginPage() {
   const [, setLocation] = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const { toast } = useToast();
+  const { isTelegramWebApp, initData } = useTelegram();
+  const [isTelegramAuthenticating, setIsTelegramAuthenticating] = useState(false);
 
   const form = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -32,6 +35,39 @@ export default function LoginPage() {
       password: "",
     },
   });
+
+  // Telegram authentication mutation
+  const telegramAuthMutation = useMutation({
+    mutationFn: async (initData: string) => {
+      return apiRequest("POST", "/api/auth/telegram", { initData });
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: data.isNewUser ? "Добро пожаловать!" : "С возвращением!",
+        description: data.isNewUser 
+          ? "Ваш аккаунт успешно создан через Telegram" 
+          : "Вы авторизовались через Telegram",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      setLocation("/");
+    },
+    onError: (error: any) => {
+      setIsTelegramAuthenticating(false);
+      toast({
+        title: "Ошибка Telegram авторизации",
+        description: error.message || "Не удалось войти через Telegram",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Auto-authenticate with Telegram on mount if in Mini App
+  useEffect(() => {
+    if (isTelegramWebApp && initData && !isTelegramAuthenticating) {
+      setIsTelegramAuthenticating(true);
+      telegramAuthMutation.mutate(initData);
+    }
+  }, [isTelegramWebApp, initData]);
 
   const loginMutation = useMutation({
     mutationFn: async (data: LoginForm) => {
@@ -57,6 +93,30 @@ export default function LoginPage() {
   const onSubmit = (data: LoginForm) => {
     loginMutation.mutate(data);
   };
+
+  // Show loading state while Telegram authentication is in progress
+  if (isTelegramWebApp && isTelegramAuthenticating) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+        <div className="text-center">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full mb-4">
+            <Loader2 className="w-8 h-8 text-white animate-spin" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">
+            Авторизация через Telegram
+          </h2>
+          <p className="text-gray-600">
+            Пожалуйста, подождите...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Hide email/password form in Telegram Mini App (should never be visible after auto-auth)
+  if (isTelegramWebApp) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">

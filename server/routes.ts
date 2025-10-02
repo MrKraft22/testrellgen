@@ -816,6 +816,162 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Telegram Mini App authentication
+  app.post("/api/auth/telegram", authRateLimit, authSlowDown, asyncHandler(async (req, res) => {
+    const { initData } = req.body;
+    
+    if (!initData) {
+      throw createError("Telegram initData is required", 400, "MISSING_INIT_DATA");
+    }
+
+    // Import telegram auth
+    const { telegramAuth } = await import("./telegram-auth");
+    
+    if (!telegramAuth) {
+      throw createError("Telegram authentication is not configured on this server", 503, "TELEGRAM_NOT_CONFIGURED");
+    }
+    
+    // Validate initData
+    const isValid = telegramAuth.validateInitData(initData);
+    if (!isValid) {
+      logger.audit({
+        eventType: 'USER_LOGIN_FAILED',
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'telegram_authentication',
+        risk: 'HIGH',
+        metadata: { reason: 'invalid_telegram_data' }
+      });
+      
+      throw createError("Invalid Telegram data", 401, "INVALID_TELEGRAM_DATA");
+    }
+
+    // Parse user data
+    const telegramUser = telegramAuth.parseUserData(initData);
+    if (!telegramUser) {
+      throw createError("Failed to parse Telegram user data", 400, "PARSE_ERROR");
+    }
+
+    // Check if user exists by telegramId
+    const existingUser = await storage.getUserByTelegramId(String(telegramUser.id));
+    
+    let user;
+    let partner;
+    let isNewUser = false;
+
+    if (existingUser) {
+      // Existing user - login
+      user = existingUser;
+      partner = await storage.getPartnerByUserId(user.id);
+      
+      if (!partner) {
+        throw createError("Partner profile not found", 404, "PARTNER_NOT_FOUND");
+      }
+    } else {
+      // New user - auto-register
+      isNewUser = true;
+      
+      // Generate a secure random password (user won't need it for Telegram auth)
+      const randomPassword = crypto.randomBytes(32).toString('hex');
+      const hashedPassword = await bcrypt.hash(randomPassword, 12);
+      
+      // Create user with telegramId
+      const telegramEmail = `telegram_${telegramUser.id}@telegram.user`;
+      user = await storage.createUser({
+        email: telegramEmail,
+        passwordHash: hashedPassword,
+        telegramId: String(telegramUser.id),
+      });
+
+      // Create partner profile with Telegram name
+      const displayName = [telegramUser.first_name, telegramUser.last_name]
+        .filter(Boolean)
+        .join(' ') || `User ${telegramUser.id}`;
+      
+      partner = await storage.createPartner({
+        userId: user.id,
+        name: displayName,
+        color: '#3b82f6', // Blue color for Telegram users
+        activeIncome: '0',
+        passiveIncome: '0',
+        investmentReturns: '0',
+        basicExpenses: '0',
+        personalExpenses: '0',
+        investments: '0',
+      });
+
+      // Initialize system categories for new partner
+      try {
+        await storage.initializeSystemCategories(partner.id);
+      } catch (error) {
+        logger.error("Failed to initialize system categories for new Telegram user", error as Error);
+      }
+
+      logger.audit({
+        eventType: 'USER_REGISTER',
+        userId: user.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'telegram_user',
+        risk: 'LOW',
+        metadata: {
+          telegramId: telegramUser.id,
+          username: telegramUser.username,
+          partnerName: displayName
+        }
+      });
+    }
+
+    // Create session
+    req.session.regenerate((err) => {
+      if (err) {
+        logger.error("Session regeneration failed for Telegram auth", err);
+        
+        logger.audit({
+          eventType: 'SESSION_REGENERATED',
+          userId: user.id,
+          ip: req.ip,
+          userAgent: req.get('User-Agent'),
+          success: false,
+          risk: 'HIGH',
+          metadata: { error: 'Session regeneration failed', context: 'telegram_login' }
+        });
+
+        throw createError("Session creation failed", 500, "SESSION_ERROR");
+      }
+
+      req.session.userId = user.id;
+      req.session.partnerId = partner.id;
+
+      logger.audit({
+        eventType: 'USER_LOGIN',
+        userId: user.id,
+        sessionId: req.session.id,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'telegram_authentication',
+        risk: 'LOW',
+        metadata: {
+          telegramId: telegramUser.id,
+          username: telegramUser.username,
+          partnerId: partner.id,
+          partnerName: partner.name,
+          isNewUser
+        }
+      });
+
+      res.json({
+        success: true,
+        isNewUser,
+        user: { id: user.id, email: user.email },
+        partner: { id: partner.id, name: partner.name, color: partner.color }
+      });
+    });
+  }));
+
   // Security: Separate endpoint for Telegram auth token (only when needed)
   app.get("/api/auth/telegram-token", authRateLimit, authSlowDown, requireAuth, async (req, res) => {
     try {
