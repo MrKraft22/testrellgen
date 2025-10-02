@@ -75,6 +75,10 @@ import {
   type Calibration,
   type InsertCalibration,
   type UpdateCalibration,
+  purchaseNotifications,
+  type PurchaseNotification,
+  type InsertPurchaseNotification,
+  type UpdatePurchaseNotification,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -211,10 +215,15 @@ export interface IStorage {
   
   // Future Purchases
   getFuturePurchases(partnerId: number): Promise<FuturePurchase[]>;
+  getAllFuturePurchases(): Promise<FuturePurchase[]>;
   getFuturePurchase(id: number): Promise<FuturePurchase | undefined>;
   createFuturePurchase(purchase: InsertFuturePurchase): Promise<FuturePurchase>;
   updateFuturePurchase(id: number, purchase: UpdateFuturePurchase): Promise<FuturePurchase>;
   deleteFuturePurchase(id: number): Promise<void>;
+  
+  // Purchase Notifications
+  getPurchaseNotifications(purchaseId: number): Promise<PurchaseNotification[]>;
+  createPurchaseNotification(notification: InsertPurchaseNotification): Promise<PurchaseNotification>;
   
   // Budget Limits operations - SECURE with ownership verification
   getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]>;
@@ -1224,6 +1233,30 @@ export class DatabaseStorage implements IStorage {
 
   async deleteFuturePurchase(id: number): Promise<void> {
     await db.delete(futurePurchases).where(eq(futurePurchases.id, id));
+  }
+
+  async getAllFuturePurchases(): Promise<FuturePurchase[]> {
+    return await db
+      .select()
+      .from(futurePurchases)
+      .orderBy(futurePurchases.targetDate);
+  }
+
+  // ===== PURCHASE NOTIFICATIONS OPERATIONS =====
+  async getPurchaseNotifications(purchaseId: number): Promise<PurchaseNotification[]> {
+    return await db
+      .select()
+      .from(purchaseNotifications)
+      .where(eq(purchaseNotifications.purchaseId, purchaseId))
+      .orderBy(desc(purchaseNotifications.createdAt));
+  }
+
+  async createPurchaseNotification(notification: InsertPurchaseNotification): Promise<PurchaseNotification> {
+    const [created] = await db
+      .insert(purchaseNotifications)
+      .values(notification)
+      .returning();
+    return created;
   }
 
   // ===== BUDGET LIMITS OPERATIONS =====

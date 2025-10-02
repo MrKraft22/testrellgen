@@ -12,7 +12,7 @@ import type { BudgetLimit, Partner, DailyTransaction } from '@shared/schema';
 export interface NotificationPayload {
   userId: number;
   partnerId: number;
-  type: 'BUDGET_LIMIT_WARNING' | 'BUDGET_LIMIT_EXCEEDED' | 'RECURRING_TRANSACTION_PROCESSED' | 'GOAL_MILESTONE';
+  type: 'BUDGET_LIMIT_WARNING' | 'BUDGET_LIMIT_EXCEEDED' | 'RECURRING_TRANSACTION_PROCESSED' | 'GOAL_MILESTONE' | 'PURCHASE_REMINDER';
   title: string;
   message: string;
   metadata?: {
@@ -23,6 +23,11 @@ export interface NotificationPayload {
     percentage?: number;
     transactionId?: number;
     goalId?: number;
+    purchaseId?: number;
+    purchaseTitle?: string;
+    purchaseAmount?: number;
+    targetDate?: string;
+    daysUntil?: number;
   };
   urgency: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 }
@@ -311,6 +316,89 @@ export class NotificationService {
       logger.error('Error sending recurring transaction notification', error as Error, {
         partnerId,
         transactionAmount
+      });
+    }
+  }
+
+  /**
+   * Send purchase reminder notification
+   */
+  async notifyPurchaseReminder(
+    purchaseId: number,
+    partnerId: number,
+    purchaseTitle: string,
+    purchaseAmount: number,
+    targetDate: string,
+    daysUntil: number
+  ): Promise<void> {
+    try {
+      const partner = await storage.getPartner(partnerId);
+      if (!partner) return;
+
+      const user = await storage.getUser(partner.userId);
+      if (!user) return;
+
+      const formattedAmount = new Intl.NumberFormat('ru-RU', {
+        style: 'currency',
+        currency: 'USD'
+      }).format(purchaseAmount);
+
+      // Format date in Russian
+      const dateObj = new Date(targetDate);
+      const formattedDate = dateObj.toLocaleDateString('ru-RU', { 
+        day: 'numeric', 
+        month: 'long', 
+        year: 'numeric' 
+      });
+
+      // Different messages based on days until
+      let title: string;
+      let message: string;
+      let urgency: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+      if (daysUntil === 0) {
+        title = '🎯 Сегодня запланирована покупка!';
+        message = `Сегодня запланирована покупка "${purchaseTitle}" на сумму ${formattedAmount}.\n\nНе забудьте подтвердить или перенести покупку в приложении.`;
+        urgency = 'HIGH';
+      } else if (daysUntil === 1) {
+        title = '⏰ Завтра запланирована покупка';
+        message = `Завтра (${formattedDate}) запланирована покупка "${purchaseTitle}" на сумму ${formattedAmount}.\n\nПроверьте наличие средств и подготовьтесь к покупке.`;
+        urgency = 'MEDIUM';
+      } else {
+        title = `📅 Напоминание о покупке через ${daysUntil} дня`;
+        message = `Через ${daysUntil} дня (${formattedDate}) запланирована покупка "${purchaseTitle}" на сумму ${formattedAmount}.\n\nУбедитесь, что у вас будет достаточно средств.`;
+        urgency = 'LOW';
+      }
+
+      const payload: NotificationPayload = {
+        userId: user.id,
+        partnerId: partner.id,
+        type: 'PURCHASE_REMINDER',
+        title,
+        message,
+        metadata: {
+          purchaseId,
+          purchaseTitle,
+          purchaseAmount,
+          targetDate,
+          daysUntil
+        },
+        urgency
+      };
+
+      await this.sendNotification(payload);
+      
+      logger.info('Purchase reminder sent', {
+        purchaseId,
+        partnerId,
+        daysUntil,
+        targetDate
+      });
+    } catch (error) {
+      logger.error('Error sending purchase reminder notification', error as Error, {
+        purchaseId,
+        partnerId,
+        daysUntil
       });
     }
   }
