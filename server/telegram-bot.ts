@@ -33,39 +33,68 @@ const telegramUserMap = new Map<number, number>();
 // Переменные для управления retry логикой
 let isPollingStarted = false;
 let restartAttempts = 0;
-const MAX_RESTART_ATTEMPTS = 5;
+let restartTimeoutId: NodeJS.Timeout | null = null;
+const MAX_RESTART_ATTEMPTS = 3;
 const RESTART_DELAY = 5000; // 5 секунд между попытками
 
 // Функция для безопасного запуска polling
-function startPolling() {
-  if (isPollingStarted) return;
+async function startPolling() {
+  if (isPollingStarted) {
+    logger.info('Polling already started, skipping');
+    return;
+  }
   
   try {
-    bot.startPolling();
+    // Ensure any previous polling is stopped
+    try {
+      await bot.stopPolling();
+    } catch (e) {
+      // Ignore stopPolling errors if already stopped
+    }
+    
+    // Clear pending updates manually via deleteWebHook with drop_pending_updates  
+    try {
+      await bot.deleteWebHook({ drop_pending_updates: true });
+    } catch (e) {
+      // Ignore webhook errors
+    }
+    
+    await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for cleanup
+    
+    await bot.startPolling();
     isPollingStarted = true;
     restartAttempts = 0;
     logger.info('Telegram bot polling started');
   } catch (error) {
     logger.error('Failed to start polling', error instanceof Error ? error : new Error(String(error)));
-    scheduleRestart();
+    if (restartAttempts < MAX_RESTART_ATTEMPTS) {
+      scheduleRestart();
+    }
   }
 }
 
 // Функция для безопасной остановки polling
-function stopPolling() {
+async function stopPolling() {
   if (!isPollingStarted) return;
   
   try {
-    bot.stopPolling();
+    await bot.stopPolling();
     isPollingStarted = false;
     logger.info('Telegram bot polling stopped');
   } catch (error) {
     logger.error('Error stopping polling', error instanceof Error ? error : new Error(String(error)));
+    isPollingStarted = false; // Mark as stopped anyway
   }
 }
 
 // Функция для планирования перезапуска
 function scheduleRestart() {
+  // Clear any existing restart timeout
+  if (restartTimeoutId) {
+    clearTimeout(restartTimeoutId);
+    restartTimeoutId = null;
+  }
+  
   if (restartAttempts >= MAX_RESTART_ATTEMPTS) {
     logger.error(`Максимальное количество попыток перезапуска (${MAX_RESTART_ATTEMPTS}) превышено. Остановка бота.`);
     return;
@@ -74,14 +103,13 @@ function scheduleRestart() {
   restartAttempts++;
   logger.info(`Планируется перезапуск бота через ${RESTART_DELAY}ms (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
   
-  setTimeout(() => {
+  restartTimeoutId = setTimeout(async () => {
     logger.info(`Перезапуск бота (попытка ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
-    stopPolling();
+    await stopPolling();
     
     // Небольшая задержка между остановкой и запуском
-    setTimeout(() => {
-      startPolling();
-    }, 1000);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    await startPolling();
   }, RESTART_DELAY);
 }
 
@@ -917,11 +945,26 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
   });
 
   // Улучшенная обработка ошибок polling
-  bot.on('polling_error', (error) => {
+  bot.on('polling_error', async (error) => {
     console.error('Telegram bot polling error:', error);
     
     // Анализируем тип ошибки
     const errorMessage = error.message || error.toString();
+    
+    // Для ошибки 409 (conflict) останавливаем попытки - другой экземпляр уже работает
+    if (errorMessage.includes('409')) {
+      console.log('🔄 409 Конфликт - другой экземпляр бота уже запущен. Останавливаем текущий.');
+      
+      // Clear any pending restart
+      if (restartTimeoutId) {
+        clearTimeout(restartTimeoutId);
+        restartTimeoutId = null;
+      }
+      
+      await stopPolling();
+      restartAttempts = MAX_RESTART_ATTEMPTS; // Prevent further restarts
+      return;
+    }
     
     if (errorMessage.includes('ECONNRESET') || 
         errorMessage.includes('ENOTFOUND') || 
