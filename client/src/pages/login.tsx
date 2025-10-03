@@ -132,8 +132,8 @@ export default function LoginPage() {
     telegramAuthMutation.mutate(webApp.initData);
   };
 
-  // Show loading state while Telegram is initializing or authenticating
-  if (!isInitialized || (isTelegramWebApp && isTelegramAuthenticating)) {
+  // Show loading state only while actively authenticating via Telegram
+  if (isTelegramWebApp && isTelegramAuthenticating) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
         <div className="text-center">
@@ -141,7 +141,7 @@ export default function LoginPage() {
             <Loader2 className="w-8 h-8 text-white animate-spin" />
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">
-            {!isInitialized ? 'Инициализация...' : 'Авторизация через Telegram'}
+            Авторизация через Telegram
           </h2>
           <p className="text-gray-600">
             Пожалуйста, подождите...
