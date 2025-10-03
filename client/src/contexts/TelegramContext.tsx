@@ -31,20 +31,30 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const initializeTelegram = async () => {
-      await telegramService.waitForInit();
-      
-      setIsTelegramWebApp(telegramService.isTelegramWebApp());
-      setUser(telegramService.getUser());
-      setColorScheme(telegramService.getColorScheme());
-      setThemeParams(telegramService.getThemeParams());
-      setInitData(telegramService.getInitData());
-      setIsInitialized(true);
+      try {
+        await telegramService.waitForInit();
+        
+        const isTgWebApp = telegramService.isTelegramWebApp();
+        const tgInitData = telegramService.getInitData();
+        
+        setIsTelegramWebApp(isTgWebApp);
+        setUser(telegramService.getUser());
+        setColorScheme(telegramService.getColorScheme());
+        setThemeParams(telegramService.getThemeParams());
+        setInitData(tgInitData);
 
-      console.log('TelegramContext initialized:', {
-        isTelegramWebApp: telegramService.isTelegramWebApp(),
-        hasInitData: !!telegramService.getInitData(),
-        initDataLength: telegramService.getInitData()?.length,
-      });
+        console.log('TelegramContext initialized:', {
+          isTelegramWebApp: isTgWebApp,
+          hasInitData: !!tgInitData,
+          initDataLength: tgInitData?.length || 0,
+        });
+      } catch (error) {
+        console.error('TelegramContext initialization error:', error);
+      } finally {
+        // Always set initialized to true, even if Telegram SDK not found
+        setIsInitialized(true);
+        console.log('TelegramContext: isInitialized set to true');
+      }
     };
 
     initializeTelegram();

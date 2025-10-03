@@ -125,8 +125,8 @@ export class TelegramService {
 
     console.log('TelegramService: Starting initialization...');
 
-    // Wait for Telegram SDK to load (max 3 seconds)
-    const maxAttempts = 30;
+    // Wait for Telegram SDK to load (max 1 second)
+    const maxAttempts = 10;
     for (let i = 0; i < maxAttempts; i++) {
       if (window.Telegram?.WebApp) {
         this.webApp = window.Telegram.WebApp;
@@ -144,7 +144,7 @@ export class TelegramService {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
 
-    console.log('Telegram WebApp NOT detected after 3 seconds');
+    console.log('Telegram WebApp NOT detected after 1 second - running in standard browser mode');
   }
 
   static getInstance(): TelegramService {
