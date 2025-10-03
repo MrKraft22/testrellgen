@@ -1,9 +1,11 @@
-import { Wallet as WalletIcon, CreditCard, Bitcoin, Banknote, Settings } from "lucide-react";
+import { useState } from "react";
+import { Wallet as WalletIcon, CreditCard, Bitcoin, Banknote, Settings, Gauge } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
+import { CalibrationDialog } from "@/components/calibration-dialog";
 import type { Wallet } from "@shared/schema";
 
 interface TotalCapitalCardProps {
@@ -11,6 +13,7 @@ interface TotalCapitalCardProps {
 }
 
 export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
+  const [isCalibrationOpen, setIsCalibrationOpen] = useState(false);
   const { data: wallets = [], isLoading, error } = useQuery<{ wallets: Wallet[] }, Error, Wallet[]>({
     queryKey: ["/api/wallets"],
     select: (data) => data?.wallets || [],
@@ -134,17 +137,34 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
           )}
         </div>
 
-        <Link href="/wallets">
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <Link href="/wallets">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full"
+              data-testid="button-add-wallet"
+            >
+              <WalletIcon className="w-4 h-4 mr-2" />
+              Кошельки
+            </Button>
+          </Link>
           <Button
             variant="secondary"
             size="sm"
-            className="w-full mt-4"
-            data-testid="button-add-wallet"
+            className="w-full"
+            onClick={() => setIsCalibrationOpen(true)}
+            data-testid="button-calibrate-wallets"
           >
-            <WalletIcon className="w-4 h-4 mr-2" />
-            Кошельки
+            <Gauge className="w-4 h-4 mr-2" />
+            Калибровка
           </Button>
-        </Link>
+        </div>
+
+        <CalibrationDialog 
+          open={isCalibrationOpen}
+          onOpenChange={setIsCalibrationOpen}
+        />
       </CardContent>
     </Card>
   );
