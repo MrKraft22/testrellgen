@@ -25,7 +25,7 @@ export default function LoginPage() {
   const [, setLocation] = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const { toast } = useToast();
-  const { isTelegramWebApp, initData } = useTelegram();
+  const { isTelegramWebApp, initData, isInitialized } = useTelegram();
   const [isTelegramAuthenticating, setIsTelegramAuthenticating] = useState(false);
 
   const form = useForm<LoginForm>({
@@ -63,13 +63,19 @@ export default function LoginPage() {
 
   // Auto-authenticate with Telegram on mount if in Mini App
   useEffect(() => {
-    console.log('Login page - Telegram check:', { isTelegramWebApp, initData, hasInitData: !!initData });
-    if (isTelegramWebApp && initData && !isTelegramAuthenticating) {
+    console.log('Login page - Telegram check:', { 
+      isTelegramWebApp, 
+      initData, 
+      hasInitData: !!initData,
+      isInitialized,
+    });
+    
+    if (isInitialized && isTelegramWebApp && initData && !isTelegramAuthenticating) {
       console.log('Starting Telegram authentication...');
       setIsTelegramAuthenticating(true);
       telegramAuthMutation.mutate(initData);
     }
-  }, [isTelegramWebApp, initData]);
+  }, [isTelegramWebApp, initData, isInitialized]);
 
   const loginMutation = useMutation({
     mutationFn: async (data: LoginForm) => {
@@ -126,8 +132,8 @@ export default function LoginPage() {
     telegramAuthMutation.mutate(webApp.initData);
   };
 
-  // Show loading state while Telegram authentication is in progress
-  if (isTelegramWebApp && isTelegramAuthenticating) {
+  // Show loading state while Telegram is initializing or authenticating
+  if (!isInitialized || (isTelegramWebApp && isTelegramAuthenticating)) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
         <div className="text-center">
@@ -135,7 +141,7 @@ export default function LoginPage() {
             <Loader2 className="w-8 h-8 text-white animate-spin" />
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">
-            Авторизация через Telegram
+            {!isInitialized ? 'Инициализация...' : 'Авторизация через Telegram'}
           </h2>
           <p className="text-gray-600">
             Пожалуйста, подождите...

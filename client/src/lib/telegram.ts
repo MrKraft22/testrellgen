@@ -111,28 +111,40 @@ export interface TelegramWebApp {
 export class TelegramService {
   private static instance: TelegramService;
   public webApp: TelegramWebApp | null = null;
+  private initPromise: Promise<void> | null = null;
 
   private constructor() {
-    console.log('TelegramService initializing...', {
-      hasWindow: typeof window !== 'undefined',
-      hasTelegram: typeof window !== 'undefined' && !!window.Telegram,
-      hasWebApp: typeof window !== 'undefined' && !!window.Telegram?.WebApp,
-    });
-    
-    if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
-      this.webApp = window.Telegram.WebApp;
-      console.log('Telegram WebApp detected:', {
-        initData: this.webApp.initData,
-        initDataLength: this.webApp.initData?.length,
-        user: this.webApp.initDataUnsafe?.user,
-        platform: this.webApp.platform,
-        version: this.webApp.version,
-      });
-      this.webApp.ready();
-      this.webApp.expand();
-    } else {
-      console.log('Telegram WebApp NOT detected');
+    this.initPromise = this.initialize();
+  }
+
+  private async initialize(): Promise<void> {
+    if (typeof window === 'undefined') {
+      console.log('TelegramService: No window object');
+      return;
     }
+
+    console.log('TelegramService: Starting initialization...');
+
+    // Wait for Telegram SDK to load (max 3 seconds)
+    const maxAttempts = 30;
+    for (let i = 0; i < maxAttempts; i++) {
+      if (window.Telegram?.WebApp) {
+        this.webApp = window.Telegram.WebApp;
+        console.log('Telegram WebApp detected:', {
+          initData: this.webApp.initData,
+          initDataLength: this.webApp.initData?.length,
+          user: this.webApp.initDataUnsafe?.user,
+          platform: this.webApp.platform,
+          version: this.webApp.version,
+        });
+        this.webApp.ready();
+        this.webApp.expand();
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    console.log('Telegram WebApp NOT detected after 3 seconds');
   }
 
   static getInstance(): TelegramService {
@@ -140,6 +152,10 @@ export class TelegramService {
       TelegramService.instance = new TelegramService();
     }
     return TelegramService.instance;
+  }
+
+  async waitForInit(): Promise<void> {
+    await this.initPromise;
   }
 
   isTelegramWebApp(): boolean {

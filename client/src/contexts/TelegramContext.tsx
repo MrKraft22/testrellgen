@@ -7,6 +7,7 @@ interface TelegramContextType {
   colorScheme: 'light' | 'dark';
   themeParams: Record<string, string>;
   initData: string;
+  isInitialized: boolean;
 }
 
 const TelegramContext = createContext<TelegramContextType>({
@@ -15,16 +16,39 @@ const TelegramContext = createContext<TelegramContextType>({
   colorScheme: 'light',
   themeParams: {},
   initData: '',
+  isInitialized: false,
 });
 
 export const useTelegram = () => useContext(TelegramContext);
 
 export function TelegramProvider({ children }: { children: ReactNode }) {
-  const [isTelegramWebApp] = useState(() => telegramService.isTelegramWebApp());
-  const [user] = useState(() => telegramService.getUser());
-  const [colorScheme] = useState(() => telegramService.getColorScheme());
-  const [themeParams] = useState(() => telegramService.getThemeParams());
-  const [initData] = useState(() => telegramService.getInitData());
+  const [isTelegramWebApp, setIsTelegramWebApp] = useState(false);
+  const [user, setUser] = useState<TelegramUser | null>(null);
+  const [colorScheme, setColorScheme] = useState<'light' | 'dark'>('light');
+  const [themeParams, setThemeParams] = useState<Record<string, string>>({});
+  const [initData, setInitData] = useState('');
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  useEffect(() => {
+    const initializeTelegram = async () => {
+      await telegramService.waitForInit();
+      
+      setIsTelegramWebApp(telegramService.isTelegramWebApp());
+      setUser(telegramService.getUser());
+      setColorScheme(telegramService.getColorScheme());
+      setThemeParams(telegramService.getThemeParams());
+      setInitData(telegramService.getInitData());
+      setIsInitialized(true);
+
+      console.log('TelegramContext initialized:', {
+        isTelegramWebApp: telegramService.isTelegramWebApp(),
+        hasInitData: !!telegramService.getInitData(),
+        initDataLength: telegramService.getInitData()?.length,
+      });
+    };
+
+    initializeTelegram();
+  }, []);
 
   useEffect(() => {
     if (isTelegramWebApp && colorScheme) {
@@ -40,6 +64,7 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
         colorScheme,
         themeParams,
         initData,
+        isInitialized,
       }}
     >
       {children}
