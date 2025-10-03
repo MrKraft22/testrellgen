@@ -96,6 +96,36 @@ export default function LoginPage() {
     loginMutation.mutate(data);
   };
 
+  // Manual Telegram login handler
+  const handleTelegramLogin = () => {
+    console.log('Manual Telegram login clicked');
+    console.log('window.Telegram:', window.Telegram);
+    
+    if (!window.Telegram?.WebApp) {
+      toast({
+        title: "Telegram недоступен",
+        description: "Откройте приложение через Telegram Mini App",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const webApp = window.Telegram.WebApp;
+    console.log('WebApp initData:', webApp.initData);
+    
+    if (!webApp.initData) {
+      toast({
+        title: "Нет данных авторизации",
+        description: "Откройте приложение через t.me/garri_aibot/TogetherBudget",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsTelegramAuthenticating(true);
+    telegramAuthMutation.mutate(webApp.initData);
+  };
+
   // Show loading state while Telegram authentication is in progress
   if (isTelegramWebApp && isTelegramAuthenticating) {
     return (
@@ -249,6 +279,27 @@ export default function LoginPage() {
                 {loginMutation.isPending ? "Входим..." : "Войти"}
               </Button>
             </form>
+
+            <div className="relative my-6">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gray-300"></div>
+              </div>
+              <div className="relative flex justify-center text-sm">
+                <span className="px-2 bg-white text-gray-500">или</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={handleTelegramLogin}
+              disabled={telegramAuthMutation.isPending}
+              data-testid="button-telegram-login"
+            >
+              <Send className="w-4 h-4 mr-2" />
+              {telegramAuthMutation.isPending ? "Авторизация..." : "Войти через Telegram"}
+            </Button>
 
             <div className="mt-6 text-center text-sm">
               <span className="text-gray-600">Нет аккаунта? </span>

@@ -113,10 +113,25 @@ export class TelegramService {
   public webApp: TelegramWebApp | null = null;
 
   private constructor() {
+    console.log('TelegramService initializing...', {
+      hasWindow: typeof window !== 'undefined',
+      hasTelegram: typeof window !== 'undefined' && !!window.Telegram,
+      hasWebApp: typeof window !== 'undefined' && !!window.Telegram?.WebApp,
+    });
+    
     if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
       this.webApp = window.Telegram.WebApp;
+      console.log('Telegram WebApp detected:', {
+        initData: this.webApp.initData,
+        initDataLength: this.webApp.initData?.length,
+        user: this.webApp.initDataUnsafe?.user,
+        platform: this.webApp.platform,
+        version: this.webApp.version,
+      });
       this.webApp.ready();
       this.webApp.expand();
+    } else {
+      console.log('Telegram WebApp NOT detected');
     }
   }
 
