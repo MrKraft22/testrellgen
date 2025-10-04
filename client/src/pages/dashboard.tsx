@@ -193,13 +193,28 @@ export default function Dashboard() {
   }, [chartPeriodType, chartSelectedMonth, chartCustomStartDate, chartCustomEndDate, chartSelectedDate]);
 
   // 🚀 OPTIMIZATION: Memoize partner finding to prevent searching on every render
-  const { partnerA, partnerB } = useMemo(() => ({
-    partnerA: partners.find(p => p.color === "blue"),
-    partnerB: partners.find(p => p.color === "pink")
-  }), [partners]);
-
-  // Для базового тарифа используем первого доступного партнера
-  const personalPartner = partnerA || partnerB;
+  // For Basic tier: use first partner (single user mode)
+  // For Advanced tier: use color-based matching (couple mode)
+  const { partnerA, partnerB, personalPartner } = useMemo(() => {
+    if (settings?.tier === "basic") {
+      // Basic tier: always use first partner regardless of color
+      const firstPartner = partners[0];
+      return {
+        partnerA: firstPartner,
+        partnerB: undefined,
+        personalPartner: firstPartner
+      };
+    } else {
+      // Advanced tier: use color-based matching
+      const pA = partners.find(p => p.color === "blue");
+      const pB = partners.find(p => p.color === "pink");
+      return {
+        partnerA: pA,
+        partnerB: pB,
+        personalPartner: pA || pB
+      };
+    }
+  }, [partners, settings?.tier]);
 
   // Загружаем транзакции для Partner A
   const { data: transactionsA = [] } = useQuery<any[]>({
