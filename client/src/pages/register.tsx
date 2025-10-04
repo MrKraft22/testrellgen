@@ -71,32 +71,32 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center px-3 sm:px-4 py-4">
       <div className="w-full max-w-md">
         {/* Logo and Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full mb-4">
-            <Users className="w-8 h-8 text-white" />
+        <div className="text-center mb-6 sm:mb-8">
+          <div className="inline-flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full mb-3 sm:mb-4">
+            <Users className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
           </div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             TogetherBudget
           </h1>
-          <p className="text-gray-600 mt-2">
+          <p className="text-sm sm:text-base text-gray-600 mt-2">
             Планируйте финансы вместе
           </p>
         </div>
 
         <Card>
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Создать аккаунт</CardTitle>
-            <CardDescription>
+          <CardHeader className="text-center p-4 sm:p-6">
+            <CardTitle className="text-lg sm:text-xl lg:text-2xl">Создать аккаунт</CardTitle>
+            <CardDescription className="text-xs sm:text-sm">
               Зарегистрируйтесь для начала работы
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <CardContent className="p-4 sm:p-6">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3 sm:space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="name">Имя</Label>
+                <Label htmlFor="name" className="text-sm">Имя</Label>
                 <Input
                   id="name"
                   type="text"
@@ -112,7 +112,7 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email" className="text-sm">Email</Label>
                 <Input
                   id="email"
                   type="email"
@@ -128,7 +128,7 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">Пароль</Label>
+                <Label htmlFor="password" className="text-sm">Пароль</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -154,7 +154,7 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="confirmPassword">Подтвердите пароль</Label>
+                <Label htmlFor="confirmPassword" className="text-sm">Подтвердите пароль</Label>
                 <div className="relative">
                   <Input
                     id="confirmPassword"
@@ -181,7 +181,7 @@ export default function RegisterPage() {
 
               <Button
                 type="submit"
-                className="w-full"
+                className="w-full h-11 sm:h-10 text-sm sm:text-base"
                 disabled={registerMutation.isPending}
                 data-testid="button-register"
               >
@@ -189,7 +189,7 @@ export default function RegisterPage() {
               </Button>
             </form>
 
-            <div className="mt-6 text-center text-sm">
+            <div className="mt-4 sm:mt-6 text-center text-xs sm:text-sm">
               <span className="text-gray-600">Уже есть аккаунт? </span>
               <Link href="/login">
                 <span className="text-blue-600 hover:text-blue-800 font-medium cursor-pointer" data-testid="link-login">
@@ -201,20 +201,20 @@ export default function RegisterPage() {
         </Card>
 
         {/* Feature highlights */}
-        <div className="mt-8 space-y-4">
+        <div className="mt-6 sm:mt-8 space-y-3 sm:space-y-4">
           <div className="text-center">
-            <h3 className="font-medium text-gray-700 mb-3">Что вас ждет:</h3>
-            <div className="space-y-2 text-sm text-gray-600">
-              <div className="flex items-center justify-center space-x-2">
-                <CheckCircle className="w-4 h-4 text-green-500" />
+            <h3 className="font-medium text-gray-700 mb-2 sm:mb-3 text-sm sm:text-base">Что вас ждет:</h3>
+            <div className="space-y-2 text-xs sm:text-sm text-gray-600">
+              <div className="flex items-center justify-center gap-2">
+                <CheckCircle className="w-3 h-3 sm:w-4 sm:h-4 text-green-500 flex-shrink-0" />
                 <span>Персональный кабинет для отслеживания доходов и расходов</span>
               </div>
-              <div className="flex items-center justify-center space-x-2">
-                <Heart className="w-4 h-4 text-pink-500" />
+              <div className="flex items-center justify-center gap-2">
+                <Heart className="w-3 h-3 sm:w-4 sm:h-4 text-pink-500 flex-shrink-0" />
                 <span>Возможность пригласить партнера для совместного планирования</span>
               </div>
-              <div className="flex items-center justify-center space-x-2">
-                <Shield className="w-4 h-4 text-blue-500" />
+              <div className="flex items-center justify-center gap-2">
+                <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-blue-500 flex-shrink-0" />
                 <span>Интеграция с Telegram для автоматического учета расходов</span>
               </div>
             </div>
