@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -6,12 +6,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useTelegram } from "@/contexts/TelegramContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
-import { Eye, EyeOff, Heart, Users, CheckCircle, Shield } from "lucide-react";
+import { Eye, EyeOff, Heart, Users, CheckCircle, Shield, Loader2, Send } from "lucide-react";
 
 const registerSchema = z.object({
   name: z.string().min(2, "Имя должно содержать минимум 2 символа"),
@@ -30,6 +31,8 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { toast } = useToast();
+  const { isTelegramWebApp, initData, isInitialized } = useTelegram();
+  const [isTelegramAuthenticating, setIsTelegramAuthenticating] = useState(false);
 
   const form = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
@@ -40,6 +43,47 @@ export default function RegisterPage() {
       confirmPassword: "",
     },
   });
+
+  // Telegram authentication mutation
+  const telegramAuthMutation = useMutation({
+    mutationFn: async (initData: string) => {
+      return apiRequest("POST", "/api/auth/telegram", { initData });
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: data.isNewUser ? "Добро пожаловать!" : "С возвращением!",
+        description: data.isNewUser 
+          ? "Ваш аккаунт успешно создан через Telegram" 
+          : "Вы авторизовались через Telegram",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      setLocation("/");
+    },
+    onError: (error: any) => {
+      setIsTelegramAuthenticating(false);
+      toast({
+        title: "Ошибка Telegram авторизации",
+        description: error.message || "Не удалось зарегистрироваться через Telegram",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Auto-authenticate with Telegram on mount if in Mini App
+  useEffect(() => {
+    console.log('Register page - Telegram check:', { 
+      isTelegramWebApp, 
+      initData, 
+      hasInitData: !!initData,
+      isInitialized,
+    });
+    
+    if (isInitialized && isTelegramWebApp && initData && !isTelegramAuthenticating) {
+      console.log('Starting Telegram auto-registration...');
+      setIsTelegramAuthenticating(true);
+      telegramAuthMutation.mutate(initData);
+    }
+  }, [isTelegramWebApp, initData, isInitialized]);
 
   const registerMutation = useMutation({
     mutationFn: async (data: RegisterForm) => {
@@ -70,6 +114,52 @@ export default function RegisterPage() {
     registerMutation.mutate(data);
   };
 
+  // Manual Telegram registration handler
+  const handleTelegramRegister = () => {
+    console.log('Manual Telegram register clicked');
+    
+    if (!window.Telegram?.WebApp) {
+      toast({
+        title: "Telegram недоступен",
+        description: "Откройте приложение через Telegram Mini App",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const webApp = window.Telegram.WebApp;
+    
+    if (!webApp.initData) {
+      toast({
+        title: "Нет данных авторизации",
+        description: "Откройте приложение через t.me/garri_aibot/TogetherBudget",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    telegramAuthMutation.mutate(webApp.initData);
+  };
+
+  // Show loading screen when Telegram is authenticating
+  if (isTelegramAuthenticating) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6">
+            <div className="text-center py-8">
+              <Loader2 className="w-12 h-12 mx-auto mb-4 text-blue-600 animate-spin" />
+              <h3 className="text-lg font-semibold mb-2">Создаём ваш аккаунт...</h3>
+              <p className="text-sm text-gray-600">
+                Регистрация через Telegram
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
@@ -90,10 +180,46 @@ export default function RegisterPage() {
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Создать аккаунт</CardTitle>
             <CardDescription>
-              Зарегистрируйтесь для начала работы
+              {isTelegramWebApp 
+                ? "Зарегистрируйтесь через Telegram или используйте email"
+                : "Зарегистрируйтесь для начала работы"}
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {/* Telegram registration button (only show in Telegram Web App) */}
+            {isTelegramWebApp && (
+              <div className="mb-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-blue-500 text-blue-600 hover:bg-blue-50"
+                  onClick={handleTelegramRegister}
+                  disabled={telegramAuthMutation.isPending}
+                  data-testid="button-telegram-register"
+                >
+                  {telegramAuthMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Регистрация через Telegram...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 mr-2" />
+                      Зарегистрироваться через Telegram
+                    </>
+                  )}
+                </Button>
+                <div className="relative my-6">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t" />
+                  </div>
+                  <div className="relative flex justify-center text-xs uppercase">
+                    <span className="bg-white px-2 text-gray-500">или</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Имя</Label>
