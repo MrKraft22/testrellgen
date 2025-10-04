@@ -123,14 +123,18 @@ export class TelegramService {
       return;
     }
 
-    console.log('TelegramService: Starting initialization...');
+    console.log('TelegramService: Starting initialization...', {
+      hasTelegramGlobal: !!window.Telegram,
+      hasWebApp: !!(window.Telegram as any)?.WebApp,
+      telegramKeys: window.Telegram ? Object.keys(window.Telegram) : 'undefined',
+    });
 
-    // Wait for Telegram SDK to load (max 1 second)
-    const maxAttempts = 10;
+    // Wait for Telegram SDK to load (max 3 seconds with more attempts)
+    const maxAttempts = 30;
     for (let i = 0; i < maxAttempts; i++) {
       if (window.Telegram?.WebApp) {
         this.webApp = window.Telegram.WebApp;
-        console.log('Telegram WebApp detected:', {
+        console.log('✅ Telegram WebApp detected:', {
           initData: this.webApp.initData,
           initDataLength: this.webApp.initData?.length,
           user: this.webApp.initDataUnsafe?.user,
@@ -141,10 +145,19 @@ export class TelegramService {
         this.webApp.expand();
         return;
       }
+      
+      // Log progress every 500ms
+      if (i % 5 === 0 && i > 0) {
+        console.log(`Still waiting for Telegram SDK... (${i * 100}ms)`);
+      }
+      
       await new Promise(resolve => setTimeout(resolve, 100));
     }
 
-    console.log('Telegram WebApp NOT detected after 1 second - running in standard browser mode');
+    console.log('❌ Telegram WebApp NOT detected after 3 seconds - running in standard browser mode', {
+      hasTelegramGlobal: !!window.Telegram,
+      windowKeys: Object.keys(window).filter(k => k.toLowerCase().includes('telegram')),
+    });
   }
 
   static getInstance(): TelegramService {

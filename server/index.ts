@@ -87,20 +87,20 @@ app.get('/api/csrf-token', (req, res) => {
 
 // Security: Security headers middleware
 app.use((req, res, next) => {
-  // Content Security Policy
+  // Content Security Policy - Allow Telegram Mini App iframe embedding
   res.setHeader('Content-Security-Policy', 
     "default-src 'self'; " +
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " + // Needed for Vite dev
-    "style-src 'self' 'unsafe-inline'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://telegram.org https://replit.com; " + // Allow Telegram SDK + Replit banner
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " + // Allow Google Fonts
     "img-src 'self' data: https:; " +
-    "font-src 'self' data:; " +
+    "font-src 'self' data: https://fonts.gstatic.com; " + // Allow Google Fonts
     "connect-src 'self' https: wss:; " +
-    "frame-ancestors 'none';"
+    "frame-ancestors https://web.telegram.org https://*.t.me https://t.me;"  // Allow Telegram to embed app
   );
   
   // Security headers
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  // REMOVED X-Frame-Options: DENY to allow Telegram Mini App embedding (controlled by frame-ancestors CSP)
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   
