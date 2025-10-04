@@ -114,15 +114,15 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-gray-50 px-2 sm:px-4 lg:px-6 py-3 sm:py-6">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex items-center space-x-3">
-            <SettingsIcon className="w-8 h-8 text-blue-600" />
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-8">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <SettingsIcon className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Настройки</h1>
-              <p className="text-gray-600">Управление приватностью и уведомлениями</p>
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Настройки</h1>
+              <p className="text-xs sm:text-sm lg:text-base text-gray-600">Управление приватностью и уведомлениями</p>
             </div>
           </div>
           
@@ -130,34 +130,35 @@ export default function SettingsPage() {
             <Button 
               onClick={handleSave}
               disabled={updateSettingsMutation.isPending}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto h-9 sm:h-10"
               data-testid="button-save-settings"
+              size="sm"
             >
               {updateSettingsMutation.isPending ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Loader2 className="w-3 h-3 sm:w-4 sm:h-4 mr-2 animate-spin" />
               ) : (
-                <Save className="w-4 h-4 mr-2" />
+                <Save className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
               )}
-              Сохранить изменения
+              <span className="text-xs sm:text-sm">Сохранить изменения</span>
             </Button>
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-3 sm:space-y-6">
           {/* Тарифный план */}
           <Card data-testid="card-tier-plan">
-            <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <SettingsIcon className="w-5 h-5 text-indigo-600" />
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <SettingsIcon className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />
                 <span>Тарифный план</span>
               </CardTitle>
-              <CardDescription>
+              <CardDescription className="text-xs sm:text-sm">
                 Выберите тариф, который подходит для вашего использования
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-4 sm:space-y-6 p-3 sm:p-4 lg:p-6">
               {/* Tier Switcher */}
-              <div className="flex items-center justify-center space-x-4 p-6 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg border-2 border-dashed border-gray-300">
+              <div className="flex items-center justify-center gap-3 sm:gap-4 p-4 sm:p-6 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg border-2 border-dashed border-gray-300">
                 <div className="text-center">
                   <Label 
                     htmlFor="tier-switch-settings" 
