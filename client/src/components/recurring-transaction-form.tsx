@@ -363,7 +363,7 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
                           </Button>
                         </FormControl>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
+                      <PopoverContent className="w-auto p-0">
                         <Calendar
                           mode="single"
                           selected={field.value}
@@ -406,7 +406,7 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
                           </Button>
                         </FormControl>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
+                      <PopoverContent className="w-auto p-0">
                         <Calendar
                           mode="single"
                           selected={field.value}
