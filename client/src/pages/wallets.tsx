@@ -31,23 +31,23 @@ export default function WalletsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center gap-4 mb-8">
+      <div className="container mx-auto px-2 sm:px-4 py-3 sm:py-6 lg:py-8">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-8">
           <Link href="/">
-            <Button variant="outline" size="sm" data-testid="button-back-dashboard">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Назад к дашборду
+            <Button variant="outline" size="sm" data-testid="button-back-dashboard" className="h-8 sm:h-9">
+              <ArrowLeft className="h-3 w-3 sm:h-4 sm:w-4 mr-2" />
+              <span className="text-xs sm:text-sm">Назад к дашборду</span>
             </Button>
           </Link>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-pink-600 bg-clip-text text-transparent">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-blue-600 to-pink-600 bg-clip-text text-transparent">
             Управление кошельками
           </h1>
         </div>
 
-        <div className="space-y-8">
+        <div className="space-y-4 sm:space-y-8">
           {partnerA && (
             <div>
-              <h2 className="text-2xl font-bold mb-4 text-blue-600">
+              <h2 className="text-lg sm:text-xl lg:text-2xl font-bold mb-3 sm:mb-4 text-blue-600">
                 {partnerA.name} - Кошельки
               </h2>
               <WalletManagement partner={partnerA} />
@@ -55,8 +55,8 @@ export default function WalletsPage() {
           )}
           
           {partnerB && (
-            <div className="mt-8">
-              <h2 className="text-2xl font-bold mb-4 text-pink-600">
+            <div className="mt-4 sm:mt-8">
+              <h2 className="text-lg sm:text-xl lg:text-2xl font-bold mb-3 sm:mb-4 text-pink-600">
                 {partnerB.name} - Кошельки
               </h2>
               <WalletManagement partner={partnerB} />

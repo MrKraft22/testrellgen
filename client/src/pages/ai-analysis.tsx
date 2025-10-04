@@ -259,51 +259,52 @@ export default function AIAnalysisPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
-      <div className="container mx-auto p-6 space-y-8">
+      <div className="container mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-6 lg:py-8 space-y-4 sm:space-y-8">
         {/* Header */}
-        <div className="text-center space-y-4">
-          <div className="flex items-center justify-center space-x-3">
-            <Brain className="h-8 w-8 text-indigo-600" />
-            <h1 className="text-4xl font-bold text-gray-900 dark:text-white">
+        <div className="text-center space-y-3 sm:space-y-4">
+          <div className="flex items-center justify-center gap-2 sm:gap-3">
+            <Brain className="h-6 w-6 sm:h-8 sm:w-8 text-indigo-600" />
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white">
               AI Финансовый Анализ
             </h1>
           </div>
-          <p className="text-lg text-gray-600 dark:text-gray-300">
+          <p className="text-sm sm:text-base lg:text-lg text-gray-600 dark:text-gray-300 px-2">
             Персональные рекомендации и инсайты на основе ваших финансовых данных
           </p>
           
           <Button 
             onClick={() => refreshAnalysisMutation.mutate()} 
             disabled={refreshAnalysisMutation.isPending || !hasAIAccess}
-            className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+            className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 h-9 sm:h-10"
             data-testid="refresh-analysis-button"
+            size="sm"
           >
             {refreshAnalysisMutation.isPending ? (
               <>
-                <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2" />
-                Анализирую...
+                <div className="animate-spin h-3 w-3 sm:h-4 sm:w-4 border-2 border-white border-t-transparent rounded-full mr-2" />
+                <span className="text-xs sm:text-sm">Анализирую...</span>
               </>
             ) : (
               <>
-                <Zap className="h-4 w-4 mr-2" />
-                Обновить анализ
+                <Zap className="h-3 w-3 sm:h-4 sm:w-4 mr-2" />
+                <span className="text-xs sm:text-sm">Обновить анализ</span>
               </>
             )}
           </Button>
           
           {aiErrorInfo && (
             <Card className="border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/20">
-              <CardContent className="pt-6">
-                <div className="flex items-start space-x-3">
-                  <aiErrorInfo.icon className={`h-5 w-5 mt-0.5 ${aiErrorInfo.color}`} />
-                  <div className="space-y-2">
-                    <h3 className="font-semibold text-gray-900 dark:text-white">
+              <CardContent className="pt-3 sm:pt-4 lg:pt-6 p-3 sm:p-4 lg:p-6">
+                <div className="flex items-start gap-2 sm:gap-3">
+                  <aiErrorInfo.icon className={`h-4 w-4 sm:h-5 sm:w-5 mt-0.5 ${aiErrorInfo.color} flex-shrink-0`} />
+                  <div className="space-y-1 sm:space-y-2">
+                    <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">
                       {aiErrorInfo.title}
                     </h3>
-                    <p className="text-gray-700 dark:text-gray-300">
+                    <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300">
                       {aiErrorInfo.message}
                     </p>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                    <p className="text-xs text-gray-600 dark:text-gray-400">
                       {aiErrorInfo.action}
                     </p>
                   </div>
@@ -314,23 +315,26 @@ export default function AIAnalysisPage() {
         </div>
 
         <Tabs defaultValue="analysis" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="analysis" data-testid="tab-analysis">
-              <PieChart className="h-4 w-4 mr-2" />
-              Основной анализ
+          <TabsList className="grid w-full grid-cols-3 h-auto">
+            <TabsTrigger value="analysis" data-testid="tab-analysis" className="text-xs sm:text-sm px-2 sm:px-3 py-2">
+              <PieChart className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Основной анализ</span>
+              <span className="sm:hidden">Анализ</span>
             </TabsTrigger>
-            <TabsTrigger value="tips" data-testid="tab-tips">
-              <Lightbulb className="h-4 w-4 mr-2" />
-              Умные советы
+            <TabsTrigger value="tips" data-testid="tab-tips" className="text-xs sm:text-sm px-2 sm:px-3 py-2">
+              <Lightbulb className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Умные советы</span>
+              <span className="sm:hidden">Советы</span>
             </TabsTrigger>
-            <TabsTrigger value="goals" data-testid="tab-goals">
-              <Target className="h-4 w-4 mr-2" />
-              Анализ целей
+            <TabsTrigger value="goals" data-testid="tab-goals" className="text-xs sm:text-sm px-2 sm:px-3 py-2">
+              <Target className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Анализ целей</span>
+              <span className="sm:hidden">Цели</span>
             </TabsTrigger>
           </TabsList>
 
           {/* Main Analysis Tab */}
-          <TabsContent value="analysis" className="space-y-6">
+          <TabsContent value="analysis" className="space-y-3 sm:space-y-6">
             {analysisLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {[1, 2, 3, 4].map((i) => (
