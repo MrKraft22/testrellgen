@@ -6,6 +6,22 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### 2025-10-04: Comprehensive Mobile Optimization for Telegram WebApp
+- **Complete mobile adaptation**: All pages and components optimized for mobile Telegram WebApp experience
+- **Responsive design pattern**: Applied consistent mobile-first approach with Tailwind breakpoints (sm:, lg:)
+  - Base mobile: minimal padding (p-2, py-3), smaller text (text-xl), compact icons (w-4 h-4)
+  - Small screens (sm:): moderate padding (p-4, py-6), medium text (text-2xl), standard icons (w-5 h-5)
+  - Large screens (lg:): full desktop padding (p-6, py-8), large text (text-3xl), full icons (w-6 h-6)
+- **Optimized components**:
+  - Header Navigation: Reduced height, horizontal scroll for nav items, responsive sizing
+  - Period Selector: Vertical stacking on mobile, compact button sizes, responsive date picker
+  - Dashboard Cards: DailySummaryCard, CapitalForecastCard, TotalCapitalCard with responsive padding/text
+  - All page headers: Flexible column layout, adaptive spacing, mobile-friendly buttons
+- **Adapted pages**: Dashboard (both Basic/Advanced tiers), Personal Budget, Goals, Planning, Wallets, AI Analysis, Settings
+- **Tab navigation**: Shortened labels on mobile with hidden text (e.g., "Кал." vs "Календарь")
+- **Touch targets**: Increased button sizes on mobile for better touch interaction
+- **Spacing optimization**: Reduced gaps and margins (gap-3 sm:gap-4 lg:gap-6) for compact mobile layout
+
 ### 2025-10-04: Seamless Telegram Mini App Authentication
 - **Zero-friction login**: Telegram Mini App users now authenticate automatically at Router level in App.tsx
 - **Created TelegramAuthScreen**: Loading component shown during automatic authentication
