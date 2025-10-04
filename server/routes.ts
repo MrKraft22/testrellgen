@@ -892,7 +892,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       partner = await storage.createPartner({
         userId: user.id,
         name: displayName,
-        color: '#3b82f6', // Blue color for Telegram users
+        color: 'blue', // Blue color for Telegram users
         activeIncome: '0',
         passiveIncome: '0',
         investmentReturns: '0',
