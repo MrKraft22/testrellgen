@@ -378,6 +378,14 @@ export default function Dashboard() {
                   Начните отслеживать свои финансы в индивидуальном режиме. 
                   Используйте Telegram бот для учёта расходов, управляйте кошельками и анализируйте рост капитала.
                 </p>
+                <Button 
+                  onClick={() => handleCreatePartner("A")}
+                  className="bg-blue-600 hover:bg-blue-700 text-white h-11 sm:h-10 px-6 mb-3 sm:mb-4"
+                  data-testid="button-start-tracking"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Начать отслеживание финансов
+                </Button>
                 <p className="text-xs sm:text-sm text-gray-500">
                   Для совместного планирования с партнёром переключитесь на Продвинутый тариф
                 </p>

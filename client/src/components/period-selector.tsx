@@ -116,7 +116,7 @@ export function PeriodSelector({
             >
               <ChevronLeft className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
-            <span className="text-sm sm:text-lg font-semibold min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
+            <span className="text-sm sm:text-lg font-semibold text-gray-900 min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
               {getPeriodDisplay()}
             </span>
             <Button
@@ -141,7 +141,7 @@ export function PeriodSelector({
             >
               <ChevronLeft className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
-            <span className="text-sm sm:text-lg font-semibold min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
+            <span className="text-sm sm:text-lg font-semibold text-gray-900 min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
               {getPeriodDisplay()}
             </span>
             <Button
@@ -156,7 +156,7 @@ export function PeriodSelector({
           </>
         )}
         {periodType !== 'month' && periodType !== 'today' && (
-          <span className="text-sm sm:text-lg font-semibold" data-testid="text-period-display">
+          <span className="text-sm sm:text-lg font-semibold text-gray-900" data-testid="text-period-display">
             {getPeriodDisplay()}
           </span>
         )}
