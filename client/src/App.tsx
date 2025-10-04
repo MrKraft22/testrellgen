@@ -5,6 +5,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { useAuth } from "@/hooks/useAuth";
+import { useTelegram } from "@/contexts/TelegramContext";
+import { TelegramAuthScreen } from "@/components/telegram-auth-screen";
 import HeaderNavigation from "@/components/header-navigation";
 import Dashboard from "@/pages/dashboard";
 import PersonalBudgetPage from "@/pages/personal-budget";
@@ -58,9 +60,18 @@ function UnauthenticatedRouter() {
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
+  const { isTelegramWebApp, initData, isInitialized } = useTelegram();
   const [location, setLocation] = useLocation();
 
-  // Show loading spinner while checking auth
+  // Priority 1: Telegram Mini App seamless authentication
+  // If user opened via Telegram Mini App and has initData but is NOT authenticated
+  // → Show seamless auth screen (NO login form!)
+  if (isInitialized && isTelegramWebApp && initData && !isAuthenticated && !isLoading) {
+    console.log('🚀 Telegram Mini App detected - starting seamless auth');
+    return <TelegramAuthScreen initData={initData} />;
+  }
+
+  // Priority 2: Show loading spinner while checking auth
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -69,12 +80,13 @@ function Router() {
     );
   }
 
-  // If user is authenticated but on auth pages, redirect to dashboard
+  // Priority 3: If user is authenticated but on auth pages, redirect to dashboard
   if (isAuthenticated && (location === "/login" || location === "/register")) {
     setLocation("/");
     return null;
   }
 
+  // Priority 4: Normal routing
   return isAuthenticated ? <AuthenticatedRouter /> : <UnauthenticatedRouter />;
 }
 
