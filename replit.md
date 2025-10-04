@@ -4,6 +4,16 @@
 
 TogetherBudget is a web application designed for couples to manage their finances collaboratively. It enables partners to track individual budgets and plan shared financial goals using a split-screen interface. The application aims to provide a clear overview of both partners' financial data alongside a shared goals section for collaborative planning. The business vision is to empower couples with tools for transparent and cooperative financial management, fostering better financial health and goal achievement.
 
+## Recent Changes
+
+### 2025-10-04: Seamless Telegram Mini App Authentication
+- **Zero-friction login**: Telegram Mini App users now authenticate automatically at Router level in App.tsx
+- **Created TelegramAuthScreen**: Loading component shown during automatic authentication
+- **Simplified login/register pages**: Removed Telegram auth logic - these pages now handle only email/password authentication
+- **Architecture improvement**: Telegram authentication interceptor added BEFORE routing to provide seamless UX
+- **User experience**: Telegram users see "Authenticating..." then directly enter dashboard with no form interaction
+- **Fixed calendar UI**: Removed `align="start"` from calendar popovers in recurring transaction and future purchase forms to prevent jumping
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
