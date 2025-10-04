@@ -54,14 +54,14 @@ export default function GoalsPage() {
   if (settings?.tier === "basic") {
     return (
       <div className="font-sans bg-gray-50 min-h-screen">
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <main className="max-w-4xl mx-auto px-3 sm:px-4 lg:px-8 py-6 sm:py-12 lg:py-16">
           <Card className="bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200">
-            <CardContent className="p-12 text-center">
-              <div className="w-20 h-20 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Sparkles className="w-10 h-10 text-white" />
+            <CardContent className="p-4 sm:p-8 lg:p-12 text-center">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 lg:w-20 lg:h-20 bg-gradient-to-r from-purple-600 to-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6">
+                <Sparkles className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10 text-white" />
               </div>
-              <h2 className="text-3xl font-bold text-gray-900 mb-4">Общие цели доступны в Продвинутом тарифе</h2>
-              <p className="text-lg text-gray-600 mb-8 max-w-2xl mx-auto">
+              <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900 mb-3 sm:mb-4">Общие цели доступны в Продвинутом тарифе</h2>
+              <p className="text-sm sm:text-base lg:text-lg text-gray-600 mb-6 sm:mb-8 max-w-2xl mx-auto">
                 Функция совместного планирования целей с партнёром доступна только в Продвинутом тарифе. 
                 Переключитесь на Продвинутый тариф, чтобы создавать общие финансовые цели и достигать их вместе.
               </p>
@@ -89,15 +89,15 @@ export default function GoalsPage() {
     <div className="font-sans bg-gray-50 min-h-screen">
       {/* Header */}
       <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="w-12 h-12 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full flex items-center justify-center">
-                <Target className="w-6 h-6 text-white" />
+        <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-3 sm:py-4 lg:py-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0">
+            <div className="flex items-center gap-2 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full flex items-center justify-center">
+                <Target className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">Общие цели</h1>
-                <p className="text-gray-600 mt-1">Планируйте и достигайте финансовых целей вместе</p>
+                <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Общие цели</h1>
+                <p className="text-xs sm:text-sm lg:text-base text-gray-600 mt-1">Планируйте и достигайте финансовых целей вместе</p>
               </div>
             </div>
             <div className="flex items-center space-x-4">

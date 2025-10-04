@@ -102,9 +102,9 @@ export function PeriodSelector({
   };
 
   return (
-    <div className="flex items-center justify-between border-t pt-4">
+    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0 border-t pt-2 sm:pt-4">
       {/* Period Display */}
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1 sm:space-x-2">
         {periodType === 'today' && (
           <>
             <Button
@@ -112,10 +112,11 @@ export function PeriodSelector({
               size="sm"
               onClick={handlePrevDay}
               data-testid="button-prev-day"
+              className="h-8 sm:h-9 px-2"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
-            <span className="text-lg font-semibold min-w-[200px] text-center" data-testid="text-period-display">
+            <span className="text-sm sm:text-lg font-semibold min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
               {getPeriodDisplay()}
             </span>
             <Button
@@ -123,8 +124,9 @@ export function PeriodSelector({
               size="sm"
               onClick={handleNextDay}
               data-testid="button-next-day"
+              className="h-8 sm:h-9 px-2"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
           </>
         )}
@@ -135,10 +137,11 @@ export function PeriodSelector({
               size="sm"
               onClick={handlePrevMonth}
               data-testid="button-prev-month"
+              className="h-8 sm:h-9 px-2"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
-            <span className="text-lg font-semibold min-w-[200px] text-center" data-testid="text-period-display">
+            <span className="text-sm sm:text-lg font-semibold min-w-[140px] sm:min-w-[200px] text-center" data-testid="text-period-display">
               {getPeriodDisplay()}
             </span>
             <Button
@@ -146,25 +149,27 @@ export function PeriodSelector({
               size="sm"
               onClick={handleNextMonth}
               data-testid="button-next-month"
+              className="h-8 sm:h-9 px-2"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3 w-3 sm:h-4 sm:w-4" />
             </Button>
           </>
         )}
         {periodType !== 'month' && periodType !== 'today' && (
-          <span className="text-lg font-semibold" data-testid="text-period-display">
+          <span className="text-sm sm:text-lg font-semibold" data-testid="text-period-display">
             {getPeriodDisplay()}
           </span>
         )}
       </div>
 
       {/* Period Type Buttons */}
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto w-full sm:w-auto">
         <Button
           variant={periodType === 'today' ? 'default' : 'outline'}
           size="sm"
           onClick={() => setPeriodType('today')}
           data-testid="button-period-today"
+          className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm whitespace-nowrap"
         >
           Сегодня
         </Button>
@@ -173,6 +178,7 @@ export function PeriodSelector({
           size="sm"
           onClick={() => setPeriodType('month')}
           data-testid="button-period-month"
+          className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm whitespace-nowrap"
         >
           Месяц
         </Button>
@@ -181,6 +187,7 @@ export function PeriodSelector({
           size="sm"
           onClick={() => setPeriodType('all')}
           data-testid="button-period-all"
+          className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm whitespace-nowrap"
         >
           Всё время
         </Button>
@@ -192,9 +199,11 @@ export function PeriodSelector({
               variant={periodType === 'custom' ? 'default' : 'outline'}
               size="sm"
               data-testid="button-period-custom"
+              className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm whitespace-nowrap"
             >
-              <CalendarIcon className="h-4 w-4 mr-2" />
-              Выбрать период
+              <CalendarIcon className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Выбрать период</span>
+              <span className="sm:hidden">Период</span>
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[600px]" data-testid="dialog-custom-period">

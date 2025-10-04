@@ -86,14 +86,14 @@ export function DailySummaryCard({ income, expenses, period, partnerId, operatio
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-6">
         <Card className="border-green-200 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950 dark:to-green-900">
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between mb-4">
+          <CardContent className="p-3 sm:p-4 lg:p-6">
+            <div className="flex items-start justify-between mb-3 sm:mb-4">
               <div>
-                <p className="text-sm text-green-700 dark:text-green-300 font-medium mb-1">Доходы</p>
+                <p className="text-xs sm:text-sm text-green-700 dark:text-green-300 font-medium mb-1">Доходы</p>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold text-green-600 dark:text-green-400">
+                  <span className="text-2xl sm:text-3xl font-bold text-green-600 dark:text-green-400">
                     +${income.toLocaleString()}
                   </span>
                 </div>
@@ -101,24 +101,24 @@ export function DailySummaryCard({ income, expenses, period, partnerId, operatio
                   {operationCount} операций
                 </p>
               </div>
-              <div className="p-3 bg-green-200 dark:bg-green-800 rounded-full">
-                <TrendingUp className="w-6 h-6 text-green-700 dark:text-green-300" />
+              <div className="p-2 sm:p-3 bg-green-200 dark:bg-green-800 rounded-full">
+                <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-green-700 dark:text-green-300" />
               </div>
             </div>
             <Button
               onClick={() => handleAddTransaction("income")}
               size="sm"
-              className="w-full bg-green-600 hover:bg-green-700 text-white"
+              className="w-full bg-green-600 hover:bg-green-700 text-white h-8 sm:h-9"
               data-testid="button-add-income"
             >
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
               Доход
             </Button>
           </CardContent>
         </Card>
 
         <Card className="border-red-200 bg-gradient-to-br from-red-50 to-red-100 dark:from-red-950 dark:to-red-900">
-          <CardContent className="p-6">
+          <CardContent className="p-3 sm:p-4 lg:p-6">
             <div className="flex items-start justify-between mb-4">
               <div>
                 <p className="text-sm text-red-700 dark:text-red-300 font-medium mb-1">Расходы</p>

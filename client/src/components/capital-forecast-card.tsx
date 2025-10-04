@@ -43,21 +43,21 @@ export function CapitalForecastCard({ income, expenses, plannedPurchases = 0, cu
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3 sm:mb-6">
       <Card className={`border-2 ${isGrowing ? "border-green-300 bg-gradient-to-br from-green-50 to-white dark:from-green-950 dark:to-gray-900" : "border-red-300 bg-gradient-to-br from-red-50 to-white dark:from-red-950 dark:to-gray-900"}`}>
-        <CardContent className="p-6">
+        <CardContent className="p-3 sm:p-4 lg:p-6">
           <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className={`p-3 rounded-full ${isGrowing ? "bg-green-200 dark:bg-green-800" : "bg-red-200 dark:bg-red-800"}`}>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className={`p-2 sm:p-3 rounded-full ${isGrowing ? "bg-green-200 dark:bg-green-800" : "bg-red-200 dark:bg-red-800"}`}>
                 {isGrowing ? (
-                  <TrendingUp className="w-6 h-6 text-green-700 dark:text-green-300" />
+                  <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6 text-green-700 dark:text-green-300" />
                 ) : (
-                  <TrendingDown className="w-6 h-6 text-red-700 dark:text-red-300" />
+                  <TrendingDown className="w-5 h-5 sm:w-6 sm:h-6 text-red-700 dark:text-red-300" />
                 )}
               </div>
               <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">Прогноз динамики капитала</p>
-                <h3 className={`text-2xl font-bold ${isGrowing ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mb-1">Прогноз динамики капитала</p>
+                <h3 className={`text-lg sm:text-2xl font-bold ${isGrowing ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                   Капитал {isGrowing ? "растёт" : "падает"}
                 </h3>
               </div>

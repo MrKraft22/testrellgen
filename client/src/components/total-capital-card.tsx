@@ -40,15 +40,15 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
   };
 
   return (
-    <Card className="border-2 border-blue-300 bg-gradient-to-br from-blue-600 to-blue-700 text-white mb-6">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-white/20 rounded-full">
-              <WalletIcon className="w-6 h-6" />
+    <Card className="border-2 border-blue-300 bg-gradient-to-br from-blue-600 to-blue-700 text-white mb-3 sm:mb-6">
+      <CardContent className="p-3 sm:p-4 lg:p-6">
+        <div className="flex items-start justify-between mb-4 sm:mb-6">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-3 bg-white/20 rounded-full">
+              <WalletIcon className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <p className="text-sm text-blue-100 mb-1">Общий капитал</p>
+              <p className="text-xs sm:text-sm text-blue-100 mb-1">Общий капитал</p>
               <p className="text-xs text-blue-200">Сумма всех ваших кошельков в долларах США</p>
             </div>
           </div>
@@ -56,16 +56,16 @@ export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
             <Button
               variant="ghost"
               size="sm"
-              className="text-white/80 hover:text-white hover:bg-white/10"
+              className="text-white/80 hover:text-white hover:bg-white/10 h-8 w-8 sm:h-9 sm:w-9 p-0"
               data-testid="button-manage-wallets"
             >
-              <Settings className="w-5 h-5" />
+              <Settings className="w-4 h-4 sm:w-5 sm:h-5" />
             </Button>
           </Link>
         </div>
 
-        <div className="mb-6">
-          <h2 className="text-4xl font-bold mb-2">
+        <div className="mb-4 sm:mb-6">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-2">
             ${totalCapital.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h2>
           <p className="text-sm text-blue-100">

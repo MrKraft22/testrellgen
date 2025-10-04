@@ -346,7 +346,7 @@ export default function Dashboard() {
       <div className="font-sans bg-gray-50 min-h-screen">
         {/* Header */}
         <header className="bg-white border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-2 sm:py-4">
             {/* Period Filter */}
             <PeriodSelector
               periodType={periodType}
@@ -364,21 +364,21 @@ export default function Dashboard() {
         </header>
 
         {/* Main Content */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-3 sm:py-6 lg:py-8">
           
           {/* Basic Tier Welcome Message */}
           {hasNoPartners && (
-            <Card className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
-              <CardContent className="p-8 text-center">
-                <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Users className="w-8 h-8 text-white" />
+            <Card className="mb-4 sm:mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
+              <CardContent className="p-4 sm:p-6 lg:p-8 text-center">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-blue-600 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
+                  <Users className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
                 </div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в Базовый тариф!</h2>
-                <p className="text-gray-600 mb-4 max-w-2xl mx-auto">
+                <h2 className="text-lg sm:text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в Базовый тариф!</h2>
+                <p className="text-sm sm:text-base text-gray-600 mb-3 sm:mb-4 max-w-2xl mx-auto">
                   Начните отслеживать свои финансы в индивидуальном режиме. 
                   Используйте Telegram бот для учёта расходов, управляйте кошельками и анализируйте рост капитала.
                 </p>
-                <p className="text-sm text-gray-500">
+                <p className="text-xs sm:text-sm text-gray-500">
                   Для совместного планирования с партнёром переключитесь на Продвинутый тариф
                 </p>
               </CardContent>
@@ -470,15 +470,15 @@ export default function Dashboard() {
           
           {/* Секция "Планирование бюджета" */}
           {personalPartner && (
-            <Card className="mb-8">
-              <CardHeader>
-                <div className="flex items-center justify-between">
+            <Card className="mb-4 sm:mb-8">
+              <CardHeader className="p-3 sm:p-6">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-blue-600" />
+                    <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                      <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
                       Планирование бюджета
                     </CardTitle>
-                    <p className="text-sm text-gray-600 mt-1">
+                    <p className="text-xs sm:text-sm text-gray-600 mt-1">
                       Управляйте повторяющимися доходами, расходами и планируемыми покупками
                     </p>
                   </div>
@@ -488,10 +488,10 @@ export default function Dashboard() {
                       setRecurringDialogOpen(true);
                     }}
                     size="sm"
-                    className="bg-gradient-to-r from-blue-600 to-purple-600"
+                    className="bg-gradient-to-r from-blue-600 to-purple-600 w-full sm:w-auto"
                     data-testid="button-add-recurring"
                   >
-                    <Plus className="w-4 h-4 mr-2" />
+                    <Plus className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
                     Добавить
                   </Button>
                 </div>
@@ -581,8 +581,8 @@ export default function Dashboard() {
 
           {/* Календарь месяца */}
           {personalPartner && (
-            <Card className="mb-8">
-              <CardContent className="p-6">
+            <Card className="mb-4 sm:mb-8">
+              <CardContent className="p-2 sm:p-4 lg:p-6">
                 <CalendarGridView
                   partner={personalPartner}
                   transactions={calendarTransactions}
@@ -654,7 +654,7 @@ export default function Dashboard() {
     <div className="font-sans bg-gray-50 min-h-screen">
       {/* Header */}
       <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+        <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-2 sm:py-4">
           {/* Period Filter */}
           <PeriodSelector
             periodType={periodType}
@@ -672,35 +672,37 @@ export default function Dashboard() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-3 sm:py-6 lg:py-8">
         
         {/* Welcome Message for New Users */}
         {hasNoPartners && (
-          <Card className="mb-8 bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
-            <CardContent className="p-8 text-center">
-              <div className="w-16 h-16 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Users className="w-8 h-8 text-white" />
+          <Card className="mb-4 sm:mb-8 bg-gradient-to-r from-blue-50 to-pink-50 border-blue-200">
+            <CardContent className="p-4 sm:p-6 lg:p-8 text-center">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-r from-blue-600 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
+                <Users className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
               </div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в TogetherBudget!</h2>
-              <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
+              <h2 className="text-lg sm:text-2xl font-bold text-gray-900 mb-2">Добро пожаловать в TogetherBudget!</h2>
+              <p className="text-sm sm:text-base text-gray-600 mb-4 sm:mb-6 max-w-2xl mx-auto">
                 Создайте профили партнеров для начала совместного планирования бюджета. 
                 Вы сможете отслеживать доходы, расходы и планировать общие цели.
               </p>
-              <div className="flex justify-center space-x-4">
+              <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4">
                 <Button 
                   className="bg-gradient-to-r from-blue-600 to-blue-700"
                   onClick={() => handleCreatePartner("A")}
                   data-testid="create-partner-a"
+                  size="sm"
                 >
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Plus className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
                   Создать партнера A
                 </Button>
                 <Button 
                   className="bg-gradient-to-r from-pink-600 to-pink-700"
                   onClick={() => handleCreatePartner("B")}
                   data-testid="create-partner-b"
+                  size="sm"
                 >
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Plus className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
                   Создать партнера B
                 </Button>
               </div>
@@ -709,7 +711,7 @@ export default function Dashboard() {
         )}
 
         {/* Partners Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6 lg:gap-8 mb-4 sm:mb-8">
           {/* Partner A */}
           {partnerA ? (
             <Card>
