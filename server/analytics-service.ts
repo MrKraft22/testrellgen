@@ -42,6 +42,12 @@ interface CategoryBreakdown {
 }
 
 export class AnalyticsService {
+  private storage: typeof storage;
+  
+  constructor(storageInstance: typeof storage) {
+    this.storage = storageInstance;
+  }
+  
   async getMonthStats(partnerId: number, year: number, month: number): Promise<PeriodStats> {
     try {
       const startDate = new Date(year, month - 1, 1);
@@ -201,7 +207,7 @@ export class AnalyticsService {
     startDate: string,
     endDate: string
   ): Promise<DailyTransaction[]> {
-    return await storage.getDailyTransactions(partnerId, startDate, endDate);
+    return await this.storage.getDailyTransactions(partnerId, startDate, endDate);
   }
 
   private calculatePeriodStats(

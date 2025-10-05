@@ -6,6 +6,7 @@ import { logger } from './logger';
 import { parseExpenseMessage, detectCategory, ParsedExpense } from './telegram-parser';
 import { Currency, ExpenseCategory } from './telegram-config';
 import { OcrService } from './ocr-service';
+import { AnalyticsService } from './analytics-service';
 import fs from 'fs/promises';
 import OpenAI from 'openai';
 
@@ -52,9 +53,9 @@ async function startPolling() {
       // Ignore stopPolling errors if already stopped
     }
     
-    // Clear pending updates manually via deleteWebHook with drop_pending_updates  
+    // Clear pending updates manually via deleteWebHook
     try {
-      await bot.deleteWebHook({ drop_pending_updates: true });
+      await bot.deleteWebHook();
     } catch (e) {
       // Ignore webhook errors
     }
@@ -119,6 +120,9 @@ export function initializeTelegramBot() {
   
   // Инициализируем OCR сервис
   const ocrService = new OcrService();
+  
+  // Инициализируем Analytics сервис
+  const analyticsService = new AnalyticsService(storage);
   
   // Инициализируем OpenAI клиент для распознавания голоса
   const openai = new OpenAI({
@@ -514,6 +518,79 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     } catch (error) {
       logger.error('Error getting week stats', error instanceof Error ? error : new Error(String(error)));
       bot.sendMessage(chatId, '❌ Ошибка при получении статистики за неделю');
+    }
+  });
+
+  // Команда /month для подробной статистики за текущий месяц
+  bot.onText(/\/month/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const now = new Date();
+      const monthStats = await analyticsService.getMonthStats(partner.id, now.getFullYear(), now.getMonth() + 1);
+      
+      if (!monthStats) {
+        bot.sendMessage(chatId, '❌ Нет данных за текущий месяц');
+        return;
+      }
+      
+      const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 
+                          'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+      
+      const topCategories = monthStats.topCategories.slice(0, 5);
+      
+      let message = `📊 *Статистика за ${monthNames[now.getMonth()]} ${now.getFullYear()}*\n\n`;
+      
+      message += `💰 *Финансовый обзор:*\n`;
+      message += `• Расходы: $${monthStats.totalExpenses.toFixed(2)}\n`;
+      message += `• Доходы: $${monthStats.totalIncome.toFixed(2)}\n`;
+      message += `• Баланс: $${monthStats.balance.toFixed(2)}\n`;
+      message += `• Сбережения: $${(monthStats.totalIncome - monthStats.totalExpenses).toFixed(2)}\n\n`;
+      
+      message += `📊 *Транзакции:*\n`;
+      message += `• Всего: ${monthStats.transactionCount}\n`;
+      message += `• Средний расход в день: $${monthStats.avgDailyExpense.toFixed(2)}\n\n`;
+      
+      if (topCategories.length > 0) {
+        message += `🏆 *Топ категории расходов:*\n`;
+        topCategories.forEach((cat: { category: string; amount: number; percentage: number }, idx: number) => {
+          message += `${idx + 1}. ${cat.category}: $${cat.amount.toFixed(2)} (${cat.percentage.toFixed(1)}%)\n`;
+        });
+        message += '\n';
+      }
+      
+      if (monthStats.dayByDayExpenses.length > 0) {
+        const maxDay = monthStats.dayByDayExpenses.reduce((max, day) => day.amount > max.amount ? day : max);
+        const minDay = monthStats.dayByDayExpenses.filter(d => d.amount > 0).reduce((min, day) => day.amount < min.amount ? day : min, monthStats.dayByDayExpenses[0]);
+        
+        message += `📈 *Статистика по дням:*\n`;
+        message += `• Макс. расход в день: $${maxDay.amount.toFixed(2)} (${maxDay.date})\n`;
+        if (minDay && minDay.amount > 0) {
+          message += `• Мин. расход в день: $${minDay.amount.toFixed(2)} (${minDay.date})\n`;
+        }
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting month stats', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении статистики за месяц');
     }
   });
 
