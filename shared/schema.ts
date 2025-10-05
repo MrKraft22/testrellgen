@@ -489,6 +489,85 @@ export const calibrations = pgTable("calibrations", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// ====================== GAMIFICATION SECTION ======================
+// System for achievements, challenges, and activity streaks
+
+export const achievements = pgTable("achievements", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // Achievement details
+  type: varchar("type", { length: 50 }).notNull(), // first_transaction, 7_day_streak, savings_goal_100, budget_master, etc.
+  title: varchar("title", { length: 100 }).notNull(),
+  description: text("description").notNull(),
+  icon: varchar("icon", { length: 30 }).default("Trophy"),
+  
+  // Progress tracking
+  targetValue: integer("target_value").notNull(), // Target to unlock achievement
+  currentValue: integer("current_value").default(0), // Current progress
+  isUnlocked: boolean("is_unlocked").default(false),
+  unlockedAt: timestamp("unlocked_at"),
+  
+  // Metadata
+  category: varchar("category", { length: 30 }).notNull(), // transactions, savings, budgets, streaks
+  difficulty: varchar("difficulty", { length: 20 }).default("medium"), // easy, medium, hard, legendary
+  points: integer("points").default(10), // Reward points for gamification
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const challenges = pgTable("challenges", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // Challenge details
+  type: varchar("type", { length: 50 }).notNull(), // no_coffee_7_days, save_100_this_month, reduce_food_20_percent
+  title: varchar("title", { length: 100 }).notNull(),
+  description: text("description").notNull(),
+  icon: varchar("icon", { length: 30 }).default("Target"),
+  
+  // Challenge parameters
+  targetValue: decimal("target_value", { precision: 10, scale: 2 }).notNull(), // Target amount or count
+  currentValue: decimal("current_value", { precision: 10, scale: 2 }).default("0.00"),
+  category: varchar("category", { length: 50 }), // Category to track (optional)
+  
+  // Timeline
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  
+  // Status
+  status: varchar("status", { length: 20 }).default("active"), // active, completed, failed, cancelled
+  isCompleted: boolean("is_completed").default(false),
+  completedAt: timestamp("completed_at"),
+  
+  // Rewards
+  rewardPoints: integer("reward_points").default(50),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const activityStreaks = pgTable("activity_streaks", {
+  id: serial("id").primaryKey(),
+  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // Streak type
+  type: varchar("type", { length: 50 }).notNull(), // daily_logging, weekly_budgeting, monthly_review
+  
+  // Streak tracking
+  currentStreak: integer("current_streak").default(0), // Current consecutive days/weeks
+  longestStreak: integer("longest_streak").default(0), // All-time best streak
+  lastActivityDate: date("last_activity_date"), // Last day user was active
+  
+  // Metadata
+  totalActiveDays: integer("total_active_days").default(0), // Total count
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Planning Relations
 export const recurringTransactionsRelations = relations(recurringTransactions, ({ one }) => ({
   partner: one(partners, {
@@ -586,6 +665,28 @@ export const calibrationsRelations = relations(calibrations, ({ one }) => ({
   unaccountedTransaction: one(dailyTransactions, {
     fields: [calibrations.unaccountedTransactionId],
     references: [dailyTransactions.id],
+  }),
+}));
+
+// Gamification Relations
+export const achievementsRelations = relations(achievements, ({ one }) => ({
+  partner: one(partners, {
+    fields: [achievements.partnerId],
+    references: [partners.id],
+  }),
+}));
+
+export const challengesRelations = relations(challenges, ({ one }) => ({
+  partner: one(partners, {
+    fields: [challenges.partnerId],
+    references: [partners.id],
+  }),
+}));
+
+export const activityStreaksRelations = relations(activityStreaks, ({ one }) => ({
+  partner: one(partners, {
+    fields: [activityStreaks.partnerId],
+    references: [partners.id],
   }),
 }));
 
@@ -915,6 +1016,54 @@ export const insertCalibrationSchema = createInsertSchema(calibrations).omit({
   notes: z.string().optional(),
 });
 
+// Gamification Insert Schemas
+export const insertAchievementSchema = createInsertSchema(achievements).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  isUnlocked: true,
+  unlockedAt: true,
+  currentValue: true,
+}).extend({
+  type: z.string().min(1, "Тип достижения обязателен").max(50, "Максимум 50 символов"),
+  title: z.string().min(1, "Название достижения обязательно").max(100, "Максимум 100 символов"),
+  description: z.string().min(1, "Описание достижения обязательно"),
+  targetValue: z.number().min(1, "Целевое значение должно быть больше 0"),
+  category: z.enum(["transactions", "savings", "budgets", "streaks"], { message: "Выберите категорию" }),
+  difficulty: z.enum(["easy", "medium", "hard", "legendary"], { message: "Выберите сложность" }).default("medium"),
+  points: z.number().min(1, "Минимум 1 балл").max(1000, "Максимум 1000 баллов").default(10),
+});
+
+export const insertChallengeSchema = createInsertSchema(challenges).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  currentValue: true,
+  isCompleted: true,
+  completedAt: true,
+}).extend({
+  type: z.string().min(1, "Тип челленджа обязателен").max(50, "Максимум 50 символов"),
+  title: z.string().min(1, "Название челленджа обязательно").max(100, "Максимум 100 символов"),
+  description: z.string().min(1, "Описание челленджа обязательно"),
+  targetValue: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат целевого значения"),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
+  status: z.enum(["active", "completed", "failed", "cancelled"], { message: "Выберите статус" }).default("active"),
+  rewardPoints: z.number().min(1, "Минимум 1 балл").max(1000, "Максимум 1000 баллов").default(50),
+  category: z.string().max(50, "Максимум 50 символов").optional(),
+});
+
+export const insertActivityStreakSchema = createInsertSchema(activityStreaks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  type: z.enum(["daily_logging", "weekly_budgeting", "monthly_review"], { message: "Выберите тип стрика" }),
+  currentStreak: z.number().min(0, "Стрик не может быть отрицательным").default(0),
+  longestStreak: z.number().min(0, "Стрик не может быть отрицательным").default(0),
+  totalActiveDays: z.number().min(0, "Дни не могут быть отрицательными").default(0),
+});
+
 // Update schemas
 export const updateUserSchema = insertUserSchema.partial();
 export const updatePartnerSchema = insertPartnerSchema.partial();
@@ -941,6 +1090,11 @@ export const updateBudgetLimitSchema = insertBudgetLimitSchema.partial();
 // Wallets & Calibrations update schemas
 export const updateWalletSchema = insertWalletSchema.partial();
 export const updateCalibrationSchema = insertCalibrationSchema.partial();
+
+// Gamification update schemas
+export const updateAchievementSchema = insertAchievementSchema.partial();
+export const updateChallengeSchema = insertChallengeSchema.partial();
+export const updateActivityStreakSchema = insertActivityStreakSchema.partial();
 
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
@@ -1049,3 +1203,16 @@ export type CategoryWithRules = Category & {
 export type BudgetLimitWithCategory = BudgetLimit & {
   category: Category;
 };
+
+// Gamification types
+export type Achievement = typeof achievements.$inferSelect;
+export type InsertAchievement = z.infer<typeof insertAchievementSchema>;
+export type UpdateAchievement = z.infer<typeof updateAchievementSchema>;
+
+export type Challenge = typeof challenges.$inferSelect;
+export type InsertChallenge = z.infer<typeof insertChallengeSchema>;
+export type UpdateChallenge = z.infer<typeof updateChallengeSchema>;
+
+export type ActivityStreak = typeof activityStreaks.$inferSelect;
+export type InsertActivityStreak = z.infer<typeof insertActivityStreakSchema>;
+export type UpdateActivityStreak = z.infer<typeof updateActivityStreakSchema>;
