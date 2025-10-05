@@ -841,6 +841,189 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
   });
 
+  // Команда /achievements для просмотра достижений
+  bot.onText(/\/achievements/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const achievements = await storage.getAchievements(partner.id);
+      
+      if (achievements.length === 0) {
+        bot.sendMessage(chatId, '❌ Нет доступных достижений');
+        return;
+      }
+      
+      const unlocked = achievements.filter(a => a.isUnlocked);
+      const locked = achievements.filter(a => !a.isUnlocked);
+      
+      let message = `🏆 *Ваши достижения* (${unlocked.length}/${achievements.length})\n\n`;
+      
+      if (unlocked.length > 0) {
+        message += `✅ *Открыто:*\n`;
+        unlocked.forEach(a => {
+          message += `🏅 *${a.title}*\n`;
+          message += `   ${a.description}\n`;
+          message += `   Открыто: ${new Date(a.unlockedAt!).toLocaleDateString()}\n\n`;
+        });
+      }
+      
+      if (locked.length > 0) {
+        message += `🔒 *В процессе:*\n`;
+        locked.forEach(a => {
+          const progress = Math.min((a.currentValue / a.targetValue) * 100, 100).toFixed(0);
+          message += `⭐ *${a.title}*\n`;
+          message += `   ${a.description}\n`;
+          message += `   Прогресс: ${a.currentValue}/${a.targetValue} (${progress}%)\n\n`;
+        });
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting achievements', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении достижений');
+    }
+  });
+
+  // Команда /challenges для просмотра активных челленджей
+  bot.onText(/\/challenges/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const challenges = await storage.getChallenges(partner.id);
+      
+      if (challenges.length === 0) {
+        bot.sendMessage(chatId, '❌ Нет доступных челленджей');
+        return;
+      }
+      
+      const active = challenges.filter(c => c.status === 'active');
+      const completed = challenges.filter(c => c.status === 'completed');
+      const failed = challenges.filter(c => c.status === 'failed');
+      
+      let message = `🎯 *Ваши челленджи*\n\n`;
+      
+      if (active.length > 0) {
+        message += `⚡ *Активные:*\n`;
+        active.forEach(c => {
+          const progress = Math.min((parseFloat(c.currentValue) / parseFloat(c.targetValue)) * 100, 100).toFixed(0);
+          const daysLeft = Math.ceil((new Date(c.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+          message += `🔥 *${c.title}*\n`;
+          message += `   ${c.description}\n`;
+          message += `   Прогресс: ${c.currentValue}/${c.targetValue} (${progress}%)\n`;
+          message += `   Осталось: ${daysLeft} дней\n`;
+          message += `   Награда: ${c.reward}\n\n`;
+        });
+      }
+      
+      if (completed.length > 0) {
+        message += `✅ *Завершены:*\n`;
+        completed.slice(0, 3).forEach(c => {
+          message += `🏆 *${c.title}* - ${c.reward}\n`;
+        });
+        if (completed.length > 3) {
+          message += `   ...и еще ${completed.length - 3}\n`;
+        }
+        message += '\n';
+      }
+      
+      if (failed.length > 0) {
+        message += `❌ *Проваленные:* ${failed.length}\n`;
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting challenges', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении челленджей');
+    }
+  });
+
+  // Команда /streaks для просмотра текущих стриков
+  bot.onText(/\/streaks/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const streaks = await storage.getActivityStreaks(partner.id);
+      
+      if (streaks.length === 0) {
+        bot.sendMessage(chatId, '❌ Нет доступных стриков');
+        return;
+      }
+      
+      let message = `🔥 *Ваши стрики активности*\n\n`;
+      
+      streaks.forEach(streak => {
+        const icon = streak.type === 'daily_tracking' ? '📝' : 
+                     streak.type === 'budget_adherence' ? '💰' : 
+                     streak.type === 'goal_progress' ? '🎯' : '⭐';
+        
+        message += `${icon} *${streak.type.replace(/_/g, ' ')}*\n`;
+        message += `   Текущий стрик: ${streak.currentStreak || 0} дней 🔥\n`;
+        message += `   Лучший стрик: ${streak.longestStreak || 0} дней 🏆\n`;
+        message += `   Всего активных дней: ${streak.totalActiveDays || 0}\n`;
+        if (streak.lastActivityDate) {
+          message += `   Последняя активность: ${new Date(streak.lastActivityDate).toLocaleDateString()}\n`;
+        }
+        message += '\n';
+      });
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting streaks', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении стриков');
+    }
+  });
+
 
   // Обработчик текстовых сообщений (только для чистого текста, медиа обрабатываются отдельными обработчиками)
   bot.on('text', async (msg) => {
