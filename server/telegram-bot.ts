@@ -594,6 +594,77 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
   });
 
+  // Команда /year для подробной статистики за текущий год
+  bot.onText(/\/year/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const now = new Date();
+      const yearStats = await analyticsService.getYearStats(partner.id, now.getFullYear());
+      
+      if (!yearStats) {
+        bot.sendMessage(chatId, '❌ Нет данных за текущий год');
+        return;
+      }
+      
+      const topCategories = yearStats.topCategories.slice(0, 5);
+      
+      let message = `📊 *Статистика за ${now.getFullYear()} год*\n\n`;
+      
+      message += `💰 *Финансовый обзор:*\n`;
+      message += `• Расходы: $${yearStats.totalExpenses.toFixed(2)}\n`;
+      message += `• Доходы: $${yearStats.totalIncome.toFixed(2)}\n`;
+      message += `• Баланс: $${yearStats.balance.toFixed(2)}\n`;
+      message += `• Сбережения: $${(yearStats.totalIncome - yearStats.totalExpenses).toFixed(2)}\n\n`;
+      
+      message += `📊 *Транзакции:*\n`;
+      message += `• Всего: ${yearStats.transactionCount}\n`;
+      message += `• Средний расход в день: $${yearStats.avgDailyExpense.toFixed(2)}\n`;
+      message += `• Средний расход в месяц: $${(yearStats.totalExpenses / 12).toFixed(2)}\n\n`;
+      
+      if (topCategories.length > 0) {
+        message += `🏆 *Топ категории расходов за год:*\n`;
+        topCategories.forEach((cat: { category: string; amount: number; percentage: number }, idx: number) => {
+          message += `${idx + 1}. ${cat.category}: $${cat.amount.toFixed(2)} (${cat.percentage.toFixed(1)}%)\n`;
+        });
+        message += '\n';
+      }
+      
+      if (yearStats.dayByDayExpenses.length > 0) {
+        const maxDay = yearStats.dayByDayExpenses.reduce((max, day) => day.amount > max.amount ? day : max);
+        const minDay = yearStats.dayByDayExpenses.filter(d => d.amount > 0).reduce((min, day) => day.amount < min.amount ? day : min, yearStats.dayByDayExpenses[0]);
+        
+        message += `📈 *Статистика по дням:*\n`;
+        message += `• Макс. расход в день: $${maxDay.amount.toFixed(2)} (${maxDay.date})\n`;
+        if (minDay && minDay.amount > 0) {
+          message += `• Мин. расход в день: $${minDay.amount.toFixed(2)} (${minDay.date})\n`;
+        }
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting year stats', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении статистики за год');
+    }
+  });
+
 
   // Обработчик текстовых сообщений (только для чистого текста, медиа обрабатываются отдельными обработчиками)
   bot.on('text', async (msg) => {
