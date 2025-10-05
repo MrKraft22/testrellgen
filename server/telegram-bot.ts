@@ -895,10 +895,11 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       if (locked.length > 0) {
         message += `🔒 *В процессе:*\n`;
         locked.forEach(a => {
-          const progress = Math.min((a.currentValue / a.targetValue) * 100, 100).toFixed(0);
+          const currentVal = a.currentValue || 0;
+          const progress = Math.min((currentVal / a.targetValue) * 100, 100).toFixed(0);
           message += `⭐ *${a.title}*\n`;
           message += `   ${a.description}\n`;
-          message += `   Прогресс: ${a.currentValue}/${a.targetValue} (${progress}%)\n\n`;
+          message += `   Прогресс: ${currentVal}/${a.targetValue} (${progress}%)\n\n`;
         });
       }
       
@@ -947,20 +948,21 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       if (active.length > 0) {
         message += `⚡ *Активные:*\n`;
         active.forEach(c => {
-          const progress = Math.min((parseFloat(c.currentValue) / parseFloat(c.targetValue)) * 100, 100).toFixed(0);
+          const currentVal = c.currentValue || '0';
+          const progress = Math.min((parseFloat(currentVal) / parseFloat(c.targetValue)) * 100, 100).toFixed(0);
           const daysLeft = Math.ceil((new Date(c.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
           message += `🔥 *${c.title}*\n`;
           message += `   ${c.description}\n`;
-          message += `   Прогресс: ${c.currentValue}/${c.targetValue} (${progress}%)\n`;
+          message += `   Прогресс: ${currentVal}/${c.targetValue} (${progress}%)\n`;
           message += `   Осталось: ${daysLeft} дней\n`;
-          message += `   Награда: ${c.reward}\n\n`;
+          message += `   Награда: ${c.rewardPoints || 0} очков\n\n`;
         });
       }
       
       if (completed.length > 0) {
         message += `✅ *Завершены:*\n`;
         completed.slice(0, 3).forEach(c => {
-          message += `🏆 *${c.title}* - ${c.reward}\n`;
+          message += `🏆 *${c.title}* - ${c.rewardPoints || 0} очков\n`;
         });
         if (completed.length > 3) {
           message += `   ...и еще ${completed.length - 3}\n`;
@@ -1030,6 +1032,133 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     } catch (error) {
       logger.error('Error getting streaks', error instanceof Error ? error : new Error(String(error)));
       bot.sendMessage(chatId, '❌ Ошибка при получении стриков');
+    }
+  });
+
+  // Команда /budgets для просмотра всех бюджетных лимитов
+  bot.onText(/\/budgets/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const budgets = await storage.getBudgetLimits(partner.id);
+      
+      if (budgets.length === 0) {
+        bot.sendMessage(chatId, `💰 *Бюджетные лимиты*\n\nУ вас пока нет установленных лимитов.\n\nИспользуйте /budget <категория> <лимит> для создания.\n\n*Пример:*\n/budget Продукты 500`, { parse_mode: 'Markdown' });
+        return;
+      }
+      
+      let message = `💰 *Ваши бюджетные лимиты*\n\n`;
+      
+      budgets.forEach(budget => {
+        const spent = parseFloat(budget.currentSpent || '0');
+        const limit = parseFloat(budget.monthlyLimit);
+        const percentage = limit > 0 ? (spent / limit) * 100 : 0;
+        
+        let statusIcon = '✅';
+        if (percentage >= 100) statusIcon = '🔴';
+        else if (percentage >= 80) statusIcon = '⚠️';
+        else if (percentage >= 50) statusIcon = '🟡';
+        
+        message += `${statusIcon} *${budget.category.name}*\n`;
+        message += `   Лимит: $${limit.toFixed(2)} / месяц\n`;
+        message += `   Потрачено: $${spent.toFixed(2)} (${percentage.toFixed(0)}%)\n`;
+        message += `   Осталось: $${(limit - spent).toFixed(2)}\n\n`;
+      });
+      
+      message += `\n💡 Используйте /budget <категория> <лимит> для изменения`;
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting budgets', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении бюджетов');
+    }
+  });
+
+  // Команда /budget для установки лимита по категории
+  bot.onText(/\/budget\s+(.+)\s+(\d+\.?\d*)/, async (msg, match) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId || !match) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    const categoryName = match[1].trim();
+    const limit = parseFloat(match[2]);
+    
+    if (limit <= 0) {
+      bot.sendMessage(chatId, '❌ Лимит должен быть больше нуля');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const allCategories = await storage.getCategories();
+      const category = allCategories.find((c: any) => c.name.toLowerCase() === categoryName.toLowerCase());
+      
+      if (!category) {
+        bot.sendMessage(chatId, `❌ Категория "${categoryName}" не найдена.\n\nИспользуйте существующие категории из веб-приложения.`);
+        return;
+      }
+      
+      const existingBudgets = await storage.getBudgetLimits(partner.id);
+      const existingBudget = existingBudgets.find(b => b.categoryId === category.id);
+      
+      if (existingBudget) {
+        await storage.updateBudgetLimit(existingBudget.id, {
+          monthlyLimit: limit.toString()
+        });
+        
+        bot.sendMessage(chatId, `✅ Лимит для категории *${category.name}* обновлён!\n\n💰 Новый лимит: $${limit.toFixed(2)} / месяц`, { parse_mode: 'Markdown' });
+      } else {
+        const couple = await storage.getCoupleByPartnerId(partner.id);
+        
+        await storage.createBudgetLimit({
+          partnerId: partner.id,
+          coupleId: couple?.id || null,
+          categoryId: category.id,
+          monthlyLimit: limit.toString(),
+          period: 'monthly',
+          warningThreshold: 80,
+          alertThreshold: 100,
+          enableTelegramNotifications: true,
+          enableEmailNotifications: false,
+          isActive: true
+        });
+        
+        bot.sendMessage(chatId, `✅ Лимит для категории *${category.name}* создан!\n\n💰 Лимит: $${limit.toFixed(2)} / месяц\n⚠️ Уведомления: 80% и 100%`, { parse_mode: 'Markdown' });
+      }
+      
+    } catch (error) {
+      logger.error('Error setting budget', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при установке лимита');
     }
   });
 
