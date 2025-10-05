@@ -665,6 +665,182 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
   });
 
+  // Команда /compare для сравнения текущего месяца с прошлым
+  bot.onText(/\/compare/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const now = new Date();
+      const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+      const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      
+      const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
+      const previousMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
+      
+      const comparison = await analyticsService.comparePeriods(partner.id, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd);
+      
+      const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 
+                          'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+      
+      const currentMonth = monthNames[now.getMonth()];
+      const previousMonth = monthNames[(now.getMonth() - 1 + 12) % 12];
+      
+      let message = `📊 *Сравнение: ${currentMonth} vs ${previousMonth}*\n\n`;
+      
+      message += `💸 *Расходы:*\n`;
+      message += `• Текущий: $${comparison.current.totalExpenses.toFixed(2)}\n`;
+      message += `• Прошлый: $${comparison.previous.totalExpenses.toFixed(2)}\n`;
+      message += `• Изменение: ${comparison.changes.expensesChange > 0 ? '+' : ''}$${comparison.changes.expensesChange.toFixed(2)} (${comparison.changes.expensesChangePercent > 0 ? '+' : ''}${comparison.changes.expensesChangePercent.toFixed(1)}%)\n\n`;
+      
+      message += `💰 *Доходы:*\n`;
+      message += `• Текущий: $${comparison.current.totalIncome.toFixed(2)}\n`;
+      message += `• Прошлый: $${comparison.previous.totalIncome.toFixed(2)}\n`;
+      message += `• Изменение: ${comparison.changes.incomeChange > 0 ? '+' : ''}$${comparison.changes.incomeChange.toFixed(2)} (${comparison.changes.incomeChangePercent > 0 ? '+' : ''}${comparison.changes.incomeChangePercent.toFixed(1)}%)\n\n`;
+      
+      message += `📈 *Баланс:*\n`;
+      message += `• Текущий: $${comparison.current.balance.toFixed(2)}\n`;
+      message += `• Прошлый: $${comparison.previous.balance.toFixed(2)}\n`;
+      message += `• Изменение: ${comparison.changes.balanceChange > 0 ? '+' : ''}$${comparison.changes.balanceChange.toFixed(2)}\n`;
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error comparing periods', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при сравнении периодов');
+    }
+  });
+
+  // Команда /trends для анализа трендов расходов
+  bot.onText(/\/trends/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const trends = await analyticsService.getTrends(partner.id, 3);
+      
+      let message = `📈 *Анализ трендов расходов (последние 3 месяца)*\n\n`;
+      
+      if (trends.monthlyTrend.length > 0) {
+        message += `📊 *Помесячные расходы:*\n`;
+        trends.monthlyTrend.forEach(month => {
+          const trendIcon = month.trend === 'up' ? '📈' : month.trend === 'down' ? '📉' : '➡️';
+          message += `• ${month.month}: $${month.totalExpenses.toFixed(2)} ${trendIcon}\n`;
+        });
+        message += '\n';
+      }
+      
+      const velocityIcon = trends.spendingVelocity === 'increasing' ? '⚠️ Увеличивается' : 
+                           trends.spendingVelocity === 'decreasing' ? '✅ Снижается' : 
+                           '➡️ Стабильная';
+      message += `⚡ *Динамика расходов:* ${velocityIcon}\n\n`;
+      
+      if (trends.weekdayPattern.length > 0) {
+        message += `📅 *Средние расходы по дням недели:*\n`;
+        const sortedDays = trends.weekdayPattern.sort((a, b) => b.avgExpense - a.avgExpense).slice(0, 3);
+        sortedDays.forEach((day, idx) => {
+          message += `${idx + 1}. ${day.day}: $${day.avgExpense.toFixed(2)}\n`;
+        });
+        message += '\n';
+      }
+      
+      if (trends.topSpendingDays.length > 0) {
+        message += `💰 *Самые затратные дни:*\n`;
+        trends.topSpendingDays.slice(0, 3).forEach((day, idx) => {
+          message += `${idx + 1}. ${day.date}: $${day.amount.toFixed(2)}\n   ${day.description}\n`;
+        });
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting trends', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении трендов');
+    }
+  });
+
+  // Команда /categories для детального анализа категорий
+  bot.onText(/\/categories/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      
+      const categories = await analyticsService.getCategoryBreakdown(partner.id, monthStart, monthEnd);
+      
+      const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 
+                          'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+      
+      let message = `📊 *Анализ категорий за ${monthNames[now.getMonth()]}*\n\n`;
+      
+      if (categories.length === 0) {
+        message += 'Нет данных о расходах за текущий месяц.';
+      } else {
+        categories.forEach((cat, idx) => {
+          const trendIcon = cat.trend === 'up' ? '📈' : cat.trend === 'down' ? '📉' : '➡️';
+          message += `*${idx + 1}. ${cat.category}* ${trendIcon}\n`;
+          message += `• Всего: $${cat.amount.toFixed(2)} (${cat.percentage.toFixed(1)}%)\n`;
+          message += `• Транзакций: ${cat.transactionCount}\n`;
+          message += `• Средний чек: $${cat.avgTransactionAmount.toFixed(2)}\n\n`;
+        });
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error getting category breakdown', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при получении анализа категорий');
+    }
+  });
+
 
   // Обработчик текстовых сообщений (только для чистого текста, медиа обрабатываются отдельными обработчиками)
   bot.on('text', async (msg) => {
