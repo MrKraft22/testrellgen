@@ -7,6 +7,8 @@ import { parseExpenseMessage, detectCategory, ParsedExpense } from './telegram-p
 import { Currency, ExpenseCategory } from './telegram-config';
 import { OcrService } from './ocr-service';
 import { AnalyticsService } from './analytics-service';
+import { AIService } from './ai-service';
+import { GamificationService } from './gamification-service';
 import fs from 'fs/promises';
 import OpenAI from 'openai';
 import { db } from './db';
@@ -116,6 +118,98 @@ function scheduleRestart() {
   }, RESTART_DELAY);
 }
 
+// Вспомогательная функция для проверки бюджетных лимитов и отправки уведомлений
+async function checkBudgetLimitsAndNotify(
+  chatId: number,
+  partnerId: number,
+  category: string | null,
+  transactionAmount: number
+) {
+  if (!category) return; // Нет категории - нечего проверять
+  
+  try {
+    const budgets = await storage.getBudgetLimits(partnerId);
+    const budget = budgets.find(b => b.category.name === category);
+    
+    if (!budget || !budget.isActive || !budget.enableTelegramNotifications) return;
+    
+    // Получаем все транзакции за текущий месяц для расчета spent
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+    
+    const transactions = await storage.getDailyTransactions(partnerId, monthStart, monthEnd);
+    const categoryTransactions = transactions.filter(t => 
+      t.type === 'expense' && t.category === category
+    );
+    
+    const totalSpent = categoryTransactions.reduce((sum, t) => sum + parseFloat(t.amount), 0);
+    const limit = parseFloat(budget.monthlyLimit);
+    const percentage = (totalSpent / limit) * 100;
+    
+    // Всегда обновляем currentSpent и percentageUsed
+    const now_ts = new Date();
+    const updateData: any = {
+      currentSpent: totalSpent.toString(),
+      percentageUsed: percentage.toFixed(2)
+    };
+    
+    const lastWarning = budget.lastWarningAt ? new Date(budget.lastWarningAt) : null;
+    const lastAlert = budget.lastAlertAt ? new Date(budget.lastAlertAt) : null;
+    
+    const alertThreshold = budget.alertThreshold || 100;
+    const warningThreshold = budget.warningThreshold || 80;
+    
+    // Проверяем 100% порог
+    if (percentage >= alertThreshold) {
+      // Отправляем уведомление только если не отправляли в этом месяце
+      const shouldNotify = !lastAlert || 
+        lastAlert.getMonth() !== now_ts.getMonth() ||
+        lastAlert.getFullYear() !== now_ts.getFullYear();
+        
+      if (shouldNotify) {
+        const message = `🔴 *ПРЕВЫШЕН БЮДЖЕТ!*\n\n` +
+          `Категория: *${category}*\n` +
+          `Лимит: $${limit.toFixed(2)}\n` +
+          `Потрачено: $${totalSpent.toFixed(2)} (${percentage.toFixed(0)}%)\n` +
+          `Превышение: $${(totalSpent - limit).toFixed(2)}\n\n` +
+          `⚠️ Рекомендуем сократить расходы в этой категории!`;
+        
+        await bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+        updateData.lastAlertAt = now_ts;
+      }
+    }
+    // Проверяем 80% порог
+    else if (percentage >= warningThreshold) {
+      // Отправляем предупреждение только если не отправляли в этом месяце
+      const shouldNotify = !lastWarning || 
+        lastWarning.getMonth() !== now_ts.getMonth() ||
+        lastWarning.getFullYear() !== now_ts.getFullYear();
+        
+      if (shouldNotify) {
+        const remaining = limit - totalSpent;
+        const message = `⚠️ *Предупреждение о бюджете*\n\n` +
+          `Категория: *${category}*\n` +
+          `Лимит: $${limit.toFixed(2)}\n` +
+          `Потрачено: $${totalSpent.toFixed(2)} (${percentage.toFixed(0)}%)\n` +
+          `Осталось: $${remaining.toFixed(2)}\n\n` +
+          `💡 Вы приближаетесь к лимиту!`;
+        
+        await bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+        updateData.lastWarningAt = now_ts;
+      }
+    }
+    
+    // Обновляем лимит одним запросом
+    await db.update(budgetLimits)
+      .set(updateData)
+      .where(eq(budgetLimits.id, budget.id));
+    
+  } catch (error) {
+    logger.error('Error checking budget limits', error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
 // Инициализация бота
 export function initializeTelegramBot() {
   logger.info('Telegram bot initialized');
@@ -126,102 +220,16 @@ export function initializeTelegramBot() {
   // Инициализируем Analytics сервис
   const analyticsService = new AnalyticsService(storage);
   
+  // Инициализируем AI сервис для анализа и предсказаний
+  const aiService = new AIService();
+  
+  // Инициализируем Gamification сервис
+  const gamificationService = new GamificationService(storage);
+  
   // Инициализируем OpenAI клиент для распознавания голоса
   const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY
   });
-
-  // Вспомогательная функция для проверки бюджетных лимитов и отправки уведомлений
-  async function checkBudgetLimitsAndNotify(
-    chatId: number,
-    partnerId: number,
-    category: string | null,
-    transactionAmount: number
-  ) {
-    if (!category) return; // Нет категории - нечего проверять
-    
-    try {
-      const budgets = await storage.getBudgetLimits(partnerId);
-      const budget = budgets.find(b => b.category.name === category);
-      
-      if (!budget || !budget.isActive || !budget.enableTelegramNotifications) return;
-      
-      // Получаем все транзакции за текущий месяц для расчета spent
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-      
-      const transactions = await storage.getDailyTransactions(partnerId, monthStart, monthEnd);
-      const categoryTransactions = transactions.filter(t => 
-        t.type === 'expense' && t.category === category
-      );
-      
-      const totalSpent = categoryTransactions.reduce((sum, t) => sum + parseFloat(t.amount), 0);
-      const limit = parseFloat(budget.monthlyLimit);
-      const percentage = (totalSpent / limit) * 100;
-      
-      // Всегда обновляем currentSpent и percentageUsed
-      const now_ts = new Date();
-      const updateData: any = {
-        currentSpent: totalSpent.toString(),
-        percentageUsed: percentage.toFixed(2)
-      };
-      
-      const lastWarning = budget.lastWarningAt ? new Date(budget.lastWarningAt) : null;
-      const lastAlert = budget.lastAlertAt ? new Date(budget.lastAlertAt) : null;
-      
-      const alertThreshold = budget.alertThreshold || 100;
-      const warningThreshold = budget.warningThreshold || 80;
-      
-      // Проверяем 100% порог
-      if (percentage >= alertThreshold) {
-        // Отправляем уведомление только если не отправляли в этом месяце
-        const shouldNotify = !lastAlert || 
-          lastAlert.getMonth() !== now_ts.getMonth() ||
-          lastAlert.getFullYear() !== now_ts.getFullYear();
-          
-        if (shouldNotify) {
-          const message = `🔴 *ПРЕВЫШЕН БЮДЖЕТ!*\n\n` +
-            `Категория: *${category}*\n` +
-            `Лимит: $${limit.toFixed(2)}\n` +
-            `Потрачено: $${totalSpent.toFixed(2)} (${percentage.toFixed(0)}%)\n` +
-            `Превышение: $${(totalSpent - limit).toFixed(2)}\n\n` +
-            `⚠️ Рекомендуем сократить расходы в этой категории!`;
-          
-          await bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
-          updateData.lastAlertAt = now_ts;
-        }
-      }
-      // Проверяем 80% порог
-      else if (percentage >= warningThreshold) {
-        // Отправляем предупреждение только если не отправляли в этом месяце
-        const shouldNotify = !lastWarning || 
-          lastWarning.getMonth() !== now_ts.getMonth() ||
-          lastWarning.getFullYear() !== now_ts.getFullYear();
-          
-        if (shouldNotify) {
-          const remaining = limit - totalSpent;
-          const message = `⚠️ *Предупреждение о бюджете*\n\n` +
-            `Категория: *${category}*\n` +
-            `Лимит: $${limit.toFixed(2)}\n` +
-            `Потрачено: $${totalSpent.toFixed(2)} (${percentage.toFixed(0)}%)\n` +
-            `Осталось: $${remaining.toFixed(2)}\n\n` +
-            `💡 Вы приближаетесь к лимиту!`;
-          
-          await bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
-          updateData.lastWarningAt = now_ts;
-        }
-      }
-      
-      // Обновляем лимит одним запросом
-      await db.update(budgetLimits)
-        .set(updateData)
-        .where(eq(budgetLimits.id, budget.id));
-      
-    } catch (error) {
-      logger.error('Error checking budget limits', error instanceof Error ? error : new Error(String(error)));
-    }
-  }
   
   // Загружаем существующие связи пользователей с Telegram
   loadExistingTelegramUsers();
@@ -436,6 +444,14 @@ export function initializeTelegramBot() {
 /compare - сравнение текущего и прошлого месяца
 /trends - анализ трендов расходов
 /categories - детальный анализ по категориям
+
+🤖 *AI Анализ:*
+/analyze - умный анализ ваших финансов
+/predict - предсказание и советы по расходам
+
+💰 *Бюджеты:*
+/budget <категория> <лимит> - установить лимит
+/budgets - просмотр всех бюджетных лимитов
 
 🏆 *Геймификация:*
 /achievements - ваши достижения и прогресс
@@ -1129,6 +1145,135 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
   });
 
+  // Команда /analyze для AI-анализа расходов
+  bot.onText(/\/analyze/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      // Отправляем сообщение о начале анализа
+      bot.sendMessage(chatId, '🤖 Анализирую ваши финансы...');
+      
+      // Получаем данные для анализа
+      const now = new Date();
+      const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 3, 1).toISOString().split('T')[0];
+      const today = now.toISOString().split('T')[0];
+      
+      const transactions = await storage.getDailyTransactions(partner.id, threeMonthsAgo, today);
+      const goals = await storage.getGoals(partner.coupleId || 0);
+      
+      // Вызываем AI анализ
+      const analysis = await aiService.analyzeFinancialData([partner], goals, transactions, appUserId);
+      
+      // Форматируем и отправляем результат
+      let message = `🤖 *AI Анализ ваших финансов*\n\n`;
+      
+      if (analysis.insights.length > 0) {
+        message += `💡 *Основные выводы:*\n`;
+        analysis.insights.forEach((insight, idx) => {
+          message += `${idx + 1}. ${insight}\n`;
+        });
+        message += '\n';
+      }
+      
+      if (analysis.recommendations.length > 0) {
+        message += `📋 *Рекомендации:*\n`;
+        analysis.recommendations.forEach((rec, idx) => {
+          message += `${idx + 1}. ${rec}\n`;
+        });
+        message += '\n';
+      }
+      
+      if (analysis.expenseOptimization.length > 0) {
+        message += `💰 *Оптимизация расходов:*\n`;
+        analysis.expenseOptimization.forEach(opt => {
+          const savings = opt.potentialSavings;
+          message += `• *${opt.category}*: $${opt.currentAmount} → $${opt.recommendedAmount}\n`;
+          message += `  Экономия: $${savings.toFixed(2)}/мес\n`;
+          message += `  ${opt.reasoning}\n\n`;
+        });
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error in AI analysis', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при выполнении AI-анализа. Попробуйте позже.');
+    }
+  });
+
+  // Команда /predict для AI-предсказания расходов
+  bot.onText(/\/predict/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    const appUserId = telegramUserMap.get(telegramUserId);
+    
+    if (!appUserId) {
+      bot.sendMessage(chatId, '❌ Сначала авторизуйтесь: /auth <токен>');
+      return;
+    }
+    
+    try {
+      const partner = await storage.getPartnerByUserId(appUserId);
+      if (!partner) {
+        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
+        return;
+      }
+      
+      // Отправляем сообщение о начале предсказания
+      bot.sendMessage(chatId, '🔮 Предсказываю ваши расходы...');
+      
+      // Получаем последние транзакции
+      const now = new Date();
+      const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 6, 1).toISOString().split('T')[0];
+      const today = now.toISOString().split('T')[0];
+      
+      const transactions = await storage.getDailyTransactions(partner.id, sixMonthsAgo, today);
+      
+      if (transactions.length < 10) {
+        bot.sendMessage(chatId, '❌ Недостаточно данных для предсказания. Добавьте больше транзакций.');
+        return;
+      }
+      
+      // Генерируем умные советы на основе паттернов
+      const tips = await aiService.generateSmartTips(transactions, appUserId);
+      
+      let message = `🔮 *AI Предсказания и Советы*\n\n`;
+      message += `На основе анализа ${transactions.length} транзакций за последние 6 месяцев:\n\n`;
+      
+      if (tips.length > 0) {
+        message += `💡 *Рекомендации:*\n`;
+        tips.forEach((tip, idx) => {
+          message += `${idx + 1}. ${tip}\n\n`;
+        });
+      }
+      
+      bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      
+    } catch (error) {
+      logger.error('Error in AI prediction', error instanceof Error ? error : new Error(String(error)));
+      bot.sendMessage(chatId, '❌ Ошибка при выполнении предсказания. Попробуйте позже.');
+    }
+  });
+
   // Команда /budgets для просмотра всех бюджетных лимитов
   bot.onText(/\/budgets/, async (msg) => {
     const chatId = msg.chat.id;
@@ -1816,6 +1961,13 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
     await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category, usdAmount);
+    
+    // Проверяем и обновляем достижения
+    const updatedAchievements = await gamificationService.checkAndUpdateAchievements(partner.id);
+    if (updatedAchievements.length > 0) {
+      const achievement = updatedAchievements[0];
+      bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
+    }
 
     // Имя партнера
     const partnerName = partner.name;
@@ -1954,6 +2106,13 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
     await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category, usdAmount);
+    
+    // Проверяем и обновляем достижения
+    const updatedAchievements = await gamificationService.checkAndUpdateAchievements(partner.id);
+    if (updatedAchievements.length > 0) {
+      const achievement = updatedAchievements[0];
+      bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
+    }
 
     // Имя партнера
     const partnerName = partner.name;

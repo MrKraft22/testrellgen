@@ -6,6 +6,33 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### 2025-10-05: Enhanced Telegram Bot with Budget Management, AI Analysis & Gamification
+- **Budget Management System**: Full budget limit management via Telegram commands
+  - `/budget <category> <limit>`: Set monthly spending limits per category
+  - `/budgets`: View all budget limits with current spending and percentages
+  - Automatic 80%/100% threshold notifications with month-based deduplication
+  - Real-time currentSpent and percentageUsed tracking via direct database updates
+  - Telegram notification toggles per budget limit
+- **AI-Powered Analysis**: Integrated Anthropic Claude for intelligent financial insights
+  - `/analyze`: Comprehensive AI analysis with insights, recommendations, and expense optimization suggestions
+  - `/predict`: AI-powered spending predictions and personalized money-saving tips
+  - Uses last 3-6 months of transaction history for deep pattern analysis
+  - Redacted sensitive data before AI processing for privacy
+- **Auto-Achievement System**: Gamification integrated into transaction flow
+  - Automatic achievement checking after every expense creation
+  - Real-time Telegram notifications when achievements are unlocked
+  - Integration with GamificationService for progress tracking
+- **Updated Bot Commands**: Enhanced /help with all new features
+  - Analytics suite: /stats, /week, /month, /year, /compare, /trends, /categories
+  - AI Analysis: /analyze, /predict
+  - Budget Management: /budget, /budgets
+  - Gamification: /achievements, /challenges, /streaks
+- **Technical Implementation**:
+  - Created checkBudgetLimitsAndNotify helper with proper month-based notification logic
+  - All amounts normalized to USD at storage level (transactions and budgets)
+  - Direct db.update() for budget tracking fields to maintain state accuracy
+  - Non-blocking achievement checks to maintain transaction performance
+
 ### 2025-10-04: Comprehensive Mobile Optimization for Telegram WebApp
 - **Complete mobile adaptation**: All pages and components optimized for mobile Telegram WebApp experience
 - **Responsive design pattern**: Applied consistent mobile-first approach with Tailwind breakpoints (sm:, lg:)
