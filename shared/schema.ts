@@ -1092,8 +1092,16 @@ export const updateWalletSchema = insertWalletSchema.partial();
 export const updateCalibrationSchema = insertCalibrationSchema.partial();
 
 // Gamification update schemas
-export const updateAchievementSchema = insertAchievementSchema.partial();
-export const updateChallengeSchema = insertChallengeSchema.partial();
+export const updateAchievementSchema = insertAchievementSchema.partial().extend({
+  currentValue: z.number().optional(),
+  isUnlocked: z.boolean().optional(),
+  unlockedAt: z.string().nullable().optional(),
+});
+export const updateChallengeSchema = insertChallengeSchema.partial().extend({
+  currentValue: z.string().optional(),
+  isCompleted: z.boolean().optional(),
+  completedAt: z.string().nullable().optional(),
+});
 export const updateActivityStreakSchema = insertActivityStreakSchema.partial();
 
 // Onboarding schema for API validation

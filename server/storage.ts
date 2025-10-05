@@ -79,6 +79,18 @@ import {
   type PurchaseNotification,
   type InsertPurchaseNotification,
   type UpdatePurchaseNotification,
+  achievements,
+  challenges,
+  activityStreaks,
+  type Achievement,
+  type InsertAchievement,
+  type UpdateAchievement,
+  type Challenge,
+  type InsertChallenge,
+  type UpdateChallenge,
+  type ActivityStreak,
+  type InsertActivityStreak,
+  type UpdateActivityStreak,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -280,6 +292,27 @@ export interface IStorage {
   getCalibration(id: number): Promise<Calibration | undefined>;
   createCalibration(data: InsertCalibration): Promise<Calibration>;
   getSystemCategory(name: string): Promise<Category | undefined>;
+  
+  // Gamification operations - Achievements
+  getAchievements(partnerId: number): Promise<Achievement[]>;
+  getAchievement(id: number): Promise<Achievement | undefined>;
+  createAchievement(achievement: InsertAchievement): Promise<Achievement>;
+  updateAchievement(id: number, achievement: UpdateAchievement): Promise<Achievement>;
+  deleteAchievement(id: number): Promise<void>;
+  
+  // Gamification operations - Challenges
+  getChallenges(partnerId: number): Promise<Challenge[]>;
+  getChallenge(id: number): Promise<Challenge | undefined>;
+  createChallenge(challenge: InsertChallenge): Promise<Challenge>;
+  updateChallenge(id: number, challenge: UpdateChallenge): Promise<Challenge>;
+  deleteChallenge(id: number): Promise<void>;
+  
+  // Gamification operations - Activity Streaks
+  getActivityStreaks(partnerId: number): Promise<ActivityStreak[]>;
+  getActivityStreak(id: number): Promise<ActivityStreak | undefined>;
+  createActivityStreak(streak: InsertActivityStreak): Promise<ActivityStreak>;
+  updateActivityStreak(id: number, streak: UpdateActivityStreak): Promise<ActivityStreak>;
+  deleteActivityStreak(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2024,6 +2057,145 @@ export class DatabaseStorage implements IStorage {
     // Fallback: treat unknown currencies as USD (1:1)
     console.warn(`⚠️ Unknown currency ${currency}, treating as USD`);
     return amount;
+  }
+
+  // ====================== GAMIFICATION OPERATIONS ======================
+  // Achievements
+  async getAchievements(partnerId: number): Promise<Achievement[]> {
+    return await db
+      .select()
+      .from(achievements)
+      .where(eq(achievements.partnerId, partnerId))
+      .orderBy(desc(achievements.createdAt));
+  }
+
+  async getAchievement(id: number): Promise<Achievement | undefined> {
+    const [achievement] = await db
+      .select()
+      .from(achievements)
+      .where(eq(achievements.id, id));
+    return achievement || undefined;
+  }
+
+  async createAchievement(achievement: InsertAchievement): Promise<Achievement> {
+    const [created] = await db
+      .insert(achievements)
+      .values(achievement)
+      .returning();
+    return created;
+  }
+
+  async updateAchievement(id: number, achievement: UpdateAchievement): Promise<Achievement> {
+    const updateData: any = {
+      ...achievement,
+      updatedAt: new Date(),
+    };
+    
+    if (achievement.unlockedAt) {
+      updateData.unlockedAt = new Date(achievement.unlockedAt);
+    }
+    
+    const [updated] = await db
+      .update(achievements)
+      .set(updateData)
+      .where(eq(achievements.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAchievement(id: number): Promise<void> {
+    await db.delete(achievements).where(eq(achievements.id, id));
+  }
+
+  // Challenges
+  async getChallenges(partnerId: number): Promise<Challenge[]> {
+    return await db
+      .select()
+      .from(challenges)
+      .where(eq(challenges.partnerId, partnerId))
+      .orderBy(desc(challenges.createdAt));
+  }
+
+  async getChallenge(id: number): Promise<Challenge | undefined> {
+    const [challenge] = await db
+      .select()
+      .from(challenges)
+      .where(eq(challenges.id, id));
+    return challenge || undefined;
+  }
+
+  async createChallenge(challenge: InsertChallenge): Promise<Challenge> {
+    const [created] = await db
+      .insert(challenges)
+      .values(challenge)
+      .returning();
+    return created;
+  }
+
+  async updateChallenge(id: number, challenge: UpdateChallenge): Promise<Challenge> {
+    const updateData: any = {
+      ...challenge,
+      updatedAt: new Date(),
+    };
+    
+    if (challenge.completedAt) {
+      updateData.completedAt = new Date(challenge.completedAt);
+    }
+    
+    const [updated] = await db
+      .update(challenges)
+      .set(updateData)
+      .where(eq(challenges.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteChallenge(id: number): Promise<void> {
+    await db.delete(challenges).where(eq(challenges.id, id));
+  }
+
+  // Activity Streaks
+  async getActivityStreaks(partnerId: number): Promise<ActivityStreak[]> {
+    return await db
+      .select()
+      .from(activityStreaks)
+      .where(eq(activityStreaks.partnerId, partnerId))
+      .orderBy(desc(activityStreaks.createdAt));
+  }
+
+  async getActivityStreak(id: number): Promise<ActivityStreak | undefined> {
+    const [streak] = await db
+      .select()
+      .from(activityStreaks)
+      .where(eq(activityStreaks.id, id));
+    return streak || undefined;
+  }
+
+  async createActivityStreak(streak: InsertActivityStreak): Promise<ActivityStreak> {
+    const [created] = await db
+      .insert(activityStreaks)
+      .values({
+        ...streak,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return created;
+  }
+
+  async updateActivityStreak(id: number, streak: UpdateActivityStreak): Promise<ActivityStreak> {
+    const [updated] = await db
+      .update(activityStreaks)
+      .set({
+        ...streak,
+        updatedAt: new Date(),
+      })
+      .where(eq(activityStreaks.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteActivityStreak(id: number): Promise<void> {
+    await db.delete(activityStreaks).where(eq(activityStreaks.id, id));
   }
 }
 
