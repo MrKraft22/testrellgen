@@ -406,15 +406,17 @@ async function requireTransactionAccess(req: Request, res: Response, next: NextF
       throw createError("Transaction not found", 404, "TRANSACTION_NOT_FOUND");
     }
     
-    // Получаем партнера транзакции
-    const partner = await storage.getPartner(transaction.partnerId);
-    if (!partner) {
-      throw createError("Associated partner not found", 404, "TRANSACTION_PARTNER_NOT_FOUND");
+    // Check transaction belongs to current user via userId
+    if (transaction.userId && transaction.userId !== req.session.userId) {
+      throw createError("Access denied to this transaction", 403, "TRANSACTION_ACCESS_DENIED");
     }
     
-    // Проверяем что партнер принадлежит текущему пользователю
-    if (partner.userId !== req.session.userId) {
-      throw createError("Access denied to this transaction", 403, "TRANSACTION_ACCESS_DENIED");
+    // Legacy check for transactions with partnerId
+    if (transaction.partnerId) {
+      const partner = await storage.getPartner(transaction.partnerId);
+      if (partner && partner.userId !== req.session.userId) {
+        throw createError("Access denied to this transaction", 403, "TRANSACTION_ACCESS_DENIED");
+      }
     }
     
     (req as any).transaction = transaction;
@@ -859,19 +861,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const randomPassword = crypto.randomBytes(32).toString('hex');
       const hashedPassword = await bcrypt.hash(randomPassword, 12);
       
-      // Create user with telegramId
+      // Create user with telegramId and default financial values
       const telegramEmail = `telegram_${telegramUser.id}@telegram.user`;
-      user = await storage.createUser({
-        email: telegramEmail,
-        passwordHash: hashedPassword,
-        telegramId: String(telegramUser.id),
-      });
-
-      // Create partner profile with Telegram name
       const displayName = [telegramUser.first_name, telegramUser.last_name]
         .filter(Boolean)
         .join(' ') || `User ${telegramUser.id}`;
       
+      user = await storage.createUser({
+        email: telegramEmail,
+        passwordHash: hashedPassword,
+        telegramId: String(telegramUser.id),
+        name: displayName,
+        activeIncome: '0',
+        passiveIncome: '0',
+        investmentReturns: '0',
+        basicExpenses: '0',
+        personalExpenses: '0',
+        investments: '0',
+      });
+
+      // Create partner profile for backward compatibility
       partner = await storage.createPartner({
         userId: user.id,
         name: displayName,
@@ -1590,7 +1599,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Statistics routes for enhanced analytics
   app.get("/api/partners/:partnerId/statistics", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const partnerId = parseInt(req.params.partnerId);
       const period = (req.query.period as 'week' | 'month' | 'quarter' | 'year') || 'month';
       
       // Validate period parameter
@@ -1598,7 +1606,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid period. Must be one of: week, month, quarter, year" });
       }
       
-      const statistics = await storage.getPartnerStatistics(partnerId, period);
+      // Use current user's ID from session (user-centric architecture)
+      const statistics = await storage.getUserStatistics(req.session.userId!, period);
       res.json(statistics);
     } catch (error) {
       logger.error("Error fetching partner statistics", error instanceof Error ? error : new Error(String(error)));
@@ -1608,7 +1617,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/partners/:partnerId/analytics", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const partnerId = parseInt(req.params.partnerId);
       const { startDate, endDate } = req.query;
       
       // Validate required parameters
@@ -1622,7 +1630,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Dates must be in YYYY-MM-DD format" });
       }
       
-      const analytics = await storage.getPartnerAnalytics(partnerId, startDate as string, endDate as string);
+      // Use current user's ID from session (user-centric architecture)
+      const analytics = await storage.getUserAnalytics(req.session.userId!, startDate as string, endDate as string);
       res.json(analytics);
     } catch (error) {
       logger.error("Error fetching partner analytics", error instanceof Error ? error : new Error(String(error)));
@@ -1633,10 +1642,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get initial capital (sum of all wallets) for a partner
   app.get("/api/partners/:partnerId/initial-capital", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const partnerId = parseInt(req.params.partnerId);
-      
-      // Get all wallets for the partner
-      const wallets = await storage.getWallets(partnerId);
+      // Use current user's ID from session (user-centric architecture)
+      const wallets = await storage.getWallets(req.session.userId!);
       
       // Import currency conversion functions
       const { convertRubToUsd, convertIdrToUsd } = await import('./currency-service');
@@ -2346,7 +2353,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
       }
 
-      const transactions = await storage.getRecurringTransactions(userPartner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const transactions = await storage.getRecurringTransactions(req.session.userId!);
 
       logger.audit({
         eventType: 'PLANNING_TRANSACTIONS_ACCESSED',
@@ -2517,7 +2525,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
       }
 
-      const forecasts = await storage.getBudgetForecasts(userPartner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const forecasts = await storage.getBudgetForecasts(req.session.userId!);
 
       logger.audit({
         eventType: 'PLANNING_FORECASTS_ACCESSED',
@@ -2609,7 +2618,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
       }
 
-      const plans = await storage.getSavingsPlans(userPartner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const plans = await storage.getSavingsPlans(req.session.userId!);
 
       logger.audit({
         eventType: 'PLANNING_SAVINGS_ACCESSED',
@@ -2701,7 +2711,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("User has no partner - cannot access planning", 403, "NO_PARTNER_ACCESS");
       }
 
-      const purchases = await storage.getFuturePurchases(userPartner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const purchases = await storage.getFuturePurchases(req.session.userId!);
 
       logger.audit({
         eventType: 'PLANNING_PURCHASES_ACCESSED',
@@ -2871,7 +2882,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw createError("User has no partner - cannot access budget limits", 403, "NO_PARTNER_ACCESS");
       }
 
-      const budgetLimits = await storage.getBudgetLimits(userPartner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const budgetLimits = await storage.getBudgetLimits(req.session.userId!);
 
       logger.audit({
         eventType: 'BUDGET_LIMITS_VIEWED',
@@ -3242,7 +3254,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (couple) {
         // Partner is in a couple - get couple's data
-        partnersData = await storage.getPartnersByCouple(couple.id);
+        partnersData = await storage.getUsersByCouple(couple.id);
         goalsData = await storage.getGoalsByCouple(couple.id);
         transactionsData = await storage.getTransactionsByCouple(couple.id, 50);
       } else {
@@ -3413,7 +3425,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Couple required for goal analysis" });
       }
 
-      const partnersData = await storage.getPartnersByCouple(couple.id);
+      const partnersData = await storage.getUsersByCouple(couple.id);
 
       // Import AI service dynamically
       const { aiService } = await import('./ai-service.js');
@@ -3477,7 +3489,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
     }
 
-    const categories = await storage.getCategories(partner.id);
+    // Use current user's ID from session (user-centric architecture)
+    const categories = await storage.getCategories(req.session.userId!);
     
     // Security: Audit categories access
     logger.audit({
@@ -3811,7 +3824,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       wallets = await storage.getWalletsByCouple(couple.id);
     } else {
       // Just get this partner's wallets
-      wallets = await storage.getWallets(partner.id);
+      // Use current user's ID from session (user-centric architecture)
+      wallets = await storage.getWallets(req.session.userId!);
     }
     
     // Security: Audit wallets access
@@ -3853,6 +3867,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     const wallet = await storage.createWallet({
       ...validatedWallet,
+      userId: user.id,
       partnerId: partner.id,
       coupleId: couple?.id ?? null,
     });
@@ -3988,7 +4003,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       throw createError("Профиль партнера не найден", 404, "PARTNER_NOT_FOUND");
     }
 
-    const calibrations = await storage.getCalibrations(partner.id);
+    // Use current user's ID from session (user-centric architecture)
+    const calibrations = await storage.getCalibrations(req.session.userId!);
 
     // Security: Audit calibrations access
     logger.audit({
@@ -4046,7 +4062,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     
     if (walletId && wallet) {
       // Get the last calibration for this wallet
-      const lastCalibrations = await storage.getCalibrations(partner.id);
+      // Use current user's ID from session (user-centric architecture)
+      const lastCalibrations = await storage.getCalibrations(req.session.userId!);
       const lastCalibration = lastCalibrations.find(c => c.walletId === walletId);
       
       // Starting balance is either last calibration's actual balance or wallet's current balance
