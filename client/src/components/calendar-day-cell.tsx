@@ -67,7 +67,6 @@ export default function CalendarDayCell({
   
   const day = formatDay(date);
   const weekday = getDayOfWeek(date);
-  const hasTransactions = transactions.length > 0;
 
   return (
     <Card 
@@ -106,58 +105,32 @@ export default function CalendarDayCell({
         </div>
 
         {/* Средняя часть - суммы */}
-        <div className="flex-1 flex flex-col justify-center space-y-1">
-          {hasTransactions ? (
-            <>
-              {/* Реальные доходы */}
-              {totalIncome > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-green-600 dark:text-green-400">+{formatAmount(totalIncome)}</span>
-                  <span className="text-green-500 text-xs">$</span>
-                </div>
-              )}
-              
-              {/* Реальные расходы */}
-              {totalExpense > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-red-600 dark:text-red-400">-{formatAmount(totalExpense)}</span>
-                  <span className="text-red-500 text-xs">$</span>
-                </div>
-              )}
-
-              {/* Планируемые доходы */}
-              {plannedIncome > 0 && (
-                <div className="flex items-center justify-between text-sm opacity-60">
-                  <span className="text-purple-600 dark:text-purple-400">+{formatAmount(plannedIncome)}</span>
-                  <span className="text-purple-500 text-xs">$ план</span>
-                </div>
-              )}
-              
-              {/* Планируемые расходы */}
-              {plannedExpense > 0 && (
-                <div className="flex items-center justify-between text-sm opacity-60">
-                  <span className="text-purple-600 dark:text-purple-400">-{formatAmount(plannedExpense)}</span>
-                  <span className="text-purple-500 text-xs">$ план</span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center text-sm text-gray-400 dark:text-gray-600">
-              Нет операций
-            </div>
-          )}
+        <div className="flex-1 flex flex-col justify-center space-y-0.5">
+          {/* Доходы - всегда показываем */}
+          <div className="flex items-center justify-between">
+            <span className={`text-xs ${totalIncome > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-600'}`}>
+              +{formatAmount(totalIncome)}
+            </span>
+            <span className={`text-[10px] ${totalIncome > 0 ? 'text-green-500' : 'text-gray-400'}`}>$</span>
+          </div>
+          
+          {/* Расходы - всегда показываем */}
+          <div className="flex items-center justify-between">
+            <span className={`text-xs ${totalExpense > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-400 dark:text-gray-600'}`}>
+              -{formatAmount(totalExpense)}
+            </span>
+            <span className={`text-[10px] ${totalExpense > 0 ? 'text-red-500' : 'text-gray-400'}`}>$</span>
+          </div>
         </div>
 
         {/* Нижняя часть - итоговый баланс */}
         <div className="flex items-center justify-between">
-          {hasTransactions ? (
+          {balance !== 0 ? (
             <div className={`
-              text-sm font-semibold px-2 py-1 rounded-full
+              text-xs font-semibold px-2 py-0.5 rounded-full
               ${balance > 0 
                 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
-                : balance < 0 
-                ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}
+                : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}
             `}>
               {balance > 0 ? '+' : ''}${formatAmount(Math.abs(balance))}
             </div>
@@ -168,8 +141,8 @@ export default function CalendarDayCell({
           ) : null}
           
           {/* Индикатор количества транзакций */}
-          {hasTransactions && (
-            <div className="text-sm text-gray-500 dark:text-gray-400">
+          {transactions.length > 0 && (
+            <div className="text-xs text-gray-500 dark:text-gray-400">
               {transactions.length}
             </div>
           )}
