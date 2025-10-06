@@ -6,7 +6,7 @@ import WalletManagement from "@/components/wallet-management";
 import type { Partner } from "@shared/schema";
 
 export default function WalletsPage() {
-  const { data: partners = [], isLoading } = useQuery<Partner[]>({
+  const { data: partners = [], isLoading, error } = useQuery<Partner[]>({
     queryKey: ["/api/partners"],
   });
 
@@ -20,6 +20,30 @@ export default function WalletsPage() {
           </div>
           <div className="space-y-4">
             <div className="h-64 bg-gray-200 dark:bg-gray-700 rounded-lg animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Handle authentication error - redirect to login
+  if (error) {
+    console.error('Failed to load partners:', error);
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-pink-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <div className="container mx-auto px-4 py-8">
+          <div className="text-center py-12">
+            <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4">
+              Требуется авторизация
+            </h1>
+            <p className="text-gray-600 dark:text-gray-400 mb-6">
+              Пожалуйста, войдите в систему для управления кошельками
+            </p>
+            <Link href="/login">
+              <Button data-testid="button-go-to-login">
+                Войти в систему
+              </Button>
+            </Link>
           </div>
         </div>
       </div>
