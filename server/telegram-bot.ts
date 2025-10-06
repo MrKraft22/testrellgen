@@ -7,8 +7,8 @@ import { parseExpenseMessage, detectCategory, ParsedExpense } from './telegram-p
 import { Currency, ExpenseCategory } from './telegram-config';
 import { OcrService } from './ocr-service';
 import { AnalyticsService } from './analytics-service';
-import { AIService } from './ai-service';
-import { GamificationService } from './gamification-service';
+import { aiService } from './ai-service';
+import { gamificationService } from './gamification-service';
 import fs from 'fs/promises';
 import OpenAI from 'openai';
 import { db } from './db';
@@ -219,12 +219,6 @@ export function initializeTelegramBot() {
   
   // Инициализируем Analytics сервис
   const analyticsService = new AnalyticsService(storage);
-  
-  // Инициализируем AI сервис для анализа и предсказаний
-  const aiService = new AIService();
-  
-  // Инициализируем Gamification сервис
-  const gamificationService = new GamificationService(storage);
   
   // Инициализируем OpenAI клиент для распознавания голоса
   const openai = new OpenAI({
@@ -1175,7 +1169,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       const today = now.toISOString().split('T')[0];
       
       const transactions = await storage.getDailyTransactions(partner.id, threeMonthsAgo, today);
-      const goals = await storage.getGoals(partner.coupleId || 0);
+      const goals = await storage.getGoals();
       
       // Вызываем AI анализ
       const analysis = await aiService.analyzeFinancialData([partner], goals, transactions, appUserId);
@@ -1960,10 +1954,10 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     const transaction = await storage.createDailyTransaction(validatedData);
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
-    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category, usdAmount);
+    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category || null, usdAmount);
     
     // Проверяем и обновляем достижения
-    const updatedAchievements = await gamificationService.checkAndUpdateAchievements(partner.id);
+    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(partner.id);
     if (updatedAchievements.length > 0) {
       const achievement = updatedAchievements[0];
       bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
@@ -2105,10 +2099,10 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
     const transaction = await storage.createDailyTransaction(validatedData);
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
-    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category, usdAmount);
+    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category || null, usdAmount);
     
     // Проверяем и обновляем достижения
-    const updatedAchievements = await gamificationService.checkAndUpdateAchievements(partner.id);
+    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(partner.id);
     if (updatedAchievements.length > 0) {
       const achievement = updatedAchievements[0];
       bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
