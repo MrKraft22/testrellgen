@@ -25,6 +25,7 @@ interface TransactionFormData {
   date: string;
   type: "income" | "expense";
   amount: string;
+  currency: "USD" | "RUB" | "IDR";
   description: string;
   category?: string;
 }
@@ -148,6 +149,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     date: new Date().toISOString().split('T')[0],
     type: "income",
     amount: "",
+    currency: "USD",
     description: "",
     category: "",
   });
@@ -171,6 +173,11 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   // Загружаем Future Purchases для отображения в календаре
   const { data: futurePurchases = [] } = useQuery<any[]>({
     queryKey: ['/api/planning/future-purchases'],
+  });
+
+  // Загружаем настройки пользователя для получения preferredCurrency
+  const { data: userSettings } = useQuery<any>({
+    queryKey: ['/api/settings'],
   });
 
   // Генерируем планируемые транзакции из recurring для отображения в календаре
@@ -197,6 +204,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
         date: data.date,
         type: data.type,
         amount: parseFloat(data.amount),
+        originalCurrency: data.currency,
         description: data.description,
         category: data.category || null,
       });
@@ -230,6 +238,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
         date: data.date,
         type: data.type,
         amount: parseFloat(data.amount),
+        originalCurrency: data.currency,
         description: data.description,
         category: data.category || null,
       });
@@ -334,6 +343,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
       date: new Date().toISOString().split('T')[0],
       type: "income",
       amount: "",
+      currency: userSettings?.preferredCurrency || "USD",
       description: "",
       category: "",
     });
@@ -345,6 +355,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
       date,
       type,
       amount: "",
+      currency: userSettings?.preferredCurrency || "USD",
       description: "",
       category: "",
     });
@@ -357,6 +368,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
       date: transaction.date,
       type: transaction.type as "income" | "expense",
       amount: transaction.amount || "",
+      currency: "USD", // Транзакции хранятся в USD
       description: transaction.description,
       category: transaction.category || "",
     });
@@ -374,6 +386,24 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
 
   const handleRejectTransaction = (transactionId: number) => {
     rejectTransactionMutation.mutate(transactionId);
+  };
+
+  // Обработчик изменения валюты с сохранением в настройках
+  const handleCurrencyChange = async (currency: "USD" | "RUB" | "IDR") => {
+    setFormData({ ...formData, currency });
+    
+    // Сохраняем preferredCurrency в настройках пользователя
+    try {
+      await apiRequest("PUT", "/api/settings", {
+        preferredCurrency: currency,
+      });
+      // Инвалидируем кеш настроек чтобы подтянуть новое значение
+      queryClient.invalidateQueries({ 
+        queryKey: ['/api/settings'] 
+      });
+    } catch (error) {
+      console.error("Failed to save currency preference:", error);
+    }
   };
 
   const handleMonthChange = (month: string) => {
@@ -507,6 +537,19 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
                 required
                 data-testid="input-transaction-amount"
               />
+            </div>
+            <div>
+              <Label htmlFor="currency">Валюта</Label>
+              <Select value={formData.currency} onValueChange={handleCurrencyChange}>
+                <SelectTrigger data-testid="select-transaction-currency" className="h-11 sm:h-12">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="USD">💵 USD - Доллары</SelectItem>
+                  <SelectItem value="RUB">₽ RUB - Рубли</SelectItem>
+                  <SelectItem value="IDR">💴 IDR - Рупии</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label htmlFor="description">Описание</Label>

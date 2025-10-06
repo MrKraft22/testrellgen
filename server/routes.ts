@@ -9,6 +9,7 @@ import { insertUserSchema, updateUserSchema, insertPartnerSchema, updatePartnerS
 import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 import { notificationService } from "./notification-service";
 import { ocrService } from "./ocr-service";
+import * as currencyService from "./currency-service";
 import multer from "multer";
 
 // Типы для стандартизированных ошибок
@@ -1523,10 +1524,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/partners/:partnerId/transactions", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
       const partnerId = parseInt(req.params.partnerId);
-      const validatedData = insertDailyTransactionSchema.parse({
-        ...req.body,
-        partnerId,
-      });
+      
+      // Обработка конвертации валюты если originalCurrency не USD
+      let transactionData = { ...req.body, partnerId };
+      const originalCurrency = req.body.originalCurrency || "USD";
+      
+      if (originalCurrency !== "USD") {
+        const originalAmount = parseFloat(req.body.amount);
+        let convertedAmount: number;
+        
+        if (originalCurrency === "RUB") {
+          convertedAmount = await currencyService.convertRubToUsd(originalAmount);
+        } else if (originalCurrency === "IDR") {
+          convertedAmount = await currencyService.convertIdrToUsd(originalAmount);
+        } else {
+          throw new Error(`Unsupported currency: ${originalCurrency}`);
+        }
+        
+        // Вычисляем курс обмена как отношение originalAmount к convertedAmount
+        const exchangeRate = originalAmount / convertedAmount;
+        
+        transactionData = {
+          ...transactionData,
+          amount: convertedAmount,
+          originalAmount: originalAmount.toString(),
+          originalCurrency,
+          exchangeRate: exchangeRate.toString(),
+        };
+      }
+      
+      const validatedData = insertDailyTransactionSchema.parse(transactionData);
       const transaction = await storage.createDailyTransaction(validatedData);
 
       // Check budget limits for expenses (negative amounts)
@@ -2148,6 +2175,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           partnerId: userPartner.id,
           coupleId: userCouple?.id || null,
           tier: "basic",
+          preferredCurrency: "USD",
           hideIncomeFromPartner: false,
           showOnlyExpensesToPartner: false,
           enableTelegramNotifications: true,
@@ -2229,6 +2257,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           partnerId: userPartner.id,
           coupleId: userCouple?.id || null,
           tier: settingsData.tier ?? "basic",
+          preferredCurrency: settingsData.preferredCurrency ?? "USD",
           hideIncomeFromPartner: settingsData.hideIncomeFromPartner ?? false,
           showOnlyExpensesToPartner: settingsData.showOnlyExpensesToPartner ?? false,
           enableTelegramNotifications: settingsData.enableTelegramNotifications ?? true,
