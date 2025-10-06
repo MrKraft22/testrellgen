@@ -113,6 +113,8 @@ export const userSettings = pgTable("user_settings", {
   enableEmailNotifications: boolean("enable_email_notifications").default(true),
   // Tier preferences
   tier: varchar("tier", { length: 20 }).notNull().default("basic"), // 'basic' or 'advanced'
+  // Currency preference
+  preferredCurrency: varchar("preferred_currency", { length: 3 }).notNull().default("USD"), // 'USD', 'RUB', 'IDR'
   // Audit fields
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -816,6 +818,7 @@ export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
   updatedAt: true,
 }).extend({
   tier: z.enum(["basic", "advanced"], { message: "Выберите тариф: basic или advanced" }).default("basic"),
+  preferredCurrency: z.enum(["USD", "RUB", "IDR"], { message: "Выберите валюту" }).default("USD"),
 });
 
 // Smart Categories insert schemas
