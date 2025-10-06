@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CalendarDayCell from "./calendar-day-cell";
 import type { DailyTransaction, Partner } from "@shared/schema";
 
@@ -90,6 +91,36 @@ const groupTransactionsByDate = (transactions: DailyTransaction[]) => {
   }, {} as Record<string, DailyTransaction[]>);
 };
 
+// Функция для получения дат недели (ПН-ВС) по дате
+const getWeekDates = (dateString: string) => {
+  const date = new Date(dateString);
+  const dayOfWeek = date.getDay();
+  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  
+  const monday = new Date(date);
+  monday.setDate(date.getDate() + mondayOffset);
+  
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const current = new Date(monday);
+    current.setDate(monday.getDate() + i);
+    dates.push(current.toISOString().split('T')[0]);
+  }
+  return dates;
+};
+
+// Функция для форматирования диапазона недели
+const formatWeekRange = (dates: string[]) => {
+  if (dates.length === 0) return '';
+  const firstDate = new Date(dates[0]);
+  const lastDate = new Date(dates[dates.length - 1]);
+  
+  const firstMonth = firstDate.toLocaleDateString('ru-RU', { month: 'short', day: 'numeric' });
+  const lastMonth = lastDate.toLocaleDateString('ru-RU', { month: 'short', day: 'numeric', year: 'numeric' });
+  
+  return `${firstMonth} - ${lastMonth}`;
+};
+
 export default function CalendarGridView({
   partner,
   transactions,
@@ -98,8 +129,12 @@ export default function CalendarGridView({
   onDayClick,
   onAddTransaction
 }: CalendarGridViewProps) {
+  const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  
   const calendarDates = getCalendarDates(selectedMonth);
   const weeks = groupDatesByWeeks(calendarDates);
+  const weekDates = getWeekDates(selectedDate);
   const groupedTransactions = groupTransactionsByDate(transactions);
   
   // Функции для навигации по месяцам
@@ -122,32 +157,63 @@ export default function CalendarGridView({
     const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
     onMonthChange(currentMonth);
   };
+  
+  // Функции для навигации по неделям
+  const goToPrevWeek = () => {
+    const current = new Date(selectedDate);
+    current.setDate(current.getDate() - 7);
+    setSelectedDate(current.toISOString().split('T')[0]);
+  };
+
+  const goToNextWeek = () => {
+    const current = new Date(selectedDate);
+    current.setDate(current.getDate() + 7);
+    setSelectedDate(current.toISOString().split('T')[0]);
+  };
+
+  const goToCurrentWeek = () => {
+    setSelectedDate(new Date().toISOString().split('T')[0]);
+  };
 
   // Названия дней недели
   const weekDays = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
 
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6" data-testid="calendar-grid-view">
+    <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-3 sm:p-4 lg:p-6" data-testid="calendar-grid-view">
+      {/* Переключатель режимов */}
+      <div className="flex items-center justify-between mb-4">
+        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as 'month' | 'week')} className="w-auto">
+          <TabsList className="h-9 sm:h-10">
+            <TabsTrigger value="month" className="text-xs sm:text-sm" data-testid="tab-month-view">
+              Месяц
+            </TabsTrigger>
+            <TabsTrigger value="week" className="text-xs sm:text-sm" data-testid="tab-week-view">
+              Неделя
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+      
       {/* Заголовок с навигацией */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-4">
-          <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100">
-            {formatMonthName(selectedMonth)}
+      <div className="flex items-center justify-between mb-4 sm:mb-6">
+        <div className="flex items-center gap-2 sm:gap-4">
+          <h3 className="text-base sm:text-xl font-bold text-gray-900 dark:text-gray-100">
+            {viewMode === 'month' ? formatMonthName(selectedMonth) : formatWeekRange(weekDates)}
           </h3>
           <div className="flex items-center gap-1">
             <Button
               variant="outline"
               size="sm"
-              onClick={goToPrevMonth}
-              data-testid="button-prev-month-calendar"
+              onClick={viewMode === 'month' ? goToPrevMonth : goToPrevWeek}
+              data-testid="button-prev-period-calendar"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <Button
               variant="outline"
               size="sm"
-              onClick={goToNextMonth}
-              data-testid="button-next-month-calendar"
+              onClick={viewMode === 'month' ? goToNextMonth : goToNextWeek}
+              data-testid="button-next-period-calendar"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -157,8 +223,9 @@ export default function CalendarGridView({
         <Button
           variant="outline"
           size="sm"
-          onClick={goToCurrentMonth}
-          data-testid="button-current-month-calendar"
+          onClick={viewMode === 'month' ? goToCurrentMonth : goToCurrentWeek}
+          data-testid="button-current-period-calendar"
+          className="text-xs sm:text-sm"
         >
           Сегодня
         </Button>
@@ -172,7 +239,7 @@ export default function CalendarGridView({
             <div 
               key={day} 
               className={`
-                text-center text-sm font-medium py-2 text-gray-600 dark:text-gray-400
+                text-center text-xs sm:text-sm font-medium py-1 sm:py-2 text-gray-600 dark:text-gray-400
                 ${index >= 5 ? 'text-orange-600 dark:text-orange-400' : ''}
               `}
             >
@@ -181,26 +248,47 @@ export default function CalendarGridView({
           ))}
         </div>
 
-        {/* Недели */}
-        <div className="space-y-2">
-          {weeks.map((week, weekIndex) => (
-            <div key={weekIndex} className="grid grid-cols-7 gap-2">
-              {week.map((date, dayIndex) => (
-                <CalendarDayCell
-                  key={date}
-                  date={date}
-                  transactions={groupedTransactions[date] || []}
-                  partner={partner}
-                  isToday={isToday(date)}
-                  isWeekend={isWeekend(date)}
-                  isCurrentMonth={isCurrentMonth(date, selectedMonth)}
-                  onDayClick={onDayClick}
-                  onAddTransaction={onAddTransaction}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        {/* Режим месяца - несколько недель */}
+        {viewMode === 'month' && (
+          <div className="space-y-2">
+            {weeks.map((week, weekIndex) => (
+              <div key={weekIndex} className="grid grid-cols-7 gap-2">
+                {week.map((date) => (
+                  <CalendarDayCell
+                    key={date}
+                    date={date}
+                    transactions={groupedTransactions[date] || []}
+                    partner={partner}
+                    isToday={isToday(date)}
+                    isWeekend={isWeekend(date)}
+                    isCurrentMonth={isCurrentMonth(date, selectedMonth)}
+                    onDayClick={onDayClick}
+                    onAddTransaction={onAddTransaction}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        
+        {/* Режим недели - одна неделя */}
+        {viewMode === 'week' && (
+          <div className="grid grid-cols-7 gap-2">
+            {weekDates.map((date) => (
+              <CalendarDayCell
+                key={date}
+                date={date}
+                transactions={groupedTransactions[date] || []}
+                partner={partner}
+                isToday={isToday(date)}
+                isWeekend={isWeekend(date)}
+                isCurrentMonth={true}
+                onDayClick={onDayClick}
+                onAddTransaction={onAddTransaction}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Легенда */}
