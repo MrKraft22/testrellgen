@@ -522,11 +522,11 @@ export default function Dashboard() {
               <CardContent>
                 <Tabs value={recurringTabValue} onValueChange={(v) => setRecurringTabValue(v as "expense" | "income")}>
                   <TabsList className="grid w-full grid-cols-2 mb-4">
-                    <TabsTrigger value="expense" data-testid="tab-recurring-expense">
-                      Повторяющиеся расходы
+                    <TabsTrigger value="expense" data-testid="tab-recurring-expense" className="text-xs sm:text-sm">
+                      <span className="hidden sm:inline">Повторяющиеся </span>Расходы
                     </TabsTrigger>
-                    <TabsTrigger value="income" data-testid="tab-recurring-income">
-                      Повторяющиеся доходы
+                    <TabsTrigger value="income" data-testid="tab-recurring-income" className="text-xs sm:text-sm">
+                      <span className="hidden sm:inline">Повторяющиеся </span>Доходы
                     </TabsTrigger>
                   </TabsList>
                   
