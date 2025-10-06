@@ -14,7 +14,7 @@ const DEFAULT_MODEL_STR = "claude-sonnet-4-20250514";
 // </important_do_not_delete>
 
 // Enterprise-grade AI service with privacy protection and audit logging
-class AIService {
+export class AIService {
   private anthropic: Anthropic;
 
   constructor() {
