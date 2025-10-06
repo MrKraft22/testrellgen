@@ -3,29 +3,49 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations, sql } from "drizzle-orm";
 
-// Users table for authentication and profiles
+// ====================== USER-CENTRIC ARCHITECTURE ======================
+// Users table - now includes financial data directly
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: varchar("email", { length: 255 }).unique().notNull(),
   passwordHash: text("password_hash").notNull(),
+  
+  // User profile
+  name: text("name").notNull(), // User's display name
+  
+  // Financial data (moved from partners)
+  activeIncome: decimal("active_income", { precision: 10, scale: 2 }).default("0"),
+  passiveIncome: decimal("passive_income", { precision: 10, scale: 2 }).default("0"),
+  investmentReturns: decimal("investment_returns", { precision: 10, scale: 2 }).default("0"),
+  basicExpenses: decimal("basic_expenses", { precision: 10, scale: 2 }).default("0"),
+  personalExpenses: decimal("personal_expenses", { precision: 10, scale: 2 }).default("0"),
+  investments: decimal("investments", { precision: 10, scale: 2 }).default("0"),
+  
+  // Telegram integration
   telegramId: text("telegram_id").unique(), // Telegram ID для привязки
   authToken: text("auth_token").unique(), // Уникальный токен для авторизации в Telegram
+  
+  // Account status
   isEmailVerified: boolean("is_email_verified").default(false),
+  
   // Onboarding tracking fields
   hasSeenWelcomeTour: boolean("has_seen_welcome_tour").default(false),
-  hasCreatedFirstPartner: boolean("has_created_first_partner").default(false),
+  hasCreatedFirstPartner: boolean("has_created_first_partner").default(false), // DEPRECATED: will be removed
   hasSetupTelegram: boolean("has_setup_telegram").default(false),
   hasCreatedFirstGoal: boolean("has_created_first_goal").default(false),
   onboardingCompletedAt: timestamp("onboarding_completed_at"),
+  
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// ⚠️ DEPRECATED: Partners table - kept for backward compatibility during migration
+// Will be removed after all data is migrated to users table
 export const partners = pgTable("partners", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   name: text("name").notNull(),
-  color: text("color").notNull(), // 'blue' or 'pink'
+  color: text("color").notNull(), // 'blue' or 'pink' - DEPRECATED
   activeIncome: decimal("active_income", { precision: 10, scale: 2 }).default("0"),
   passiveIncome: decimal("passive_income", { precision: 10, scale: 2 }).default("0"),
   investmentReturns: decimal("investment_returns", { precision: 10, scale: 2 }).default("0"),
@@ -36,6 +56,24 @@ export const partners = pgTable("partners", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Couples table - links two users together
+export const couples = pgTable("couples", {
+  id: serial("id").primaryKey(),
+  
+  // NEW: User-based references (correct architecture)
+  userAId: integer("user_a_id").references(() => users.id, { onDelete: "cascade" }),
+  userBId: integer("user_b_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based references (for backward compatibility)
+  partnerAId: integer("partner_a_id").references(() => partners.id, { onDelete: "cascade" }),
+  partnerBId: integer("partner_b_id").references(() => partners.id, { onDelete: "cascade" }),
+  
+  status: text("status").notNull().default("active"), // 'active', 'inactive', 'pending'
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Goals - correctly tied to couples
 export const goals = pgTable("goals", {
   id: serial("id").primaryKey(),
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }),
@@ -48,34 +86,56 @@ export const goals = pgTable("goals", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Goal Items - basic details (contributions tracked separately)
 export const goalItems = pgTable("goal_items", {
   id: serial("id").primaryKey(),
   goalId: integer("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
   name: text("name").notNull(),
   cost: decimal("cost", { precision: 10, scale: 2 }).notNull(),
+  icon: text("icon").default("Package"),
+  
+  // DEPRECATED: hardcoded partner contributions (for backward compatibility)
   partnerAContribution: decimal("partner_a_contribution", { precision: 10, scale: 2 }).default("0"),
   partnerBContribution: decimal("partner_b_contribution", { precision: 10, scale: 2 }).default("0"),
-  icon: text("icon").default("Package"),
+  
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// NEW: Goal contributions - user-based contributions
+export const goalContributions = pgTable("goal_contributions", {
+  id: serial("id").primaryKey(),
+  goalItemId: integer("goal_item_id").references(() => goalItems.id, { onDelete: "cascade" }).notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull().default("0"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Daily Transactions - now tied to users
 export const dailyTransactions = pgTable("daily_transactions", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based ownership (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   date: text("date").notNull(), // YYYY-MM-DD format
   type: text("type").notNull(), // 'income' or 'expense'
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(), // Всегда в USD
   description: text("description").notNull(),
   category: text("category"), // optional category
   status: text("status").notNull().default("pending"), // 'pending', 'confirmed', 'rejected'
-  originalCurrency: text("original_currency").default("USD"), // USD или RUB
+  originalCurrency: text("original_currency").default("USD"), // USD или RUB или IDR
   originalAmount: decimal("original_amount", { precision: 10, scale: 2 }), // Исходная сумма до конвертации
   exchangeRate: decimal("exchange_rate", { precision: 10, scale: 4 }), // Курс конвертации на момент записи
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// DEPRECATED: Partner Invites - kept for backward compatibility during migration
 export const partnerInvites = pgTable("partner_invites", {
   id: serial("id").primaryKey(),
   token: text("token").notNull().unique(), // Уникальный токен для ссылки
@@ -90,31 +150,48 @@ export const partnerInvites = pgTable("partner_invites", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Couples table to link partners together
-export const couples = pgTable("couples", {
+// NEW: User Invites - user-centric invitation system
+export const userInvites = pgTable("user_invites", {
   id: serial("id").primaryKey(),
-  partnerAId: integer("partner_a_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
-  partnerBId: integer("partner_b_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
-  status: text("status").notNull().default("active"), // 'active', 'inactive', 'pending'
+  token: text("token").notNull().unique(), // Уникальный токен для ссылки
+  inviterUserId: integer("inviter_user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  inviterName: text("inviter_name").notNull(), // Имя приглашающего
+  inviteeEmail: text("invitee_email"), // Опциональный email приглашаемого
+  inviteeName: text("invitee_name"), // Опциональное имя приглашаемого  
+  status: text("status").notNull().default("pending"), // 'pending', 'accepted', 'expired'
+  expiresAt: timestamp("expires_at").notNull(), // Время истечения приглашения
+  acceptedAt: timestamp("accepted_at"), // Время принятия приглашения
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// User settings for privacy controls and preferences
+// User settings - now tied to users directly
 export const userSettings = pgTable("user_settings", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull().unique(),
+  
+  // NEW: User-based settings (correct architecture)
+  // NOTE: .unique() constraint removed temporarily for migration - will be added back after data migration
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).unique(),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }),
+  
   // Privacy controls
   hideIncomeFromPartner: boolean("hide_income_from_partner").default(false),
   showOnlyExpensesToPartner: boolean("show_only_expenses_to_partner").default(false),
+  
   // Notification preferences
   enableTelegramNotifications: boolean("enable_telegram_notifications").default(true),
   enableEmailNotifications: boolean("enable_email_notifications").default(true),
+  
   // Tier preferences
   tier: varchar("tier", { length: 20 }).notNull().default("basic"), // 'basic' or 'advanced'
+  
   // Currency preference
   preferredCurrency: varchar("preferred_currency", { length: 3 }).notNull().default("USD"), // 'USD', 'RUB', 'IDR'
+  
   // Audit fields
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -129,7 +206,13 @@ export const userSettings = pgTable("user_settings", {
 // User-defined categories with auto-detection rules
 export const categories = pgTable("categories", {
   id: serial("id").primaryKey(),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }), // Nullable for system categories
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
   partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }), // Nullable for system categories
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   name: varchar("name", { length: 50 }).notNull(),
   description: text("description"),
@@ -141,10 +224,12 @@ export const categories = pgTable("categories", {
   usageCount: integer("usage_count").default(0), // For popularity ranking
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-}, (table) => ({
-  // System categories must have NULL partner_id, user categories must have partner_id
-  systemCategoryConstraint: sql`CHECK ((${table.isSystem} = true AND ${table.partnerId} IS NULL) OR (${table.isSystem} = false AND ${table.partnerId} IS NOT NULL))`,
-}));
+});
+// NOTE: systemCategoryConstraint temporarily removed for migration
+// Will be restored after data migration completes
+// }, (table) => ({
+//   systemCategoryConstraint: sql`CHECK ((${table.isSystem} = true AND ${table.userId} IS NULL AND ${table.partnerId} IS NULL) OR (${table.isSystem} = false AND (${table.userId} IS NOT NULL OR ${table.partnerId} IS NOT NULL)))`,
+// }));
 
 // Classification rules for automatic category detection
 export const categoryRules = pgTable("category_rules", {
@@ -162,7 +247,13 @@ export const categoryRules = pgTable("category_rules", {
 // User category learning statistics for improving accuracy
 export const userCategoryStats = pgTable("user_category_stats", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }).notNull(),
+  
+  // NEW: User-based stats (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }).notNull(),
   keyword: varchar("keyword", { length: 100 }).notNull(),
   correctPredictions: integer("correct_predictions").default(0),
@@ -173,102 +264,6 @@ export const userCategoryStats = pgTable("user_category_stats", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Relations
-export const usersRelations = relations(users, ({ one }) => ({
-  partner: one(partners),
-}));
-
-export const partnersRelations = relations(partners, ({ many, one }) => ({
-  user: one(users, {
-    fields: [partners.userId],
-    references: [users.id],
-  }),
-  dailyTransactions: many(dailyTransactions),
-  sentInvites: many(partnerInvites, { relationName: "inviter" }),
-  settings: one(userSettings),
-}));
-
-export const couplesRelations = relations(couples, ({ one }) => ({
-  partnerA: one(partners, {
-    fields: [couples.partnerAId],
-    references: [partners.id],
-    relationName: "partnerA",
-  }),
-  partnerB: one(partners, {
-    fields: [couples.partnerBId],
-    references: [partners.id],
-    relationName: "partnerB",
-  }),
-}));
-
-export const goalsRelations = relations(goals, ({ many }) => ({
-  items: many(goalItems),
-}));
-
-export const goalItemsRelations = relations(goalItems, ({ one }) => ({
-  goal: one(goals, {
-    fields: [goalItems.goalId],
-    references: [goals.id],
-  }),
-}));
-
-export const dailyTransactionsRelations = relations(dailyTransactions, ({ one }) => ({
-  partner: one(partners, {
-    fields: [dailyTransactions.partnerId],
-    references: [partners.id],
-  }),
-}));
-
-export const partnerInvitesRelations = relations(partnerInvites, ({ one }) => ({
-  inviter: one(partners, {
-    fields: [partnerInvites.inviterPartnerId],
-    references: [partners.id],
-  }),
-}));
-
-export const userSettingsRelations = relations(userSettings, ({ one }) => ({
-  partner: one(partners, {
-    fields: [userSettings.partnerId],
-    references: [partners.id],
-  }),
-  couple: one(couples, {
-    fields: [userSettings.coupleId],
-    references: [couples.id],
-  }),
-}));
-
-// Smart Categories Relations
-export const categoriesRelations = relations(categories, ({ one, many }) => ({
-  partner: one(partners, {
-    fields: [categories.partnerId],
-    references: [partners.id],
-  }),
-  couple: one(couples, {
-    fields: [categories.coupleId],
-    references: [couples.id],
-  }),
-  rules: many(categoryRules),
-  stats: many(userCategoryStats),
-}));
-
-export const categoryRulesRelations = relations(categoryRules, ({ one }) => ({
-  category: one(categories, {
-    fields: [categoryRules.categoryId],
-    references: [categories.id],
-  }),
-}));
-
-export const userCategoryStatsRelations = relations(userCategoryStats, ({ one }) => ({
-  partner: one(partners, {
-    fields: [userCategoryStats.partnerId],
-    references: [partners.id],
-  }),
-  category: one(categories, {
-    fields: [userCategoryStats.categoryId],
-    references: [categories.id],
-  }),
-}));
-
 // ====================== PLANNING SECTION ======================
 // Secure planning tables with enterprise-grade dual ownership verification
 
@@ -277,8 +272,12 @@ export const recurringTransactions = pgTable("recurring_transactions", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
   
-  // Security: Enterprise-grade dual ownership verification
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   
   // Transaction details
@@ -315,8 +314,12 @@ export const budgetForecasts = pgTable("budget_forecasts", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
   
-  // Security: Enterprise-grade dual ownership verification
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   
   // Forecast parameters
@@ -348,8 +351,12 @@ export const savingsPlans = pgTable("savings_plans", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
   
-  // Security: Enterprise-grade dual ownership verification
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   
   // Plan details
@@ -385,8 +392,12 @@ export const futurePurchases = pgTable("future_purchases", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`),
   
-  // Security: Enterprise-grade dual ownership verification
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   
   // Purchase details
@@ -412,7 +423,12 @@ export const purchaseNotifications = pgTable("purchase_notifications", {
   
   // References
   purchaseId: integer("purchase_id").notNull().references(() => futurePurchases.id, { onDelete: "cascade" }),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based notifications (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
   
   // Notification details
   notificationType: varchar("notification_type", { length: 20 }).notNull(), // '3_days', '1_day', 'same_day'
@@ -430,8 +446,12 @@ export const budgetLimits = pgTable("budget_limits", {
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
   
-  // Security: Enterprise-grade dual ownership verification
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
   categoryId: integer("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
   
@@ -460,11 +480,17 @@ export const budgetLimits = pgTable("budget_limits", {
 });
 
 // ====================== WALLETS & CAPITAL SECTION ======================
-// System for tracking partner's capital across different wallets
+// System for tracking user's capital across different wallets
 
 export const wallets = pgTable("wallets", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // For shared couple access
   name: varchar("name", { length: 100 }).notNull(), // e.g., "Крипта", "Рублёвая карта"
   type: varchar("type", { length: 20 }).notNull().default("card"), // card, crypto, cash
@@ -478,7 +504,13 @@ export const wallets = pgTable("wallets", {
 
 export const calibrations = pgTable("calibrations", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
+  
   walletId: integer("wallet_id").references(() => wallets.id, { onDelete: "cascade" }), // null = total capital calibration
   date: text("date").notNull(), // YYYY-MM-DD format
   actualBalance: decimal("actual_balance", { precision: 12, scale: 2 }).notNull(), // What user says they have
@@ -496,7 +528,12 @@ export const calibrations = pgTable("calibrations", {
 
 export const achievements = pgTable("achievements", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
   
   // Achievement details
   type: varchar("type", { length: 50 }).notNull(), // first_transaction, 7_day_streak, savings_goal_100, budget_master, etc.
@@ -521,7 +558,12 @@ export const achievements = pgTable("achievements", {
 
 export const challenges = pgTable("challenges", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
   
   // Challenge details
   type: varchar("type", { length: 50 }).notNull(), // no_coffee_7_days, save_100_this_month, reduce_food_20_percent
@@ -552,7 +594,12 @@ export const challenges = pgTable("challenges", {
 
 export const activityStreaks = pgTable("activity_streaks", {
   id: serial("id").primaryKey(),
-  partnerId: integer("partner_id").notNull().references(() => partners.id, { onDelete: "cascade" }),
+  
+  // NEW: User-based ownership (correct architecture)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // DEPRECATED: Partner-based (for backward compatibility)
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "cascade" }),
   
   // Streak type
   type: varchar("type", { length: 50 }).notNull(), // daily_logging, weekly_budgeting, monthly_review
@@ -570,12 +617,199 @@ export const activityStreaks = pgTable("activity_streaks", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// ====================== RELATIONS ======================
+
+export const usersRelations = relations(users, ({ many }) => ({
+  // DEPRECATED: partner relation (for backward compatibility)
+  partner: many(partners),
+  
+  // Transactions and financial data
+  dailyTransactions: many(dailyTransactions),
+  recurringTransactions: many(recurringTransactions),
+  wallets: many(wallets),
+  budgetLimits: many(budgetLimits),
+  
+  // Goals and planning
+  goalContributions: many(goalContributions),
+  futurePurchases: many(futurePurchases),
+  savingsPlans: many(savingsPlans),
+  
+  // Gamification
+  achievements: many(achievements),
+  challenges: many(challenges),
+  activityStreaks: many(activityStreaks),
+}));
+
+// DEPRECATED: Partners relations (for backward compatibility)
+export const partnersRelations = relations(partners, ({ many, one }) => ({
+  user: one(users, {
+    fields: [partners.userId],
+    references: [users.id],
+  }),
+  dailyTransactions: many(dailyTransactions),
+  settings: one(userSettings),
+}));
+
+export const couplesRelations = relations(couples, ({ one }) => ({
+  // NEW: User-based relations (correct architecture)
+  userA: one(users, {
+    fields: [couples.userAId],
+    references: [users.id],
+    relationName: "userA",
+  }),
+  userB: one(users, {
+    fields: [couples.userBId],
+    references: [users.id],
+    relationName: "userB",
+  }),
+  
+  // DEPRECATED: Partner-based relations (for backward compatibility)
+  partnerA: one(partners, {
+    fields: [couples.partnerAId],
+    references: [partners.id],
+    relationName: "partnerA",
+  }),
+  partnerB: one(partners, {
+    fields: [couples.partnerBId],
+    references: [partners.id],
+    relationName: "partnerB",
+  }),
+}));
+
+export const goalsRelations = relations(goals, ({ many }) => ({
+  items: many(goalItems),
+}));
+
+export const goalItemsRelations = relations(goalItems, ({ one, many }) => ({
+  goal: one(goals, {
+    fields: [goalItems.goalId],
+    references: [goals.id],
+  }),
+  contributions: many(goalContributions),
+}));
+
+export const goalContributionsRelations = relations(goalContributions, ({ one }) => ({
+  goalItem: one(goalItems, {
+    fields: [goalContributions.goalItemId],
+    references: [goalItems.id],
+  }),
+  user: one(users, {
+    fields: [goalContributions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const dailyTransactionsRelations = relations(dailyTransactions, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [dailyTransactions.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
+  partner: one(partners, {
+    fields: [dailyTransactions.partnerId],
+    references: [partners.id],
+  }),
+}));
+
+// NEW: User invites relations (user-centric)
+export const userInvitesRelations = relations(userInvites, ({ one }) => ({
+  inviterUser: one(users, {
+    fields: [userInvites.inviterUserId],
+    references: [users.id],
+  }),
+}));
+
+// DEPRECATED: Partner invites relations (for backward compatibility)
+export const partnerInvitesRelations = relations(partnerInvites, ({ one }) => ({
+  inviterPartner: one(partners, {
+    fields: [partnerInvites.inviterPartnerId],
+    references: [partners.id],
+  }),
+}));
+
+export const userSettingsRelations = relations(userSettings, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [userSettings.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
+  partner: one(partners, {
+    fields: [userSettings.partnerId],
+    references: [partners.id],
+  }),
+  
+  couple: one(couples, {
+    fields: [userSettings.coupleId],
+    references: [couples.id],
+  }),
+}));
+
+// Smart Categories Relations
+export const categoriesRelations = relations(categories, ({ one, many }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [categories.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
+  partner: one(partners, {
+    fields: [categories.partnerId],
+    references: [partners.id],
+  }),
+  
+  couple: one(couples, {
+    fields: [categories.coupleId],
+    references: [couples.id],
+  }),
+  rules: many(categoryRules),
+  stats: many(userCategoryStats),
+}));
+
+export const categoryRulesRelations = relations(categoryRules, ({ one }) => ({
+  category: one(categories, {
+    fields: [categoryRules.categoryId],
+    references: [categories.id],
+  }),
+}));
+
+export const userCategoryStatsRelations = relations(userCategoryStats, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [userCategoryStats.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
+  partner: one(partners, {
+    fields: [userCategoryStats.partnerId],
+    references: [partners.id],
+  }),
+  
+  category: one(categories, {
+    fields: [userCategoryStats.categoryId],
+    references: [categories.id],
+  }),
+}));
+
 // Planning Relations
 export const recurringTransactionsRelations = relations(recurringTransactions, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [recurringTransactions.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [recurringTransactions.partnerId],
     references: [partners.id],
   }),
+  
   couple: one(couples, {
     fields: [recurringTransactions.coupleId],
     references: [couples.id],
@@ -583,10 +817,18 @@ export const recurringTransactionsRelations = relations(recurringTransactions, (
 }));
 
 export const budgetForecastsRelations = relations(budgetForecasts, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [budgetForecasts.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [budgetForecasts.partnerId],
     references: [partners.id],
   }),
+  
   couple: one(couples, {
     fields: [budgetForecasts.coupleId],
     references: [couples.id],
@@ -594,10 +836,18 @@ export const budgetForecastsRelations = relations(budgetForecasts, ({ one }) => 
 }));
 
 export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [savingsPlans.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [savingsPlans.partnerId],
     references: [partners.id],
   }),
+  
   couple: one(couples, {
     fields: [savingsPlans.coupleId],
     references: [couples.id],
@@ -609,10 +859,18 @@ export const savingsPlansRelations = relations(savingsPlans, ({ one }) => ({
 }));
 
 export const futurePurchasesRelations = relations(futurePurchases, ({ one, many }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [futurePurchases.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [futurePurchases.partnerId],
     references: [partners.id],
   }),
+  
   couple: one(couples, {
     fields: [futurePurchases.coupleId],
     references: [couples.id],
@@ -625,6 +883,14 @@ export const purchaseNotificationsRelations = relations(purchaseNotifications, (
     fields: [purchaseNotifications.purchaseId],
     references: [futurePurchases.id],
   }),
+  
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [purchaseNotifications.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [purchaseNotifications.partnerId],
     references: [partners.id],
@@ -632,10 +898,18 @@ export const purchaseNotificationsRelations = relations(purchaseNotifications, (
 }));
 
 export const budgetLimitsRelations = relations(budgetLimits, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [budgetLimits.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [budgetLimits.partnerId],
     references: [partners.id],
   }),
+  
   couple: one(couples, {
     fields: [budgetLimits.coupleId],
     references: [couples.id],
@@ -648,18 +922,34 @@ export const budgetLimitsRelations = relations(budgetLimits, ({ one }) => ({
 
 // Wallets & Calibrations Relations
 export const walletsRelations = relations(wallets, ({ one, many }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [wallets.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [wallets.partnerId],
     references: [partners.id],
   }),
+  
   calibrations: many(calibrations),
 }));
 
 export const calibrationsRelations = relations(calibrations, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [calibrations.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [calibrations.partnerId],
     references: [partners.id],
   }),
+  
   wallet: one(wallets, {
     fields: [calibrations.walletId],
     references: [wallets.id],
@@ -672,6 +962,13 @@ export const calibrationsRelations = relations(calibrations, ({ one }) => ({
 
 // Gamification Relations
 export const achievementsRelations = relations(achievements, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [achievements.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [achievements.partnerId],
     references: [partners.id],
@@ -679,6 +976,13 @@ export const achievementsRelations = relations(achievements, ({ one }) => ({
 }));
 
 export const challengesRelations = relations(challenges, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [challenges.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [challenges.partnerId],
     references: [partners.id],
@@ -686,29 +990,31 @@ export const challengesRelations = relations(challenges, ({ one }) => ({
 }));
 
 export const activityStreaksRelations = relations(activityStreaks, ({ one }) => ({
+  // NEW: User-based relation (correct architecture)
+  user: one(users, {
+    fields: [activityStreaks.userId],
+    references: [users.id],
+  }),
+  
+  // DEPRECATED: Partner-based relation (for backward compatibility)
   partner: one(partners, {
     fields: [activityStreaks.partnerId],
     references: [partners.id],
   }),
 }));
 
-// Insert schemas
+// ====================== INSERT SCHEMAS ======================
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
+  name: z.string().min(2, "Имя должно содержать минимум 2 символа"),
   email: z.string().email("Неверный формат email"),
   passwordHash: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
-});
-
-// ✅ ИСПРАВЛЕНО: Надежная валидация всех финансовых полей партнера
-export const insertPartnerSchema = createInsertSchema(partners).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-}).extend({
-  // Доходы: положительные, до $99.9M (реалистичные пределы для семейных бюджетов)
+  
+  // Financial fields validation
   activeIncome: z.string()
     .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
     .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
@@ -727,7 +1033,6 @@ export const insertPartnerSchema = createInsertSchema(partners).omit({
       "Инвестиционная доходность должна быть от 0 до $99,999,999.99")
     .optional()
     .default("0"),
-  // Расходы: положительные, до $99.9M
   basicExpenses: z.string()
     .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы")
     .refine(val => parseFloat(val) >= 0 && parseFloat(val) <= 99999999.99, 
@@ -748,6 +1053,21 @@ export const insertPartnerSchema = createInsertSchema(partners).omit({
     .default("0"),
 });
 
+// DEPRECATED: Partner insert schema (for backward compatibility)
+export const insertPartnerSchema = createInsertSchema(partners).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  name: z.string().min(2, "Имя должно содержать минимум 2 символа"),
+  activeIncome: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+  passiveIncome: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+  investmentReturns: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+  basicExpenses: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+  personalExpenses: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+  investments: z.string().regex(/^\d+(\.\d{1,2})?$/).optional().default("0"),
+});
+
 export const insertCoupleSchema = createInsertSchema(couples).omit({
   id: true,
   createdAt: true,
@@ -766,43 +1086,46 @@ export const insertGoalItemSchema = createInsertSchema(goalItems).omit({
   updatedAt: true,
 });
 
-// ✅ ИСПРАВЛЕНО: Надежная валидация daily transactions с границами и currency safety
+export const insertGoalContributionSchema = createInsertSchema(goalContributions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  userId: z.number().positive("User ID обязателен"),
+  goalItemId: z.number().positive("Goal Item ID обязателен"),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы"),
+});
+
 export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
-  // Сумма транзакции: положительная, до $99.9M (предотвращаем экстремальные значения)
   amount: z.number()
     .positive("Сумма должна быть положительной")
     .max(99999999.99, "Максимальная сумма $99,999,999.99")
     .finite("Сумма должна быть конечным числом"),
-  
-  // ✅ CURRENCY SAFETY: Оригинальная сумма с валидацией
   originalAmount: z.number()
     .positive("Оригинальная сумма должна быть положительной")
     .max(99999999.99, "Максимальная оригинальная сумма $99,999,999.99")
     .finite("Оригинальная сумма должна быть конечным числом")
     .optional()
     .transform(val => val?.toString()),
-    
-  // ✅ EXCHANGE RATE SAFETY: Реалистичные пределы валютного курса
   exchangeRate: z.number()
     .positive("Курс обмена должен быть положительным")
-    .min(0.001, "Минимальный курс обмена 0.001") // Защита от нулевого курса
-    .max(10000, "Максимальный курс обмена 10,000") // Защита от экстремальных курсов
+    .min(0.001, "Минимальный курс обмена 0.001")
+    .max(10000, "Максимальный курс обмена 10,000")
     .finite("Курс обмена должен быть конечным числом")
     .optional()
     .transform(val => val?.toString()),
-    
-  // ✅ CURRENCY CODE VALIDATION: Защита от invalid currency codes
   originalCurrency: z.string()
     .regex(/^[A-Z]{3}$/, "Код валюты должен содержать 3 заглавные буквы (например: USD, EUR, RUB)")
     .optional()
     .default("USD"),
 });
 
-export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit({
+// DEPRECATED: Partner invites schema (for backward compatibility)
+export const insertPartnerInviteSchema = createInsertSchema(userInvites).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -811,6 +1134,9 @@ export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit
   inviterName: z.string().min(1, "Имя приглашающего обязательно"),
   status: z.enum(["pending", "accepted", "expired"]).default("pending"),
 });
+
+// NEW: User invites schema
+export const insertUserInviteSchema = insertPartnerInviteSchema;
 
 export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({
   id: true,
@@ -853,14 +1179,12 @@ export const insertUserCategoryStatsSchema = createInsertSchema(userCategoryStat
   totalPredictions: z.number().min(0, "Общее количество предсказаний не может быть отрицательным"),
 });
 
-// ✅ ИСПРАВЛЕНО: Безопасная валидация recurring transactions с границами и защитой от злоупотреблений
 export const insertRecurringTransactionSchema = createInsertSchema(recurringTransactions).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
   title: z.string().min(1, "Название обязательно").max(100, "Название слишком длинное"),
-  // ✅ FINANCIAL SAFETY: Сумма с реалистичными границами
   amount: z.string()
     .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат суммы (например: 1500.00)")
     .refine(val => {
@@ -869,19 +1193,16 @@ export const insertRecurringTransactionSchema = createInsertSchema(recurringTran
     }, "Сумма должна быть от $0.01 до $99,999,999.99"),
   category: z.enum(["income", "expense", "investment"], { message: "Выберите категорию" }),
   type: z.enum(["monthly", "weekly", "yearly", "custom"], { message: "Выберите тип повтора" }),
-  // ✅ FREQUENCY SAFETY: Разумные пределы частоты (предотвращаем спам-создание транзакций)
   frequency: z.number()
     .min(1, "Частота должна быть больше 0")
     .max(365, "Максимальная частота 365 раз")
     .int("Частота должна быть целым числом"),
-  // ✅ DATE VALIDATION: Проверка формата дат
   startDate: z.string()
     .min(1, "Дата начала обязательна")
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
   nextOccurrence: z.string()
     .min(1, "Дата следующего повтора обязательна")
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD"),
-  // ✅ CURRENCY SAFETY для recurring transactions
   originalCurrency: z.string()
     .regex(/^[A-Z]{3}$/, "Код валюты должен содержать 3 заглавные буквы")
     .optional()
@@ -900,13 +1221,11 @@ export const insertRecurringTransactionSchema = createInsertSchema(recurringTran
       return rate >= 0.001 && rate <= 10000;
     }, "Курс обмена должен быть от 0.001 до 10,000")
     .optional(),
-  // Day of month for monthly recurring (e.g., 5 and 20 for dividends)
   dayOfMonth: z.number()
     .min(1, "День должен быть от 1 до 31")
     .max(31, "День должен быть от 1 до 31")
     .int("День должен быть целым числом")
     .optional(),
-  // Smart notifications
   requiresConfirmation: z.boolean().optional().default(false),
   lastConfirmedAmount: z.string()
     .regex(/^\d+(\.\d{1,2})?$/, "Неверный формат подтверждённой суммы")
@@ -960,7 +1279,7 @@ export const insertFuturePurchaseSchema = createInsertSchema(futurePurchases).om
     }, "Сумма должна быть от $0.01 до $99,999,999.99"),
   targetDate: z.string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата должна быть в формате YYYY-MM-DD")
-    .nullish(), // OPTIONAL! Если нет - идёт в Wishlist, если есть - в Planned
+    .nullish(),
 });
 
 export const insertPurchaseNotificationSchema = createInsertSchema(purchaseNotifications).omit({
@@ -993,7 +1312,8 @@ export const insertBudgetLimitSchema = createInsertSchema(budgetLimits).omit({
 // Wallets & Calibrations Insert Schemas
 export const insertWalletSchema = createInsertSchema(wallets).omit({
   id: true,
-  partnerId: true, // Set by server
+  userId: true, // Set by server
+  partnerId: true, // DEPRECATED: Set by server
   coupleId: true, // Set by server
   createdAt: true,
   updatedAt: true,
@@ -1073,8 +1393,10 @@ export const updatePartnerSchema = insertPartnerSchema.partial();
 export const updateCoupleSchema = insertCoupleSchema.partial();
 export const updateGoalSchema = insertGoalSchema.partial();
 export const updateGoalItemSchema = insertGoalItemSchema.partial();
+export const updateGoalContributionSchema = insertGoalContributionSchema.partial();
 export const updateDailyTransactionSchema = insertDailyTransactionSchema.partial();
 export const updatePartnerInviteSchema = insertPartnerInviteSchema.partial();
+export const updateUserInviteSchema = insertUserInviteSchema.partial();
 export const updateUserSettingsSchema = insertUserSettingsSchema.partial();
 
 // Smart Categories update schemas
@@ -1116,11 +1438,13 @@ export const updateOnboardingSchema = z.object({
   completedAt: z.string().datetime().optional(),
 });
 
-// Types
+// ====================== TYPES ======================
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type UpdateUser = z.infer<typeof updateUserSchema>;
 
+// DEPRECATED: Partner types (for backward compatibility)
 export type Partner = typeof partners.$inferSelect;
 export type InsertPartner = z.infer<typeof insertPartnerSchema>;
 export type UpdatePartner = z.infer<typeof updatePartnerSchema>;
@@ -1137,13 +1461,23 @@ export type GoalItem = typeof goalItems.$inferSelect;
 export type InsertGoalItem = z.infer<typeof insertGoalItemSchema>;
 export type UpdateGoalItem = z.infer<typeof updateGoalItemSchema>;
 
+export type GoalContribution = typeof goalContributions.$inferSelect;
+export type InsertGoalContribution = z.infer<typeof insertGoalContributionSchema>;
+export type UpdateGoalContribution = z.infer<typeof updateGoalContributionSchema>;
+
 export type DailyTransaction = typeof dailyTransactions.$inferSelect;
 export type InsertDailyTransaction = z.infer<typeof insertDailyTransactionSchema>;
 export type UpdateDailyTransaction = z.infer<typeof updateDailyTransactionSchema>;
 
+// DEPRECATED: PartnerInvite types (for backward compatibility)
 export type PartnerInvite = typeof partnerInvites.$inferSelect;
 export type InsertPartnerInvite = z.infer<typeof insertPartnerInviteSchema>;
 export type UpdatePartnerInvite = z.infer<typeof updatePartnerInviteSchema>;
+
+// NEW: UserInvite types
+export type UserInvite = typeof userInvites.$inferSelect;
+export type InsertUserInvite = z.infer<typeof insertUserInviteSchema>;
+export type UpdateUserInvite = z.infer<typeof updateUserInviteSchema>;
 
 export type UserSettings = typeof userSettings.$inferSelect;
 export type InsertUserSettings = z.infer<typeof insertUserSettingsSchema>;
@@ -1162,7 +1496,7 @@ export type UserCategoryStats = typeof userCategoryStats.$inferSelect;
 export type InsertUserCategoryStats = z.infer<typeof insertUserCategoryStatsSchema>;
 export type UpdateUserCategoryStats = z.infer<typeof updateUserCategoryStatsSchema>;
 
-// Planning types - Enterprise-grade typing
+// Planning types
 export type RecurringTransaction = typeof recurringTransactions.$inferSelect;
 export type InsertRecurringTransaction = z.infer<typeof insertRecurringTransactionSchema>;
 export type UpdateRecurringTransaction = z.infer<typeof updateRecurringTransactionSchema>;
@@ -1191,29 +1525,11 @@ export type UpdateBudgetLimit = z.infer<typeof updateBudgetLimitSchema>;
 export type Wallet = typeof wallets.$inferSelect;
 export type InsertWallet = z.infer<typeof insertWalletSchema>;
 export type UpdateWallet = z.infer<typeof updateWalletSchema>;
-export type WalletCreatePayload = z.infer<typeof insertWalletSchema> & { partnerId: number; coupleId: number | null };
+export type WalletCreatePayload = z.infer<typeof insertWalletSchema> & { userId: number; partnerId?: number; coupleId: number | null }; // UPDATED
 
 export type Calibration = typeof calibrations.$inferSelect;
 export type InsertCalibration = z.infer<typeof insertCalibrationSchema>;
 export type UpdateCalibration = z.infer<typeof updateCalibrationSchema>;
-
-// Extended types with relations
-export type GoalWithItems = Goal & {
-  items: GoalItem[];
-};
-
-export type PartnerWithInvites = Partner & {
-  sentInvites: PartnerInvite[];
-};
-
-export type CategoryWithRules = Category & {
-  rules: CategoryRule[];
-  stats: UserCategoryStats[];
-};
-
-export type BudgetLimitWithCategory = BudgetLimit & {
-  category: Category;
-};
 
 // Gamification types
 export type Achievement = typeof achievements.$inferSelect;
@@ -1227,3 +1543,22 @@ export type UpdateChallenge = z.infer<typeof updateChallengeSchema>;
 export type ActivityStreak = typeof activityStreaks.$inferSelect;
 export type InsertActivityStreak = z.infer<typeof insertActivityStreakSchema>;
 export type UpdateActivityStreak = z.infer<typeof updateActivityStreakSchema>;
+
+// Extended types with relations
+export type GoalWithItems = Goal & {
+  items: GoalItem[];
+};
+
+// DEPRECATED: PartnerWithInvites (for backward compatibility)
+export type PartnerWithInvites = Partner & {
+  sentInvites: PartnerInvite[];
+};
+
+export type CategoryWithRules = Category & {
+  rules: CategoryRule[];
+  stats: UserCategoryStats[];
+};
+
+export type BudgetLimitWithCategory = BudgetLimit & {
+  category: Category;
+};

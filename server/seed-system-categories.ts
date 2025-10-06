@@ -30,7 +30,8 @@ export async function seedSystemCategories() {
 
     if (existing.length === 0) {
       await db.insert(categories).values({
-        partnerId: null, // System categories have no partner
+        userId: null, // NEW: System categories have no user
+        partnerId: null, // DEPRECATED: System categories have no partner
         coupleId: null,
         name: category.name,
         description: category.description,
