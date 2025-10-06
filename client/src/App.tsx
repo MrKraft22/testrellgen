@@ -7,6 +7,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { useAuth } from "@/hooks/useAuth";
 import { useTelegram } from "@/contexts/TelegramContext";
 import { TelegramAuthScreen } from "@/components/telegram-auth-screen";
+import { useState, useEffect } from "react";
 import HeaderNavigation from "@/components/header-navigation";
 import Dashboard from "@/pages/dashboard";
 import PersonalBudgetPage from "@/pages/personal-budget";
@@ -62,9 +63,17 @@ function Router() {
   const { isAuthenticated, isLoading } = useAuth();
   const { isTelegramWebApp, initData, isInitialized } = useTelegram();
   const [location, setLocation] = useLocation();
+  const [loadingTimeout, setLoadingTimeout] = useState(false);
 
-  // Priority 1: Show loading spinner while checking auth OR initializing Telegram
-  if (isLoading || !isInitialized) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLoadingTimeout(true);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Priority 1: Show loading spinner while checking auth OR initializing Telegram (max 3 seconds)
+  if ((isLoading || !isInitialized) && !loadingTimeout) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
