@@ -1,10 +1,12 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag, Menu } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { UserSettings, UpdateUserSettings } from "@shared/schema";
@@ -13,6 +15,7 @@ export default function HeaderNavigation() {
   const [location] = useLocation();
   const { user } = useAuth();
   const { toast } = useToast();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Получаем настройки пользователя для определения tier
   const { data: settings } = useQuery<UserSettings>({
@@ -172,16 +175,98 @@ export default function HeaderNavigation() {
             </DropdownMenu>
 
             {/* Mobile Menu Button */}
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="md:hidden"
-              data-testid="mobile-menu-button"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </Button>
+            <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <SheetTrigger asChild>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="md:hidden"
+                  data-testid="mobile-menu-button"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-[300px]">
+                <SheetHeader>
+                  <SheetTitle>Меню</SheetTitle>
+                  <SheetDescription>
+                    Навигация и настройки
+                  </SheetDescription>
+                </SheetHeader>
+                <div className="flex flex-col gap-2 mt-6">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link key={item.path} href={item.path}>
+                        <Button
+                          variant={item.active ? "secondary" : "ghost"}
+                          className={`w-full justify-start min-h-[48px] ${
+                            item.active 
+                              ? "bg-blue-50 text-blue-700 border border-blue-200" 
+                              : "text-gray-600 hover:text-gray-900"
+                          }`}
+                          onClick={() => setMobileMenuOpen(false)}
+                          data-testid={`mobile-nav-${item.path.replace('/', '') || 'home'}`}
+                        >
+                          <Icon className="w-5 h-5 mr-3" />
+                          <span>{item.label}</span>
+                          {item.badge && (
+                            <Badge variant="secondary" className="ml-auto">
+                              {item.badge}
+                            </Badge>
+                          )}
+                        </Button>
+                      </Link>
+                    );
+                  })}
+                  
+                  <div className="border-t my-4" />
+                  
+                  <Link href="/settings">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start min-h-[48px]"
+                      onClick={() => setMobileMenuOpen(false)}
+                      data-testid="mobile-nav-settings"
+                    >
+                      <Settings className="w-5 h-5 mr-3" />
+                      <span>Настройки</span>
+                    </Button>
+                  </Link>
+                  
+                  <Link href="/telegram-bot">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start min-h-[48px]"
+                      onClick={() => setMobileMenuOpen(false)}
+                      data-testid="mobile-nav-telegram"
+                    >
+                      <MessageSquare className="w-5 h-5 mr-3" />
+                      <span>Telegram Bot</span>
+                    </Button>
+                  </Link>
+                  
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start min-h-[48px] text-red-600 hover:text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      logoutMutation.mutate();
+                      setMobileMenuOpen(false);
+                    }}
+                    disabled={logoutMutation.isPending}
+                    data-testid="mobile-logout-button"
+                  >
+                    <LogOut className="w-5 h-5 mr-3" />
+                    <span>Выйти</span>
+                  </Button>
+                  
+                  <div className="mt-4 p-3 bg-gray-50 rounded-md">
+                    <div className="text-xs text-gray-500 mb-1">Аккаунт</div>
+                    <div className="text-sm font-medium text-gray-900 truncate">{user?.email}</div>
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
           </div>
         </div>
 
