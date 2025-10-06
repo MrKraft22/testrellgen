@@ -6,6 +6,25 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### 2025-10-06: Currency Selection with Preference Persistence
+- **Multi-Currency Transaction Input**: Users can now create transactions in USD, RUB, or IDR
+  - Added currency selector to transaction form with flags and currency symbols (💵 USD, ₽ RUB, 💴 IDR)
+  - Currency preference automatically persists to user settings
+  - Next transaction form open pre-fills with last selected currency for faster input
+- **Automatic Currency Conversion**: Backend seamlessly handles currency conversion
+  - Non-USD amounts automatically convert to USD using live exchange rates
+  - Stores originalCurrency, originalAmount, and exchangeRate for audit trail
+  - Leverages existing currency-service.ts for RUB/IDR conversion
+- **User Settings Integration**: Added preferredCurrency field to user_settings table
+  - Default: USD
+  - API: PUT /api/settings saves preference, GET /api/settings retrieves it
+  - Updates via handleCurrencyChange immediately save to backend
+- **Mobile-Optimized UI**: Currency Select has 44px touch target (h-11 sm:h-12) for accessibility
+- **Technical Implementation**:
+  - Extended TransactionFormData interface with currency field
+  - Modified POST /api/partners/:partnerId/transactions to handle originalCurrency
+  - Updated insertUserSettingsSchema with preferredCurrency validation
+
 ### 2025-10-05: Enhanced Telegram Bot with Budget Management, AI Analysis & Gamification
 - **Budget Management System**: Full budget limit management via Telegram commands
   - `/budget <category> <limit>`: Set monthly spending limits per category
