@@ -271,25 +271,25 @@ export default function HeaderNavigation() {
         </div>
 
         {/* Mobile Navigation (показывается только на мобильных) */}
-        <div className="md:hidden border-t border-gray-200 py-1 overflow-x-auto">
-          <div className="flex gap-1 min-w-max px-1">
+        <div className="md:hidden border-t border-gray-200 py-2 overflow-x-auto">
+          <div className="flex gap-2 min-w-max px-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <Link key={item.path} href={item.path}>
                   <Button
                     variant={item.active ? "secondary" : "ghost"}
-                    size="sm"
-                    className={`flex items-center space-x-1 px-2 py-1.5 text-xs whitespace-nowrap ${
+                    className={`flex items-center space-x-2 px-3 py-2 text-sm whitespace-nowrap min-h-[44px] ${
                       item.active 
                         ? "bg-blue-50 text-blue-700" 
                         : "text-gray-600"
                     }`}
+                    data-testid={`bottom-nav-${item.path.replace('/', '') || 'home'}`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span className="text-xs">{item.label}</span>
+                    <Icon className="w-5 h-5" />
+                    <span>{item.label}</span>
                     {item.badge && (
-                      <Badge variant="secondary" className="ml-1 text-xs scale-75">
+                      <Badge variant="secondary" className="ml-1 text-xs">
                         {item.badge}
                       </Badge>
                     )}
