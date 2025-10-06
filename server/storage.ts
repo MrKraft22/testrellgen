@@ -135,13 +135,13 @@ export interface IStorage {
   
   // Daily transaction operations
   getDailyTransaction(id: number): Promise<DailyTransaction | undefined>;
-  getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]>;
+  getDailyTransactions(userId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]>;
   createDailyTransaction(transaction: InsertDailyTransaction): Promise<DailyTransaction>;
   updateDailyTransaction(id: number, transaction: UpdateDailyTransaction): Promise<DailyTransaction>;
   deleteDailyTransaction(id: number): Promise<void>;
   
   // Statistics operations
-  getPartnerStatistics(partnerId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
+  getUserStatistics(userId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
     categoryTrends: Array<{
       category: string;
       periods: Array<{
@@ -165,7 +165,7 @@ export interface IStorage {
       transactionCount: number;
     }>;
   }>;
-  getPartnerAnalytics(partnerId: number, startDate: string, endDate: string): Promise<{
+  getUserAnalytics(userId: number, startDate: string, endDate: string): Promise<{
     weeklyAverages: Array<{
       weekStart: string;
       avgIncome: number;
@@ -187,7 +187,7 @@ export interface IStorage {
     }>;
   }>;
   
-  // Partner invite operations
+  // Partner invite operations (DEPRECATED - use userInvites)
   getPartnerInvites(partnerId: number): Promise<PartnerInvite[]>;
   getPartnerInviteByToken(token: string): Promise<PartnerInvite | undefined>;
   createPartnerInvite(invite: InsertPartnerInvite): Promise<PartnerInvite>;
@@ -195,39 +195,39 @@ export interface IStorage {
   updatePartnerInvite(id: number, invite: UpdatePartnerInvite): Promise<PartnerInvite>;
   
   // User settings operations
-  getUserSettings(partnerId: number): Promise<UserSettings | undefined>;
+  getUserSettings(userId: number): Promise<UserSettings | undefined>;
   createUserSettings(settings: InsertUserSettings): Promise<UserSettings>;
   updateUserSettings(id: number, settings: UpdateUserSettings): Promise<UserSettings>;
   
   // Planning operations - SECURE with ownership verification
   // Recurring Transactions
-  getRecurringTransactions(partnerId: number): Promise<RecurringTransaction[]>;
+  getRecurringTransactions(userId: number): Promise<RecurringTransaction[]>;
   getRecurringTransaction(id: number): Promise<RecurringTransaction | undefined>;
   createRecurringTransaction(transaction: InsertRecurringTransaction): Promise<RecurringTransaction>;
   updateRecurringTransaction(id: number, transaction: UpdateRecurringTransaction): Promise<RecurringTransaction>;
   deleteRecurringTransaction(id: number): Promise<void>;
   
   // AI Analysis Support - SECURE methods for couple data isolation
-  getPartnersByCouple(coupleId: number): Promise<Partner[]>;
+  getUsersByCouple(coupleId: number): Promise<User[]>;
   getGoalsByCouple(coupleId: number): Promise<GoalWithItems[]>;
   getTransactionsByCouple(coupleId: number, limit?: number): Promise<DailyTransaction[]>;
   
   // Budget Forecasts
-  getBudgetForecasts(partnerId: number): Promise<BudgetForecast[]>;
+  getBudgetForecasts(userId: number): Promise<BudgetForecast[]>;
   getBudgetForecast(id: number): Promise<BudgetForecast | undefined>;
   createBudgetForecast(forecast: InsertBudgetForecast): Promise<BudgetForecast>;
   updateBudgetForecast(id: number, forecast: UpdateBudgetForecast): Promise<BudgetForecast>;
   deleteBudgetForecast(id: number): Promise<void>;
   
   // Savings Plans
-  getSavingsPlans(partnerId: number): Promise<SavingsPlan[]>;
+  getSavingsPlans(userId: number): Promise<SavingsPlan[]>;
   getSavingsPlan(id: number): Promise<SavingsPlan | undefined>;
   createSavingsPlan(plan: InsertSavingsPlan): Promise<SavingsPlan>;
   updateSavingsPlan(id: number, plan: UpdateSavingsPlan): Promise<SavingsPlan>;
   deleteSavingsPlan(id: number): Promise<void>;
   
   // Future Purchases
-  getFuturePurchases(partnerId: number): Promise<FuturePurchase[]>;
+  getFuturePurchases(userId: number): Promise<FuturePurchase[]>;
   getAllFuturePurchases(): Promise<FuturePurchase[]>;
   getFuturePurchase(id: number): Promise<FuturePurchase | undefined>;
   createFuturePurchase(purchase: InsertFuturePurchase): Promise<FuturePurchase>;
@@ -239,17 +239,17 @@ export interface IStorage {
   createPurchaseNotification(notification: InsertPurchaseNotification): Promise<PurchaseNotification>;
   
   // Budget Limits operations - SECURE with ownership verification
-  getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]>;
+  getBudgetLimits(userId: number): Promise<BudgetLimitWithCategory[]>;
   getBudgetLimit(id: number): Promise<BudgetLimitWithCategory | undefined>;
   createBudgetLimit(limit: InsertBudgetLimit): Promise<BudgetLimit>;
   updateBudgetLimit(id: number, limit: UpdateBudgetLimit): Promise<BudgetLimit>;
   deleteBudgetLimit(id: number): Promise<void>;
-  updateBudgetLimitSpent(categoryId: number, partnerId: number, amountSpent: number): Promise<void>;
+  updateBudgetLimitSpent(categoryId: number, userId: number, amountSpent: number): Promise<void>;
   
   // Smart Categories operations - SECURE with ownership verification
-  getCategories(partnerId: number): Promise<CategoryWithRules[]>;
+  getCategories(userId: number): Promise<CategoryWithRules[]>;
   getCategory(id: number): Promise<CategoryWithRules | undefined>;
-  getCategoryByName(partnerId: number, name: string): Promise<Category | undefined>;
+  getCategoryByName(userId: number, name: string): Promise<Category | undefined>;
   createCategory(category: InsertCategory): Promise<Category>;
   updateCategory(id: number, category: UpdateCategory): Promise<Category>;
   deleteCategory(id: number): Promise<void>;
@@ -261,11 +261,11 @@ export interface IStorage {
   deleteCategoryRule(id: number): Promise<void>;
   
   // Category Learning operations
-  getUserCategoryStats(partnerId: number): Promise<UserCategoryStats[]>;
-  updateCategoryStats(partnerId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void>;
+  getUserCategoryStats(userId: number): Promise<UserCategoryStats[]>;
+  updateCategoryStats(userId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void>;
   
   // Smart classification operations
-  suggestCategory(partnerId: number, description: string): Promise<{
+  suggestCategory(userId: number, description: string): Promise<{
     category: string;
     confidence: number;
     suggestions: Array<{
@@ -277,10 +277,10 @@ export interface IStorage {
   }>;
   
   // System categories operations
-  initializeSystemCategories(partnerId: number, coupleId?: number): Promise<void>;
+  initializeSystemCategories(userId: number, coupleId?: number): Promise<void>;
   
   // Wallet operations
-  getWallets(partnerId: number): Promise<Wallet[]>;
+  getWallets(userId: number): Promise<Wallet[]>;
   getWalletsByCouple(coupleId: number): Promise<Wallet[]>;
   getWallet(id: number): Promise<Wallet | undefined>;
   createWallet(data: WalletCreatePayload): Promise<Wallet>;
@@ -288,27 +288,27 @@ export interface IStorage {
   deleteWallet(id: number): Promise<void>;
   
   // Calibration operations
-  getCalibrations(partnerId: number): Promise<Calibration[]>;
+  getCalibrations(userId: number): Promise<Calibration[]>;
   getCalibration(id: number): Promise<Calibration | undefined>;
   createCalibration(data: InsertCalibration): Promise<Calibration>;
   getSystemCategory(name: string): Promise<Category | undefined>;
   
   // Gamification operations - Achievements
-  getAchievements(partnerId: number): Promise<Achievement[]>;
+  getAchievements(userId: number): Promise<Achievement[]>;
   getAchievement(id: number): Promise<Achievement | undefined>;
   createAchievement(achievement: InsertAchievement): Promise<Achievement>;
   updateAchievement(id: number, achievement: UpdateAchievement): Promise<Achievement>;
   deleteAchievement(id: number): Promise<void>;
   
   // Gamification operations - Challenges
-  getChallenges(partnerId: number): Promise<Challenge[]>;
+  getChallenges(userId: number): Promise<Challenge[]>;
   getChallenge(id: number): Promise<Challenge | undefined>;
   createChallenge(challenge: InsertChallenge): Promise<Challenge>;
   updateChallenge(id: number, challenge: UpdateChallenge): Promise<Challenge>;
   deleteChallenge(id: number): Promise<void>;
   
   // Gamification operations - Activity Streaks
-  getActivityStreaks(partnerId: number): Promise<ActivityStreak[]>;
+  getActivityStreaks(userId: number): Promise<ActivityStreak[]>;
   getActivityStreak(id: number): Promise<ActivityStreak | undefined>;
   createActivityStreak(streak: InsertActivityStreak): Promise<ActivityStreak>;
   updateActivityStreak(id: number, streak: UpdateActivityStreak): Promise<ActivityStreak>;
@@ -535,8 +535,8 @@ export class DatabaseStorage implements IStorage {
     return transaction || undefined;
   }
 
-  async getDailyTransactions(partnerId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]> {
-    const conditions = [eq(dailyTransactions.partnerId, partnerId)];
+  async getDailyTransactions(userId: number, startDate?: string, endDate?: string): Promise<DailyTransaction[]> {
+    const conditions = [eq(dailyTransactions.userId, userId)];
     
     if (startDate) {
       conditions.push(gte(dailyTransactions.date, startDate));
@@ -585,7 +585,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Statistics operations implementation
-  async getPartnerStatistics(partnerId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
+  async getUserStatistics(userId: number, period: 'week' | 'month' | 'quarter' | 'year'): Promise<{
     categoryTrends: Array<{
       category: string;
       periods: Array<{
@@ -650,7 +650,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     // Получаем все транзакции за период
-    const transactions = await this.getDailyTransactions(partnerId, startDate);
+    const transactions = await this.getDailyTransactions(userId, startDate);
     
     // Группируем по категориям и периодам
     const categoryMap = new Map<string, Map<string, { income: number; expense: number; count: number }>>();
@@ -760,7 +760,7 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getPartnerAnalytics(partnerId: number, startDate: string, endDate: string): Promise<{
+  async getUserAnalytics(userId: number, startDate: string, endDate: string): Promise<{
     weeklyAverages: Array<{
       weekStart: string;
       avgIncome: number;
@@ -781,7 +781,7 @@ export class DatabaseStorage implements IStorage {
       count: number;
     }>;
   }> {
-    const transactions = await this.getDailyTransactions(partnerId, startDate, endDate);
+    const transactions = await this.getDailyTransactions(userId, startDate, endDate);
     
     // Недельные средние
     const weeklyMap = new Map<string, { income: number; expense: number; count: number }>();
@@ -884,10 +884,7 @@ export class DatabaseStorage implements IStorage {
   async createPartnerInvite(inviteData: InsertPartnerInvite): Promise<PartnerInvite> {
     const [invite] = await db
       .insert(partnerInvites)
-      .values({
-        ...inviteData,
-        updatedAt: new Date(),
-      })
+      .values(inviteData)
       .returning();
     return invite;
   }
@@ -918,11 +915,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // User settings operations - SECURE implementation with ownership verification
-  async getUserSettings(partnerId: number): Promise<UserSettings | undefined> {
+  async getUserSettings(userId: number): Promise<UserSettings | undefined> {
     const [settings] = await db
       .select()
       .from(userSettings)
-      .where(eq(userSettings.partnerId, partnerId));
+      .where(eq(userSettings.userId, userId));
     return settings || undefined;
   }
 
@@ -953,11 +950,11 @@ export class DatabaseStorage implements IStorage {
   // All Planning operations include dual ownership verification for couple isolation
 
   // Recurring Transactions - SECURE implementation
-  async getRecurringTransactions(partnerId: number): Promise<RecurringTransaction[]> {
+  async getRecurringTransactions(userId: number): Promise<RecurringTransaction[]> {
     return await db
       .select()
       .from(recurringTransactions)
-      .where(eq(recurringTransactions.partnerId, partnerId))
+      .where(eq(recurringTransactions.userId, userId))
       .orderBy(recurringTransactions.nextOccurrence);
   }
 
@@ -1048,7 +1045,7 @@ export class DatabaseStorage implements IStorage {
     return await db.transaction(async (tx) => {
       // Create the daily transaction from recurring transaction
       const dailyTxData: InsertDailyTransaction = {
-        partnerId: recurringTx.partnerId,
+        userId: recurringTx.userId,
         amount: Number(recurringTx.amount), // Convert decimal string to number
         type: recurringTx.category === 'income' ? 'income' : 'expense', // Map category to type
         description: recurringTx.title,
@@ -1103,16 +1100,20 @@ export class DatabaseStorage implements IStorage {
     for (const recurringTx of dueTransactions) {
       try {
         // Check if daily transaction already exists for this date (prevent duplicates)
+        const whereConditions = [
+          eq(dailyTransactions.date, recurringTx.nextOccurrence),
+          eq(dailyTransactions.description, recurringTx.title)
+        ];
+        
+        // Add userId condition if it exists
+        if (recurringTx.userId) {
+          whereConditions.push(eq(dailyTransactions.userId, recurringTx.userId));
+        }
+        
         const existingTx = await db
           .select({ id: dailyTransactions.id })
           .from(dailyTransactions)
-          .where(
-            and(
-              eq(dailyTransactions.partnerId, recurringTx.partnerId),
-              eq(dailyTransactions.date, recurringTx.nextOccurrence),
-              eq(dailyTransactions.description, recurringTx.title)
-            )
-          )
+          .where(and(...whereConditions))
           .limit(1);
 
         if (existingTx.length > 0) {
@@ -1149,11 +1150,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Budget Forecasts - SECURE implementation
-  async getBudgetForecasts(partnerId: number): Promise<BudgetForecast[]> {
+  async getBudgetForecasts(userId: number): Promise<BudgetForecast[]> {
     return await db
       .select()
       .from(budgetForecasts)
-      .where(eq(budgetForecasts.partnerId, partnerId))
+      .where(eq(budgetForecasts.userId, userId))
       .orderBy(budgetForecasts.createdAt);
   }
 
@@ -1193,11 +1194,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Savings Plans - SECURE implementation
-  async getSavingsPlans(partnerId: number): Promise<SavingsPlan[]> {
+  async getSavingsPlans(userId: number): Promise<SavingsPlan[]> {
     return await db
       .select()
       .from(savingsPlans)
-      .where(eq(savingsPlans.partnerId, partnerId))
+      .where(eq(savingsPlans.userId, userId))
       .orderBy(savingsPlans.targetDate);
   }
 
@@ -1237,11 +1238,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Future Purchases - SECURE implementation
-  async getFuturePurchases(partnerId: number): Promise<FuturePurchase[]> {
+  async getFuturePurchases(userId: number): Promise<FuturePurchase[]> {
     return await db
       .select()
       .from(futurePurchases)
-      .where(eq(futurePurchases.partnerId, partnerId))
+      .where(eq(futurePurchases.userId, userId))
       .orderBy(futurePurchases.targetDate);
   }
 
@@ -1301,12 +1302,12 @@ export class DatabaseStorage implements IStorage {
   // ===== BUDGET LIMITS OPERATIONS =====
   // Enterprise-grade secure methods for budget limit management
 
-  async getBudgetLimits(partnerId: number): Promise<BudgetLimitWithCategory[]> {
+  async getBudgetLimits(userId: number): Promise<BudgetLimitWithCategory[]> {
     const limits = await db
       .select()
       .from(budgetLimits)
       .leftJoin(categories, eq(budgetLimits.categoryId, categories.id))
-      .where(eq(budgetLimits.partnerId, partnerId))
+      .where(eq(budgetLimits.userId, userId))
       .orderBy(categories.name);
 
     return limits.map(limit => ({
@@ -1358,7 +1359,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ✅ ИСПРАВЛЕНО: Атомарная транзакция для предотвращения race conditions 
-  async updateBudgetLimitSpent(categoryId: number, partnerId: number, amountSpent: number): Promise<void> {
+  async updateBudgetLimitSpent(categoryId: number, userId: number, amountSpent: number): Promise<void> {
     // Оборачиваем всю операцию в database transaction для атомарности
     await db.transaction(async (tx) => {
       // Get current month's budget limit for this category with SELECT FOR UPDATE
@@ -1370,7 +1371,7 @@ export class DatabaseStorage implements IStorage {
         .where(
           and(
             eq(budgetLimits.categoryId, categoryId),
-            eq(budgetLimits.partnerId, partnerId),
+            eq(budgetLimits.userId, userId),
             eq(budgetLimits.isActive, true)
           )
         );
@@ -1420,8 +1421,8 @@ export class DatabaseStorage implements IStorage {
   // ===== AI ANALYSIS SUPPORT METHODS =====
   // Enterprise-grade secure methods for couple data isolation
 
-  async getPartnersByCouple(coupleId: number): Promise<Partner[]> {
-    // First get the couple to find partner IDs
+  async getUsersByCouple(coupleId: number): Promise<User[]> {
+    // First get the couple to find user IDs
     const [couple] = await db
       .select()
       .from(couples)
@@ -1431,16 +1432,21 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
 
-    // Get both partners by their IDs
-    const partnersData = await db
-      .select()
-      .from(partners)
-      .where(or(
-        eq(partners.id, couple.partnerAId),
-        eq(partners.id, couple.partnerBId)
-      ));
+    // Get both users by their IDs (prefer new userAId/userBId, fallback to partner-based)
+    const userIds: number[] = [];
+    if (couple.userAId) userIds.push(couple.userAId);
+    if (couple.userBId) userIds.push(couple.userBId);
+    
+    if (userIds.length === 0) {
+      return [];
+    }
 
-    return partnersData;
+    const usersData = await db
+      .select()
+      .from(users)
+      .where(or(...userIds.map(id => eq(users.id, id))));
+
+    return usersData;
   }
 
   async getGoalsByCouple(coupleId: number): Promise<GoalWithItems[]> {
@@ -1472,8 +1478,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getTransactionsByCouple(coupleId: number, limit?: number): Promise<DailyTransaction[]> {
-    // Security: Get only transactions from partners within the couple
-    // First get the couple to find partner IDs
+    // Security: Get only transactions from users within the couple
+    // First get the couple to find user IDs
     const [couple] = await db
       .select()
       .from(couples)
@@ -1483,16 +1489,18 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
 
-    const partnerIds = [couple.partnerAId, couple.partnerBId];
+    const userIds: number[] = [];
+    if (couple.userAId) userIds.push(couple.userAId);
+    if (couple.userBId) userIds.push(couple.userBId);
     
-    if (partnerIds.length === 0) {
+    if (userIds.length === 0) {
       return [];
     }
 
     let query = db
       .select()
       .from(dailyTransactions)
-      .where(or(...partnerIds.map(id => eq(dailyTransactions.partnerId, id))))
+      .where(or(...userIds.map(id => eq(dailyTransactions.userId, id))))
       .orderBy(dailyTransactions.date);
 
     if (limit) {
@@ -1505,13 +1513,13 @@ export class DatabaseStorage implements IStorage {
   // ===== SMART CATEGORIES IMPLEMENTATION =====
   // Enterprise-grade secure smart categories with ownership verification
 
-  async getCategories(partnerId: number): Promise<CategoryWithRules[]> {
+  async getCategories(userId: number): Promise<CategoryWithRules[]> {
     const categoriesData = await db
       .select()
       .from(categories)
       .leftJoin(categoryRules, eq(categories.id, categoryRules.categoryId))
       .leftJoin(userCategoryStats, eq(categories.id, userCategoryStats.categoryId))
-      .where(eq(categories.partnerId, partnerId))
+      .where(eq(categories.userId, userId))
       .orderBy(categories.usageCount);
 
     // Group categories by ID and aggregate rules/stats
@@ -1572,12 +1580,12 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getCategoryByName(partnerId: number, name: string): Promise<Category | undefined> {
+  async getCategoryByName(userId: number, name: string): Promise<Category | undefined> {
     const [category] = await db
       .select()
       .from(categories)
       .where(and(
-        eq(categories.partnerId, partnerId),
+        eq(categories.userId, userId),
         eq(categories.name, name),
         eq(categories.isActive, true)
       ));
@@ -1645,21 +1653,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Category Learning operations
-  async getUserCategoryStats(partnerId: number): Promise<UserCategoryStats[]> {
+  async getUserCategoryStats(userId: number): Promise<UserCategoryStats[]> {
     return await db
       .select()
       .from(userCategoryStats)
-      .where(eq(userCategoryStats.partnerId, partnerId))
+      .where(eq(userCategoryStats.userId, userId))
       .orderBy(userCategoryStats.accuracyRate);
   }
 
-  async updateCategoryStats(partnerId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void> {
+  async updateCategoryStats(userId: number, categoryId: number, keyword: string, isCorrect: boolean): Promise<void> {
     // Try to find existing stat
     const [existingStat] = await db
       .select()
       .from(userCategoryStats)
       .where(and(
-        eq(userCategoryStats.partnerId, partnerId),
+        eq(userCategoryStats.userId, userId),
         eq(userCategoryStats.categoryId, categoryId),
         eq(userCategoryStats.keyword, keyword)
       ));
@@ -1683,7 +1691,7 @@ export class DatabaseStorage implements IStorage {
     } else {
       // Create new stat
       await db.insert(userCategoryStats).values({
-        partnerId,
+        userId,
         categoryId,
         keyword,
         correctPredictions: isCorrect ? 1 : 0,
@@ -1695,7 +1703,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Smart classification operations with user learning
-  async suggestCategory(partnerId: number, description: string): Promise<{
+  async suggestCategory(userId: number, description: string): Promise<{
     category: string;
     confidence: number;
     suggestions: Array<{
@@ -1705,11 +1713,11 @@ export class DatabaseStorage implements IStorage {
       color: string;
     }>;
   }> {
-    // Get all categories with their rules for this partner
-    const categoriesWithRules = await this.getCategories(partnerId);
+    // Get all categories with their rules for this user
+    const categoriesWithRules = await this.getCategories(userId);
     
     // Get user learning statistics for improving predictions
-    const userStats = await this.getUserCategoryStats(partnerId);
+    const userStats = await this.getUserCategoryStats(userId);
     
     const suggestions: Array<{
       name: string;
@@ -1810,13 +1818,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // System categories initialization
-  async initializeSystemCategories(partnerId: number, coupleId?: number): Promise<void> {
-    // Check if system categories already exist for this partner
+  async initializeSystemCategories(userId: number, coupleId?: number): Promise<void> {
+    // Check if system categories already exist for this user
     const existingCategories = await db
       .select()
       .from(categories)
       .where(and(
-        eq(categories.partnerId, partnerId),
+        eq(categories.userId, userId),
         eq(categories.isSystem, true)
       ));
 
@@ -1888,7 +1896,7 @@ export class DatabaseStorage implements IStorage {
     // Create categories and their rules
     for (const categoryData of systemCategories) {
       const category = await this.createCategory({
-        partnerId,
+        userId,
         coupleId,
         name: categoryData.name,
         description: categoryData.description,
@@ -1912,11 +1920,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ====================== WALLET OPERATIONS ======================
-  async getWallets(partnerId: number): Promise<Wallet[]> {
+  async getWallets(userId: number): Promise<Wallet[]> {
     return await db
       .select()
       .from(wallets)
-      .where(eq(wallets.partnerId, partnerId))
+      .where(eq(wallets.userId, userId))
       .orderBy(desc(wallets.createdAt));
   }
 
@@ -1989,11 +1997,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ====================== CALIBRATION OPERATIONS ======================
-  async getCalibrations(partnerId: number): Promise<Calibration[]> {
+  async getCalibrations(userId: number): Promise<Calibration[]> {
     return await db
       .select()
       .from(calibrations)
-      .where(eq(calibrations.partnerId, partnerId))
+      .where(eq(calibrations.userId, userId))
       .orderBy(desc(calibrations.date));
   }
 
@@ -2061,11 +2069,11 @@ export class DatabaseStorage implements IStorage {
 
   // ====================== GAMIFICATION OPERATIONS ======================
   // Achievements
-  async getAchievements(partnerId: number): Promise<Achievement[]> {
+  async getAchievements(userId: number): Promise<Achievement[]> {
     return await db
       .select()
       .from(achievements)
-      .where(eq(achievements.partnerId, partnerId))
+      .where(eq(achievements.userId, userId))
       .orderBy(desc(achievements.createdAt));
   }
 
@@ -2108,11 +2116,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Challenges
-  async getChallenges(partnerId: number): Promise<Challenge[]> {
+  async getChallenges(userId: number): Promise<Challenge[]> {
     return await db
       .select()
       .from(challenges)
-      .where(eq(challenges.partnerId, partnerId))
+      .where(eq(challenges.userId, userId))
       .orderBy(desc(challenges.createdAt));
   }
 
@@ -2155,11 +2163,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Activity Streaks
-  async getActivityStreaks(partnerId: number): Promise<ActivityStreak[]> {
+  async getActivityStreaks(userId: number): Promise<ActivityStreak[]> {
     return await db
       .select()
       .from(activityStreaks)
-      .where(eq(activityStreaks.partnerId, partnerId))
+      .where(eq(activityStreaks.userId, userId))
       .orderBy(desc(activityStreaks.createdAt));
   }
 

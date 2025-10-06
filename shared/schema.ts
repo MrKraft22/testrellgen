@@ -1125,7 +1125,7 @@ export const insertDailyTransactionSchema = createInsertSchema(dailyTransactions
 });
 
 // DEPRECATED: Partner invites schema (for backward compatibility)
-export const insertPartnerInviteSchema = createInsertSchema(userInvites).omit({
+export const insertPartnerInviteSchema = createInsertSchema(partnerInvites).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
