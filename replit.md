@@ -6,6 +6,39 @@ TogetherBudget is a web application designed for couples to manage their finance
 
 ## Recent Changes
 
+### 2025-10-06: Compact Calendar with Month/Week View Switcher
+- **Ultra-Compact Calendar Design**: Dramatically reduced font sizes for denser information display
+  - Transaction amounts: `text-[10px]` with `leading-3` (previously `text-xs`)
+  - Dollar signs: `text-[8px]` (previously `text-[10px]`)
+  - Balance badges: `text-[10px]` with tighter padding
+  - Reduced cell padding from `p-2` to `p-1.5` for more compact layout
+- **Always-Visible Income/Expense Display**: Eliminated conditional rendering
+  - Both income and expense values always shown in every cell, even when 0
+  - Zero values displayed in gray (`text-gray-400`) instead of hiding
+  - Removed "Нет операций" message - replaced with consistent "0$" display
+  - Added `truncate` class to prevent text overflow
+- **Removed "Сегодня" Badge**: Today's date now only indicated by ring border
+  - Blue ring (`ring-2 ring-blue-500`) provides sufficient visual indicator
+  - Removed redundant "Сегодня" badge to save space
+- **Planned Transactions Removed from Calendar**: Simplified calendar to show only real transactions
+  - Filtered out all planned/recurring transactions from day cells
+  - Eliminated duplicate transaction counts caused by mixing real and planned
+  - Removed "План" badge and all planned transaction styling
+  - Transaction counter now accurately reflects only real transactions
+- **Month/Week View Switcher**: Added flexible calendar viewing modes
+  - Tabs component with "Месяц" and "Неделя" options
+  - **Month View**: Traditional full month grid (4-6 weeks)
+  - **Week View**: Single week display (Mon-Sun, 7 days)
+  - Independent navigation for each mode (prev/next month vs prev/next week)
+  - "Сегодня" button adapts to current mode (return to current month/week)
+  - Week header shows date range format: "1 дек - 7 дек 2024"
+- **Technical Implementation**:
+  - Created `getWeekDates()` to generate week date arrays from any date
+  - Created `formatWeekRange()` for Russian-localized week range display
+  - Added `viewMode` state to CalendarGridView ('month' | 'week')
+  - Conditional rendering based on viewMode with shared CalendarDayCell component
+  - Mobile-responsive tabs and navigation controls
+
 ### 2025-10-06: Currency Selection with Preference Persistence
 - **Multi-Currency Transaction Input**: Users can now create transactions in USD, RUB, or IDR
   - Added currency selector to transaction form with flags and currency symbols (💵 USD, ₽ RUB, 💴 IDR)
