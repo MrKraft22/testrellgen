@@ -53,18 +53,18 @@ export default function PersonalBudgetPage() {
         {/* Табы для календаря, загрузки чеков и кошельков */}
         <Tabs defaultValue="calendar" className="w-full">
           <TabsList className="grid w-full grid-cols-3 max-w-2xl mx-auto mb-4 sm:mb-8 h-auto">
-            <TabsTrigger value="calendar" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 sm:px-3 py-2" data-testid="tab-calendar">
-              <Calendar className="w-3 h-3 sm:w-4 sm:h-4" />
+            <TabsTrigger value="calendar" className="flex items-center gap-2 text-sm px-3 py-3" data-testid="tab-calendar">
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="hidden sm:inline">Календарь</span>
               <span className="sm:hidden">Кал.</span>
             </TabsTrigger>
-            <TabsTrigger value="wallets" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 sm:px-3 py-2" data-testid="tab-wallets">
-              <Wallet className="w-3 h-3 sm:w-4 sm:h-4" />
+            <TabsTrigger value="wallets" className="flex items-center gap-2 text-sm px-3 py-3" data-testid="tab-wallets">
+              <Wallet className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="hidden sm:inline">Кошельки</span>
               <span className="sm:hidden">Кош.</span>
             </TabsTrigger>
-            <TabsTrigger value="receipt" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 sm:px-3 py-2" data-testid="tab-receipt">
-              <Camera className="w-3 h-3 sm:w-4 sm:h-4" />
+            <TabsTrigger value="receipt" className="flex items-center gap-2 text-sm px-3 py-3" data-testid="tab-receipt">
+              <Camera className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="hidden sm:inline">Загрузить чек</span>
               <span className="sm:hidden">Чек</span>
             </TabsTrigger>
