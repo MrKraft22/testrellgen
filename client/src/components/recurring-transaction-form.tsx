@@ -429,27 +429,27 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
           {/* Preview */}
           {form.formState.isValid && (
             <div className="space-y-3 border-t pt-6">
-              <h3 className="text-sm font-medium text-gray-700">Предпросмотр:</h3>
-              <div className="p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                      categoryType === 'income' ? 'bg-green-100' : 
-                      categoryType === 'expense' ? 'bg-red-100' : 'bg-blue-100'
+              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Предпросмотр:</h3>
+              <div className="p-3 sm:p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="flex items-center space-x-3 min-w-0 flex-1">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      categoryType === 'income' ? 'bg-green-100 dark:bg-green-900' : 
+                      categoryType === 'expense' ? 'bg-red-100 dark:bg-red-900' : 'bg-blue-100 dark:bg-blue-900'
                     }`}>
                       <DollarSign className={`w-4 h-4 ${
-                        categoryType === 'income' ? 'text-green-600' : 
-                        categoryType === 'expense' ? 'text-red-600' : 'text-blue-600'
+                        categoryType === 'income' ? 'text-green-600 dark:text-green-400' : 
+                        categoryType === 'expense' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'
                       }`} />
                     </div>
-                    <div>
-                      <p className="font-medium">{form.getValues("title") || "Название операции"}</p>
-                      <div className="flex items-center space-x-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium truncate">{form.getValues("title") || "Название операции"}</p>
+                      <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
                         <Badge variant="outline" className="text-xs">
                           {categoryType === 'income' ? 'Доход' : 
                            categoryType === 'expense' ? 'Расход' : 'Инвестиция'}
                         </Badge>
-                        <Badge variant="secondary" className="text-xs">
+                        <Badge variant="secondary" className="text-xs max-w-[120px] sm:max-w-none truncate">
                           {repeatType === 'monthly' ? `Каждые ${form.getValues("frequency")} мес.` :
                            repeatType === 'weekly' ? `Каждые ${form.getValues("frequency")} нед.` :
                            repeatType === 'yearly' ? `Каждые ${form.getValues("frequency")} г.` :
@@ -458,14 +458,14 @@ export function RecurringTransactionForm({ partner, transaction, onClose }: Recu
                       </div>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right flex-shrink-0">
                     <p className={`font-semibold ${
-                      categoryType === 'income' ? 'text-green-600' : 
-                      categoryType === 'expense' ? 'text-red-600' : 'text-blue-600'
+                      categoryType === 'income' ? 'text-green-600 dark:text-green-400' : 
+                      categoryType === 'expense' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'
                     }`}>
                       {categoryType === 'income' ? '+' : '-'}${form.getValues("amount")?.toLocaleString() || '0'}
                     </p>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
                       Начало: {form.getValues("startDate") ? 
                         format(form.getValues("startDate"), "dd.MM.yyyy") : "Не выбрано"}
                     </p>

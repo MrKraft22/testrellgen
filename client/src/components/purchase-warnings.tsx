@@ -175,12 +175,12 @@ export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
                   ))}
                 </ul>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <DollarSign className="w-3 h-3" />
-                <span>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs sm:text-sm font-medium">
+                <DollarSign className="w-3 h-3 hidden sm:inline" />
+                <span className="break-words">
                   Требуется: ${warning.totalAmount.toLocaleString()} | 
-                  Прогноз: ${warning.projectedCapital.toFixed(0)} | 
-                  Нехватка: ${warning.shortage.toFixed(0)}
+                  Прогноз: ${Number(warning.projectedCapital.toFixed(0)).toLocaleString()} | 
+                  Нехватка: ${Number(warning.shortage.toFixed(0)).toLocaleString()}
                 </span>
               </div>
             </AlertDescription>

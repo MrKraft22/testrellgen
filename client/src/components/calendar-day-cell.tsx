@@ -72,7 +72,7 @@ export default function CalendarDayCell({
   return (
     <Card 
       className={`
-        h-24 cursor-pointer transition-all duration-200 hover:shadow-md
+        h-16 sm:h-20 lg:h-24 cursor-pointer transition-all duration-200 hover:shadow-md
         ${!isCurrentMonth ? 'opacity-40 bg-gray-50/50 dark:bg-gray-900/20' : ''}
         ${isToday ? 'ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/20' : ''}
         ${isWeekend && isCurrentMonth ? 'bg-orange-50/30 dark:bg-orange-950/10' : ''}

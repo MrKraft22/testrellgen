@@ -142,7 +142,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
   };
 
   const onCreateSubmit = (data: WalletFormData) => {
-    createWalletMutation.mutate(data);
+    createWalletMutation.mutate({ ...data, partnerId: partner.id } as any);
   };
 
   const onEditSubmit = (data: WalletFormData) => {
