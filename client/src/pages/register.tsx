@@ -11,12 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
-import { Eye, EyeOff, Heart, Users, CheckCircle, Shield } from "lucide-react";
+import { Eye, EyeOff, Heart, Users, CheckCircle, Shield, Check, X } from "lucide-react";
 
 const registerSchema = z.object({
   name: z.string().min(2, "Имя должно содержать минимум 2 символа"),
   email: z.string().email("Введите корректный email"),
-  password: z.string().min(6, "Пароль должен содержать минимум 6 символов"),
+  password: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Пароли не совпадают",
@@ -24,6 +24,22 @@ const registerSchema = z.object({
 });
 
 type RegisterForm = z.infer<typeof registerSchema>;
+
+// Password requirement indicator component
+function PasswordRequirement({ met, text }: { met: boolean; text: string }) {
+  return (
+    <div className="flex items-center gap-2" data-testid={`requirement-${text.toLowerCase().replace(/\s+/g, '-')}`}>
+      {met ? (
+        <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+      ) : (
+        <X className="w-4 h-4 text-gray-400 flex-shrink-0" />
+      )}
+      <span className={`text-xs ${met ? 'text-green-700' : 'text-gray-600'}`}>
+        {text}
+      </span>
+    </div>
+  );
+}
 
 export default function RegisterPage() {
   const [, setLocation] = useLocation();
@@ -133,7 +149,7 @@ export default function RegisterPage() {
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="Минимум 6 символов"
+                    placeholder="Минимум 8 символов"
                     data-testid="input-password"
                     {...form.register("password")}
                   />
@@ -146,6 +162,30 @@ export default function RegisterPage() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                
+                {/* Password strength indicator */}
+                {form.watch("password") && (
+                  <div className="mt-2 p-3 bg-gray-50 rounded-lg space-y-1.5" data-testid="password-requirements">
+                    <p className="text-xs font-medium text-gray-700 mb-2">Требования к паролю:</p>
+                    <PasswordRequirement
+                      met={form.watch("password").length >= 8}
+                      text="Минимум 8 символов"
+                    />
+                    <PasswordRequirement
+                      met={/[A-Z]/.test(form.watch("password"))}
+                      text="Одна заглавная буква (A-Z)"
+                    />
+                    <PasswordRequirement
+                      met={/[a-z]/.test(form.watch("password"))}
+                      text="Одна строчная буква (a-z)"
+                    />
+                    <PasswordRequirement
+                      met={/\d/.test(form.watch("password"))}
+                      text="Одна цифра (0-9)"
+                    />
+                  </div>
+                )}
+                
                 {form.formState.errors.password && (
                   <p className="text-sm text-red-500">
                     {form.formState.errors.password.message}

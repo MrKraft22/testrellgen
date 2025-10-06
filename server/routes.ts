@@ -73,56 +73,38 @@ function asyncHandler(fn: (req: Request, res: Response, next: NextFunction) => P
   };
 }
 
-// Security: Strong password validation function
+// Security: Password validation function - simplified for better UX
 function validatePasswordStrength(password: string): {
   isValid: boolean;
   message: string;
   missingRequirements: string[];
 } {
-  const requirements = [];
   const missingRequirements = [];
 
-  // Minimum length requirement
-  if (password.length < 12) {
-    missingRequirements.push("At least 12 characters");
+  // Minimum length requirement - 8 characters
+  if (password.length < 8) {
+    missingRequirements.push("Минимум 8 символов");
   }
 
   // Uppercase letter requirement
   if (!/[A-Z]/.test(password)) {
-    missingRequirements.push("At least one uppercase letter");
+    missingRequirements.push("Одна заглавная буква");
   }
 
   // Lowercase letter requirement
   if (!/[a-z]/.test(password)) {
-    missingRequirements.push("At least one lowercase letter");
+    missingRequirements.push("Одна строчная буква");
   }
 
   // Number requirement
   if (!/\d/.test(password)) {
-    missingRequirements.push("At least one number");
-  }
-
-  // Special character requirement
-  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
-    missingRequirements.push("At least one special character (!@#$%^&*()_+-=[]{}|;':\",./<>?)");
-  }
-
-  // Common password blacklist
-  const commonPasswords = [
-    'password', '123456', '123456789', 'qwerty', 'password123', 
-    'admin', 'letmein', 'welcome', 'monkey', '1234567890',
-    'password1', 'qwerty123', 'admin123', 'welcome123', 'password12',
-    'togetherbudget', 'budget123', 'finance', 'money123'
-  ];
-  
-  if (commonPasswords.some(common => password.toLowerCase().includes(common.toLowerCase()))) {
-    missingRequirements.push("Password contains common words or patterns");
+    missingRequirements.push("Одна цифра");
   }
 
   const isValid = missingRequirements.length === 0;
   const message = isValid 
-    ? "Password meets all security requirements"
-    : "Password does not meet security requirements: " + missingRequirements.join(", ");
+    ? "Пароль соответствует всем требованиям"
+    : "Пароль не соответствует требованиям: " + missingRequirements.join(", ");
 
   return {
     isValid,
