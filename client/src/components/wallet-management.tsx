@@ -231,7 +231,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                 Добавить кошелёк
               </Button>
             </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Добавить новый кошелёк</DialogTitle>
               <DialogDescription>
@@ -265,7 +265,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                             <SelectValue placeholder="Выберите тип" />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent>
+                        <SelectContent className="z-[100]">
                           <SelectItem value="card">💳 Банковская карта</SelectItem>
                           <SelectItem value="crypto">₿ Крипто кошелёк</SelectItem>
                           <SelectItem value="cash">💵 Наличные</SelectItem>
@@ -287,7 +287,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                             <SelectValue placeholder="Выберите валюту" />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent>
+                        <SelectContent className="z-[100]">
                           <SelectItem value="RUB">₽ Рубли (RUB)</SelectItem>
                           <SelectItem value="USD">$ Доллары (USD)</SelectItem>
                           <SelectItem value="IDR">Rp Рупии (IDR)</SelectItem>
@@ -403,7 +403,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
 
       {/* Edit Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Редактировать кошелёк</DialogTitle>
             <DialogDescription>
@@ -437,7 +437,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                           <SelectValue placeholder="Выберите тип" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="z-[100]">
                         <SelectItem value="card">💳 Банковская карта</SelectItem>
                         <SelectItem value="crypto">₿ Крипто кошелёк</SelectItem>
                         <SelectItem value="cash">💵 Наличные</SelectItem>
@@ -459,7 +459,7 @@ export default function WalletManagement({ partner }: WalletManagementProps) {
                           <SelectValue placeholder="Выберите валюту" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="z-[100]">
                         <SelectItem value="RUB">₽ Рубли (RUB)</SelectItem>
                         <SelectItem value="USD">$ Доллары (USD)</SelectItem>
                         <SelectItem value="IDR">Rp Рупии (IDR)</SelectItem>
