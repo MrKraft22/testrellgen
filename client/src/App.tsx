@@ -63,21 +63,21 @@ function Router() {
   const { isTelegramWebApp, initData, isInitialized } = useTelegram();
   const [location, setLocation] = useLocation();
 
-  // Priority 1: Telegram Mini App seamless authentication
-  // If user opened via Telegram Mini App and has initData but is NOT authenticated
-  // → Show seamless auth screen (NO login form!)
-  if (isInitialized && isTelegramWebApp && initData && !isAuthenticated && !isLoading) {
-    console.log('🚀 Telegram Mini App detected - starting seamless auth');
-    return <TelegramAuthScreen initData={initData} />;
-  }
-
-  // Priority 2: Show loading spinner while checking auth
-  if (isLoading) {
+  // Priority 1: Show loading spinner while checking auth OR initializing Telegram
+  if (isLoading || !isInitialized) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500"></div>
       </div>
     );
+  }
+
+  // Priority 2: Telegram Mini App seamless authentication (ONLY if we have initData)
+  // If user opened via Telegram Mini App WITH initData but is NOT authenticated
+  // → Show seamless auth screen (NO login form!)
+  if (isTelegramWebApp && initData && !isAuthenticated) {
+    console.log('🚀 Telegram Mini App detected with initData - starting seamless auth');
+    return <TelegramAuthScreen initData={initData} />;
   }
 
   // Priority 3: If user is authenticated but on auth pages, redirect to dashboard
@@ -87,6 +87,7 @@ function Router() {
   }
 
   // Priority 4: Normal routing
+  // NOTE: If Telegram WebApp opened without initData (via bot menu), user must login normally
   return isAuthenticated ? <AuthenticatedRouter /> : <UnauthenticatedRouter />;
 }
 
