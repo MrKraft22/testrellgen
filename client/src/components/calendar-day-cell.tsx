@@ -111,7 +111,7 @@ export default function CalendarDayCell({
             <>
               {/* Реальные доходы */}
               {totalIncome > 0 && (
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-sm">
                   <span className="text-green-600 dark:text-green-400">+{formatAmount(totalIncome)}</span>
                   <span className="text-green-500 text-xs">$</span>
                 </div>
@@ -119,7 +119,7 @@ export default function CalendarDayCell({
               
               {/* Реальные расходы */}
               {totalExpense > 0 && (
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-sm">
                   <span className="text-red-600 dark:text-red-400">-{formatAmount(totalExpense)}</span>
                   <span className="text-red-500 text-xs">$</span>
                 </div>
@@ -127,7 +127,7 @@ export default function CalendarDayCell({
 
               {/* Планируемые доходы */}
               {plannedIncome > 0 && (
-                <div className="flex items-center justify-between text-xs opacity-60">
+                <div className="flex items-center justify-between text-sm opacity-60">
                   <span className="text-purple-600 dark:text-purple-400">+{formatAmount(plannedIncome)}</span>
                   <span className="text-purple-500 text-xs">$ план</span>
                 </div>
@@ -135,14 +135,14 @@ export default function CalendarDayCell({
               
               {/* Планируемые расходы */}
               {plannedExpense > 0 && (
-                <div className="flex items-center justify-between text-xs opacity-60">
+                <div className="flex items-center justify-between text-sm opacity-60">
                   <span className="text-purple-600 dark:text-purple-400">-{formatAmount(plannedExpense)}</span>
                   <span className="text-purple-500 text-xs">$ план</span>
                 </div>
               )}
             </>
           ) : (
-            <div className="text-center text-xs text-gray-400 dark:text-gray-600">
+            <div className="text-center text-sm text-gray-400 dark:text-gray-600">
               Нет операций
             </div>
           )}
@@ -152,7 +152,7 @@ export default function CalendarDayCell({
         <div className="flex items-center justify-between">
           {hasTransactions ? (
             <div className={`
-              text-xs font-semibold px-2 py-1 rounded-full
+              text-sm font-semibold px-2 py-1 rounded-full
               ${balance > 0 
                 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
                 : balance < 0 
@@ -169,7 +169,7 @@ export default function CalendarDayCell({
           
           {/* Индикатор количества транзакций */}
           {hasTransactions && (
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className="text-sm text-gray-500 dark:text-gray-400">
               {transactions.length}
             </div>
           )}
