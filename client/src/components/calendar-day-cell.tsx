@@ -81,7 +81,7 @@ export default function CalendarDayCell({
       onClick={() => onDayClick(date)}
       data-testid={`calendar-day-${date}`}
     >
-      <CardContent className="p-2 h-full flex flex-col justify-between">
+      <CardContent className="p-1.5 h-full flex flex-col justify-between">
         {/* Верхняя часть - дата */}
         <div className="flex items-center justify-between">
           <div className={`
@@ -92,13 +92,8 @@ export default function CalendarDayCell({
           `}>
             {day}
           </div>
-          {isToday && (
-            <Badge variant="secondary" className="text-xs px-1 py-0 bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-              Сегодня
-            </Badge>
-          )}
           {hasPlanned && !isToday && (
-            <Badge variant="outline" className="text-xs px-1 py-0 border-purple-300 text-purple-600 dark:border-purple-700 dark:text-purple-400">
+            <Badge variant="outline" className="text-[10px] px-1 py-0 border-purple-300 text-purple-600 dark:border-purple-700 dark:text-purple-400">
               План
             </Badge>
           )}
@@ -107,19 +102,19 @@ export default function CalendarDayCell({
         {/* Средняя часть - суммы */}
         <div className="flex-1 flex flex-col justify-center space-y-0.5">
           {/* Доходы - всегда показываем */}
-          <div className="flex items-center justify-between">
-            <span className={`text-xs ${totalIncome > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-600'}`}>
+          <div className="flex items-center justify-between w-full">
+            <span className={`text-[10px] leading-3 truncate ${totalIncome > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-600'}`}>
               +{formatAmount(totalIncome)}
             </span>
-            <span className={`text-[10px] ${totalIncome > 0 ? 'text-green-500' : 'text-gray-400'}`}>$</span>
+            <span className={`text-[8px] ml-0.5 ${totalIncome > 0 ? 'text-green-500' : 'text-gray-400'}`}>$</span>
           </div>
           
           {/* Расходы - всегда показываем */}
-          <div className="flex items-center justify-between">
-            <span className={`text-xs ${totalExpense > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-400 dark:text-gray-600'}`}>
+          <div className="flex items-center justify-between w-full">
+            <span className={`text-[10px] leading-3 truncate ${totalExpense > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-400 dark:text-gray-600'}`}>
               -{formatAmount(totalExpense)}
             </span>
-            <span className={`text-[10px] ${totalExpense > 0 ? 'text-red-500' : 'text-gray-400'}`}>$</span>
+            <span className={`text-[8px] ml-0.5 ${totalExpense > 0 ? 'text-red-500' : 'text-gray-400'}`}>$</span>
           </div>
         </div>
 
@@ -127,7 +122,7 @@ export default function CalendarDayCell({
         <div className="flex items-center justify-between">
           {balance !== 0 ? (
             <div className={`
-              text-xs font-semibold px-2 py-0.5 rounded-full
+              text-[10px] font-semibold px-1.5 py-0.5 rounded-full truncate
               ${balance > 0 
                 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
                 : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}
@@ -141,9 +136,9 @@ export default function CalendarDayCell({
           ) : null}
           
           {/* Индикатор количества транзакций */}
-          {transactions.length > 0 && (
-            <div className="text-xs text-gray-500 dark:text-gray-400">
-              {transactions.length}
+          {realTransactions.length > 0 && (
+            <div className="text-[10px] text-gray-500 dark:text-gray-400">
+              {realTransactions.length}
             </div>
           )}
         </div>
