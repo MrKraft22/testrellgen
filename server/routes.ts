@@ -2275,23 +2275,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/settings", requireAuth, asyncHandler(async (req: Request, res: Response) => {
     try {
       // Security: Получаем partner текущего пользователя
-      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      let userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      
+      // Если partner не существует (старые пользователи), создаем его автоматически
       if (!userPartner) {
-        // Audit no partner access attempt
+        const user = await storage.getUser(req.session.userId!);
+        if (!user) {
+          throw createError("User not found", 404, "USER_NOT_FOUND");
+        }
+        
+        const partnerData = insertPartnerSchema.parse({
+          userId: user.id,
+          name: user.name || user.email.split('@')[0],
+          color: 'blue',
+        });
+        
+        userPartner = await storage.createPartner(partnerData);
+        
+        // Update session with partner ID
+        req.session.partnerId = userPartner.id;
+        
         logger.audit({
-          eventType: 'SETTINGS_ACCESS_DENIED',
+          eventType: 'PARTNER_CREATE',
           userId: req.session.userId,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
-          success: false,
-          resource: 'user_settings',
-          risk: 'MEDIUM',
+          success: true,
+          resource: 'partner',
+          resourceId: userPartner.id.toString(),
+          risk: 'LOW',
           metadata: { 
-            reason: 'user_has_no_partner'
+            reason: 'auto_created_for_settings_access',
+            partnerName: userPartner.name
           }
         });
-        
-        throw createError("User has no partner - cannot access settings", 403, "NO_PARTNER_ACCESS");
       }
 
       // Получаем настройки пользователя ИЛИ создаем дефолтные
@@ -2356,24 +2373,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const settingsData = updateUserSettingsSchema.parse(req.body);
 
       // Security: Получаем partner текущего пользователя
-      const userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      let userPartner = await storage.getPartnerByUserId(req.session.userId!);
+      
+      // Если partner не существует (старые пользователи), создаем его автоматически
       if (!userPartner) {
-        // Audit unauthorized access attempt
+        const user = await storage.getUser(req.session.userId!);
+        if (!user) {
+          throw createError("User not found", 404, "USER_NOT_FOUND");
+        }
+        
+        const partnerData = insertPartnerSchema.parse({
+          userId: user.id,
+          name: user.name || user.email.split('@')[0],
+          color: 'blue',
+        });
+        
+        userPartner = await storage.createPartner(partnerData);
+        
+        // Update session with partner ID
+        req.session.partnerId = userPartner.id;
+        
         logger.audit({
-          eventType: 'SETTINGS_UPDATE_DENIED',
+          eventType: 'PARTNER_CREATE',
           userId: req.session.userId,
           ip: req.ip,
           userAgent: req.get('User-Agent'),
-          success: false,
-          resource: 'user_settings',
-          risk: 'HIGH',
+          success: true,
+          resource: 'partner',
+          resourceId: userPartner.id.toString(),
+          risk: 'LOW',
           metadata: { 
-            reason: 'user_has_no_partner',
-            requestedChanges: settingsData
+            reason: 'auto_created_for_settings_update',
+            partnerName: userPartner.name
           }
         });
-        
-        throw createError("User has no partner - cannot update settings", 403, "NO_PARTNER_ACCESS");
       }
 
       // Получаем существующие настройки
