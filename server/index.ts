@@ -10,6 +10,10 @@ import { purchaseNotificationScheduler } from "./purchase-notification-scheduler
 import { seedSystemCategories } from "./seed-system-categories";
 import { startAlertMonitoring } from "./alert-service";
 import { registerQueueHandlers } from "./queue-handlers";
+import { validateEnv } from "./env-guard.js";
+
+// Validate environment variables at startup
+validateEnv();
 
 // Security: Extend session type for CSRF secret
 declare module 'express-session' {
@@ -30,11 +34,6 @@ app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 // Security: Environment detection
 const isProduction = process.env.NODE_ENV === 'production';
 const isDevelopment = !isProduction;
-
-// Security: Validate SESSION_SECRET in production
-if (isProduction && !process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET environment variable is required in production');
-}
 
 // Security: Session configuration with enhanced security
 app.use(session({

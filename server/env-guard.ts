@@ -1,55 +1,103 @@
-import type { Request, Response, NextFunction } from 'express';
-import { logger } from './logger';
+import { logger } from './logger.js';
+
+interface EnvConfig {
+  required: string[];
+  optional: string[];
+}
+
+const envConfigs: Record<string, EnvConfig> = {
+  development: {
+    required: ['DATABASE_URL', 'NODE_ENV'],
+    optional: ['SESSION_SECRET', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID'],
+  },
+  production: {
+    required: [
+      'DATABASE_URL',
+      'SESSION_SECRET',
+      'NODE_ENV',
+      'ANTHROPIC_API_KEY',
+      'TELEGRAM_BOT_TOKEN',
+    ],
+    optional: ['OPENAI_API_KEY', 'TELEGRAM_ADMIN_CHAT_ID', 'PAYMENT_PROVIDER'],
+  },
+  test: {
+    required: ['DATABASE_URL', 'NODE_ENV'],
+    optional: [],
+  },
+};
 
 /**
- * Environment Guard Middleware
- * Validates critical environment variables and logs warnings
+ * Validates environment variables at application startup
+ * Exits process if critical variables are missing
  */
-export function envGuard(req: Request, res: Response, next: NextFunction) {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const isProduction = process.env.NODE_ENV === 'production';
+export function validateEnv(): void {
+  const env = process.env.NODE_ENV || 'development';
+  const config = envConfigs[env] || envConfigs.development;
 
-  // Critical checks
-  if (!process.env.DATABASE_URL) {
-    errors.push('DATABASE_URL is not set');
+  logger.info(`🔍 Validating environment variables for: ${env}`);
+
+  const missing: string[] = [];
+  const present: string[] = [];
+
+  // Check required variables
+  for (const varName of config.required) {
+    if (!process.env[varName]) {
+      missing.push(varName);
+    } else {
+      present.push(varName);
+    }
   }
 
-  if (isProduction && !process.env.SESSION_SECRET) {
-    errors.push('SESSION_SECRET is required in production');
+  // Log present variables (without values for security)
+  if (present.length > 0) {
+    logger.info(`✅ Required variables present: ${present.join(', ')}`);
   }
 
-  // Warning checks
-  if (!process.env.ANTHROPIC_API_KEY) {
-    warnings.push('ANTHROPIC_API_KEY not set - AI features will be disabled');
+  // Check optional variables
+  const optionalPresent: string[] = [];
+  const optionalMissing: string[] = [];
+  
+  for (const varName of config.optional) {
+    if (process.env[varName]) {
+      optionalPresent.push(varName);
+    } else {
+      optionalMissing.push(varName);
+    }
   }
 
-  if (!process.env.TELEGRAM_BOT_TOKEN) {
-    warnings.push('TELEGRAM_BOT_TOKEN not set - Telegram bot will be disabled');
+  if (optionalPresent.length > 0) {
+    logger.info(`ℹ️  Optional variables present: ${optionalPresent.join(', ')}`);
   }
 
-  // Log warnings
-  if (warnings.length > 0) {
-    logger.warn('Environment warnings detected', { 
-      warnings,
-      environment: process.env.NODE_ENV 
+  if (optionalMissing.length > 0) {
+    logger.warn(`⚠️  Optional variables missing: ${optionalMissing.join(', ')}`);
+  }
+
+  // Validate SESSION_SECRET length in production
+  if (env === 'production' && process.env.SESSION_SECRET) {
+    if (process.env.SESSION_SECRET.length < 32) {
+      logger.error('❌ SESSION_SECRET must be at least 32 characters in production');
+      missing.push('SESSION_SECRET (min 32 chars)');
+    }
+  }
+
+  // Fail if required variables are missing
+  if (missing.length > 0) {
+    logger.error(`❌ Missing required environment variables for ${env}:`);
+    missing.forEach((varName) => {
+      logger.error(`   - ${varName}`);
     });
+    
+    logger.error('\n📝 To fix this:');
+    logger.error('   1. Set the missing environment variables');
+    logger.error('   2. For production deployment:');
+    logger.error('      - Vercel: Set in project settings > Environment Variables');
+    logger.error('      - Railway: Set in project settings > Variables');
+    
+    process.exit(1);
   }
 
-  // Block on errors
-  if (errors.length > 0) {
-    const configError = new Error('Critical environment errors detected');
-    logger.error('Critical environment errors detected', configError, { 
-      errors,
-      environment: process.env.NODE_ENV 
-    });
-    return res.status(500).json({ 
-      error: 'Server configuration error',
-      details: isProduction ? undefined : errors 
-    });
-  }
-
-  next();
+  logger.info(`✅ Environment validation passed for ${env}`);
 }
 
 /**
