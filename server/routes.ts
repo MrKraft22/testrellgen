@@ -10,6 +10,7 @@ import { authRateLimit, apiRateLimit, authSlowDown } from "./rate-limiter";
 import { notificationService } from "./notification-service";
 import { ocrService } from "./ocr-service";
 import * as currencyService from "./currency-service";
+import { getEnvironmentInfo } from "./env-guard";
 import multer from "multer";
 
 // Типы для стандартизированных ошибок
@@ -486,11 +487,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Health check endpoints - не требуют аутентификации, только GET методы
   app.use('/health*', allowOnlyGet());
   app.use('/metrics', allowOnlyGet());
+  app.use('/whoami', allowOnlyGet());
   
   app.get('/health', healthHandler);
   app.get('/health/readiness', readinessHandler);
   app.get('/health/liveness', livenessHandler);
   app.get('/metrics', metricsHandler);
+  
+  // Environment info endpoint for debugging
+  app.get('/whoami', (req, res) => {
+    const envInfo = getEnvironmentInfo();
+    res.json(envInfo);
+  });
 
   // Authentication routes - with rate limiting
   app.post("/api/auth/register", authRateLimit, authSlowDown, asyncHandler(async (req, res) => {

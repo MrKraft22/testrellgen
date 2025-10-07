@@ -55,7 +55,6 @@ app.use(session({
 // Security: CSRF Protection (simplified configuration for stability)
 const {
   invalidCsrfTokenError,
-  generateToken,
   validateRequest,
   doubleCsrfProtection,
 } = doubleCsrf({
