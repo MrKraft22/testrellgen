@@ -1,17 +1,20 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Shield, Settings as SettingsIcon, Bell, Save, Loader2 } from "lucide-react";
+import { AlertTriangle, Shield, Settings as SettingsIcon, Bell, Save, Loader2, Globe } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { changeLanguage } from "../i18n";
 import type { UserSettings, UpdateUserSettings } from "../../../shared/schema";
 
 export default function SettingsPage() {
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [hasChanges, setHasChanges] = useState(false);
 
@@ -232,6 +235,56 @@ export default function SettingsPage() {
                     <li>✓ Синхронизация данных пары</li>
                     <li>✓ Настройки приватности</li>
                   </ul>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Language Settings */}
+          <Card data-testid="card-language">
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <Globe className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
+                <span>{t('settings.language')}</span>
+              </CardTitle>
+              <CardDescription className="text-xs sm:text-sm">
+                Choose your preferred language
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-4 lg:p-6">
+              <div className="flex items-center justify-center gap-3 sm:gap-4 p-4 bg-gray-50 rounded-lg">
+                <div className="text-center">
+                  <Label 
+                    htmlFor="language-switch" 
+                    className={`text-base sm:text-lg font-semibold cursor-pointer transition-all ${
+                      i18n.language === "ru" ? "text-blue-600 scale-110" : "text-gray-500"
+                    }`}
+                  >
+                    🇷🇺 Русский
+                  </Label>
+                  {i18n.language === "ru" && (
+                    <Badge variant="secondary" className="mt-1 bg-blue-100 text-blue-700">Active</Badge>
+                  )}
+                </div>
+                <Switch
+                  id="language-switch"
+                  checked={i18n.language === "en"}
+                  onCheckedChange={(checked) => changeLanguage(checked ? "en" : "ru")}
+                  data-testid="language-switch"
+                  className="data-[state=checked]:bg-blue-600"
+                />
+                <div className="text-center">
+                  <Label 
+                    htmlFor="language-switch" 
+                    className={`text-base sm:text-lg font-semibold cursor-pointer transition-all ${
+                      i18n.language === "en" ? "text-blue-600 scale-110" : "text-gray-500"
+                    }`}
+                  >
+                    🇬🇧 English
+                  </Label>
+                  {i18n.language === "en" && (
+                    <Badge variant="secondary" className="mt-1 bg-blue-100 text-blue-700">Active</Badge>
+                  )}
                 </div>
               </div>
             </CardContent>

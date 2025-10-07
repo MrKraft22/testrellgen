@@ -1,0 +1,43 @@
+{
+  "common": {
+    "loading": "Загрузка...",
+    "error": "Ошибка",
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "delete": "Удалить",
+    "edit": "Редактировать",
+    "add": "Добавить",
+    "close": "Закрыть"
+  },
+  "dashboard": {
+    "title": "Главная",
+    "totalCapital": "Общий капитал",
+    "monthlyIncome": "Месячный доход",
+    "monthlyExpenses": "Месячные расходы",
+    "freeCapital": "Свободный капитал",
+    "recentTransactions": "Последние операции",
+    "noTransactions": "Нет операций",
+    "addTransaction": "Добавить операцию"
+  },
+  "transactions": {
+    "title": "Операции",
+    "income": "Доход",
+    "expense": "Расход",
+    "amount": "Сумма",
+    "category": "Категория",
+    "description": "Описание",
+    "date": "Дата",
+    "type": "Тип",
+    "addIncome": "Добавить доход",
+    "addExpense": "Добавить расход"
+  },
+  "settings": {
+    "title": "Настройки",
+    "language": "Язык",
+    "theme": "Тема",
+    "currency": "Валюта",
+    "notifications": "Уведомления",
+    "account": "Аккаунт",
+    "logout": "Выйти"
+  }
+}

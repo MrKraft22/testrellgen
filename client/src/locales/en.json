@@ -1,0 +1,43 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "error": "Error",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "close": "Close"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "totalCapital": "Total Capital",
+    "monthlyIncome": "Monthly Income",
+    "monthlyExpenses": "Monthly Expenses",
+    "freeCapital": "Free Capital",
+    "recentTransactions": "Recent Transactions",
+    "noTransactions": "No transactions yet",
+    "addTransaction": "Add Transaction"
+  },
+  "transactions": {
+    "title": "Transactions",
+    "income": "Income",
+    "expense": "Expense",
+    "amount": "Amount",
+    "category": "Category",
+    "description": "Description",
+    "date": "Date",
+    "type": "Type",
+    "addIncome": "Add Income",
+    "addExpense": "Add Expense"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Theme",
+    "currency": "Currency",
+    "notifications": "Notifications",
+    "account": "Account",
+    "logout": "Logout"
+  }
+}
