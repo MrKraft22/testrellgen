@@ -63,6 +63,42 @@ TELEGRAM_BOT_TOKEN=<your-token>
 4. **Rotate keys** regularly (quarterly recommended)
 5. **DATABASE_URL** should point to production Neon branch only
 
+## Deployment Options
+
+### Option A: Railway (Recommended - Full Stack)
+✅ **Best for**: Complete deployment with minimal setup
+
+1. **Create Railway Project**: Visit railway.app
+2. **Deploy from GitHub**:
+   - Connect your repository
+   - Railway auto-detects `Dockerfile` and `railway.json`
+3. **Configure Environment Variables** (see Required Env Vars above)
+4. **Connect Neon Database**:
+   - Add Neon integration in Railway
+   - Or set `DATABASE_URL` manually
+5. **Deploy**: Railway builds and deploys automatically
+
+**Deployment Files**:
+- `Dockerfile` - Multi-stage build for production
+- `railway.json` - Railway configuration with healthcheck
+
+### Option B: Vercel (Frontend) + Railway (Backend)
+✅ **Best for**: Separation of concerns, CDN-optimized frontend
+
+**Frontend (Vercel)**:
+1. Import project from GitHub
+2. Build command: `vite build`
+3. Output directory: `dist/public`
+4. Update `vercel.json` rewrite to point to Railway API URL
+
+**Backend (Railway)**:
+- Same as Option A above
+
+### Option C: Replit Deployment
+✅ **Best for**: Quick deployment with one-click setup
+
+See "Replit Deployment Setup" section below.
+
 ## Neon Database Setup
 
 ### 1. Create Production Branch
