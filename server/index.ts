@@ -122,8 +122,23 @@ app.use((req, res, next) => {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " + // Allow Google Fonts
     "img-src 'self' data: https:; " +
     "font-src 'self' data: https://fonts.gstatic.com; " + // Allow Google Fonts
-    "connect-src 'self' https: wss:; " +
-    "frame-ancestors https://web.telegram.org https://*.t.me https://t.me;"  // Allow Telegram to embed app
+    "connect-src 'self' https://api.exchangerate-api.com https://api.telegram.org wss://replit.com; " + // Specific external APIs
+    "frame-ancestors https://web.telegram.org https://*.t.me https://t.me; " + // Allow Telegram to embed app
+    "base-uri 'self'; " + // Restrict <base> tag
+    "form-action 'self'; " + // Restrict form submissions
+    "upgrade-insecure-requests;" // Upgrade HTTP to HTTPS
+  );
+  
+  // Permissions Policy - Restrict browser features
+  res.setHeader('Permissions-Policy', 
+    "camera=(), " + // Disable camera
+    "microphone=(), " + // Disable microphone
+    "geolocation=(), " + // Disable geolocation
+    "payment=(), " + // Disable payment API (using Telegram Payments instead)
+    "usb=(), " + // Disable USB
+    "magnetometer=(), " + // Disable magnetometer
+    "gyroscope=(), " + // Disable gyroscope
+    "accelerometer=()" // Disable accelerometer
   );
   
   // Security headers
