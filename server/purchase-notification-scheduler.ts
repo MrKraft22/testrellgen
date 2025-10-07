@@ -75,7 +75,7 @@ class PurchaseNotificationScheduler {
         if (result.sentDetails.length > 0) {
           console.log('   📝 Sent notifications:');
           result.sentDetails.forEach(detail => {
-            console.log(`      - ${detail.purchaseTitle} (${detail.daysUntil} days) to partner ${detail.partnerId}`);
+            console.log(`      - ${detail.purchaseTitle} (${detail.daysUntil} days) to user ${detail.userId}`);
           });
         }
         
@@ -104,14 +104,14 @@ class PurchaseNotificationScheduler {
     checked: number;
     sent: number;
     skipped: number;
-    sentDetails: Array<{ purchaseTitle: string; daysUntil: number; partnerId: number }>;
+    sentDetails: Array<{ purchaseTitle: string; daysUntil: number; userId: number }>;
     errors: Array<{ purchaseId: number; error: string }>;
   }> {
     const result = {
       checked: 0,
       sent: 0,
       skipped: 0,
-      sentDetails: [] as Array<{ purchaseTitle: string; daysUntil: number; partnerId: number }>,
+      sentDetails: [] as Array<{ purchaseTitle: string; daysUntil: number; userId: number }>,
       errors: [] as Array<{ purchaseId: number; error: string }>,
     };
 
@@ -130,16 +130,21 @@ class PurchaseNotificationScheduler {
       in1Day.setDate(today.getDate() + 1);
       const in1DayStr = this.formatDate(in1Day);
 
-      // Get all active, unpurchased future purchases with target dates
+      // Get all active, unpurchased future purchases with target dates and userId
       const allPurchases = await storage.getAllFuturePurchases();
       const activePurchases = allPurchases.filter(
-        (p: FuturePurchase) => p.isActive && !p.isPurchased && p.targetDate
+        (p: FuturePurchase) => p.isActive && !p.isPurchased && p.targetDate && p.userId !== null
       );
 
       result.checked = activePurchases.length;
 
       for (const purchase of activePurchases) {
         try {
+          // Skip if userId is null (type guard)
+          if (!purchase.userId) {
+            continue;
+          }
+
           const targetDateStr = purchase.targetDate as unknown as string;
           
           // Determine notification type based on target date
@@ -177,7 +182,7 @@ class PurchaseNotificationScheduler {
           // Send notification
           await notificationService.notifyPurchaseReminder(
             purchase.id,
-            purchase.partnerId,
+            purchase.userId,
             purchase.title,
             Number(purchase.amount),
             targetDateStr,
@@ -187,7 +192,7 @@ class PurchaseNotificationScheduler {
           // Record that notification was sent
           await this.recordNotificationSent(
             purchase.id,
-            purchase.partnerId,
+            purchase.userId,
             notificationType,
             todayStr
           );
@@ -196,12 +201,12 @@ class PurchaseNotificationScheduler {
           result.sentDetails.push({
             purchaseTitle: purchase.title,
             daysUntil,
-            partnerId: purchase.partnerId,
+            userId: purchase.userId,
           });
 
           logger.info('Purchase notification sent', {
             purchaseId: purchase.id,
-            partnerId: purchase.partnerId,
+            userId: purchase.userId,
             type: notificationType,
             targetDate: targetDateStr,
           });
@@ -254,14 +259,14 @@ class PurchaseNotificationScheduler {
    */
   private async recordNotificationSent(
     purchaseId: number,
-    partnerId: number,
+    userId: number,
     notificationType: '3_days' | '1_day' | 'same_day',
     scheduledFor: string
   ): Promise<void> {
     try {
       await storage.createPurchaseNotification({
         purchaseId,
-        partnerId,
+        userId,
         notificationType,
         scheduledFor: scheduledFor as any, // scheduledFor is string in YYYY-MM-DD format
         sentAt: new Date().toISOString() as any,

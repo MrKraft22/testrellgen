@@ -48,13 +48,13 @@ export class AnalyticsService {
     this.storage = storageInstance;
   }
   
-  async getMonthStats(partnerId: number, year: number, month: number): Promise<PeriodStats> {
+  async getMonthStats(userId: number, year: number, month: number): Promise<PeriodStats> {
     try {
       const startDate = new Date(year, month - 1, 1);
       const endDate = new Date(year, month, 0);
       
       const transactions = await this.getTransactionsInPeriod(
-        partnerId,
+        userId,
         this.formatDate(startDate),
         this.formatDate(endDate)
       );
@@ -66,13 +66,13 @@ export class AnalyticsService {
     }
   }
 
-  async getYearStats(partnerId: number, year: number): Promise<PeriodStats> {
+  async getYearStats(userId: number, year: number): Promise<PeriodStats> {
     try {
       const startDate = new Date(year, 0, 1);
       const endDate = new Date(year, 11, 31);
       
       const transactions = await this.getTransactionsInPeriod(
-        partnerId,
+        userId,
         this.formatDate(startDate),
         this.formatDate(endDate)
       );
@@ -85,15 +85,15 @@ export class AnalyticsService {
   }
 
   async comparePeriods(
-    partnerId: number,
+    userId: number,
     currentStart: string,
     currentEnd: string,
     previousStart: string,
     previousEnd: string
   ): Promise<ComparisonStats> {
     try {
-      const currentTransactions = await this.getTransactionsInPeriod(partnerId, currentStart, currentEnd);
-      const previousTransactions = await this.getTransactionsInPeriod(partnerId, previousStart, previousEnd);
+      const currentTransactions = await this.getTransactionsInPeriod(userId, currentStart, currentEnd);
+      const previousTransactions = await this.getTransactionsInPeriod(userId, previousStart, previousEnd);
 
       const current = this.calculatePeriodStats(currentTransactions, new Date(currentStart), new Date(currentEnd));
       const previous = this.calculatePeriodStats(previousTransactions, new Date(previousStart), new Date(previousEnd));
@@ -126,14 +126,14 @@ export class AnalyticsService {
     }
   }
 
-  async getTrends(partnerId: number, months: number = 3): Promise<TrendAnalysis> {
+  async getTrends(userId: number, months: number = 3): Promise<TrendAnalysis> {
     try {
       const endDate = new Date();
       const startDate = new Date();
       startDate.setMonth(startDate.getMonth() - months);
 
       const transactions = await this.getTransactionsInPeriod(
-        partnerId,
+        userId,
         this.formatDate(startDate),
         this.formatDate(endDate)
       );
@@ -157,9 +157,9 @@ export class AnalyticsService {
     }
   }
 
-  async getCategoryBreakdown(partnerId: number, startDate: string, endDate: string): Promise<CategoryBreakdown[]> {
+  async getCategoryBreakdown(userId: number, startDate: string, endDate: string): Promise<CategoryBreakdown[]> {
     try {
-      const transactions = await this.getTransactionsInPeriod(partnerId, startDate, endDate);
+      const transactions = await this.getTransactionsInPeriod(userId, startDate, endDate);
       const expenses = transactions.filter(t => t.type === 'expense');
 
       const categoryMap = new Map<string, { total: number; count: number; transactions: DailyTransaction[] }>();
@@ -183,7 +183,7 @@ export class AnalyticsService {
         const percentage = totalExpenses > 0 ? (data.total / totalExpenses) * 100 : 0;
         const avgTransactionAmount = data.total / data.count;
         
-        const trend = await this.calculateCategoryTrend(partnerId, category, startDate);
+        const trend = await this.calculateCategoryTrend(userId, category, startDate);
 
         breakdown.push({
           category,
@@ -203,11 +203,11 @@ export class AnalyticsService {
   }
 
   private async getTransactionsInPeriod(
-    partnerId: number,
+    userId: number,
     startDate: string,
     endDate: string
   ): Promise<DailyTransaction[]> {
-    return await this.storage.getDailyTransactions(partnerId, startDate, endDate);
+    return await this.storage.getDailyTransactions(userId, startDate, endDate);
   }
 
   private calculatePeriodStats(
@@ -358,7 +358,7 @@ export class AnalyticsService {
       .slice(0, limit);
   }
 
-  private async calculateCategoryTrend(partnerId: number, category: string, currentDate: string): Promise<'up' | 'down' | 'stable'> {
+  private async calculateCategoryTrend(userId: number, category: string, currentDate: string): Promise<'up' | 'down' | 'stable'> {
     try {
       const currentMonth = new Date(currentDate);
       const previousMonth = new Date(currentMonth);
@@ -370,8 +370,8 @@ export class AnalyticsService {
       const previousMonthStart = this.formatDate(new Date(previousMonth.getFullYear(), previousMonth.getMonth(), 1));
       const previousMonthEnd = this.formatDate(new Date(previousMonth.getFullYear(), previousMonth.getMonth() + 1, 0));
 
-      const currentTransactions = await this.getTransactionsInPeriod(partnerId, currentMonthStart, currentMonthEnd);
-      const previousTransactions = await this.getTransactionsInPeriod(partnerId, previousMonthStart, previousMonthEnd);
+      const currentTransactions = await this.getTransactionsInPeriod(userId, currentMonthStart, currentMonthEnd);
+      const previousTransactions = await this.getTransactionsInPeriod(userId, previousMonthStart, previousMonthEnd);
 
       const currentCategoryTotal = currentTransactions
         .filter(t => t.type === 'expense' && (t.category || 'Разное') === category)

@@ -121,14 +121,14 @@ function scheduleRestart() {
 // Вспомогательная функция для проверки бюджетных лимитов и отправки уведомлений
 async function checkBudgetLimitsAndNotify(
   chatId: number,
-  partnerId: number,
+  userId: number,
   category: string | null,
   transactionAmount: number
 ) {
   if (!category) return; // Нет категории - нечего проверять
   
   try {
-    const budgets = await storage.getBudgetLimits(partnerId);
+    const budgets = await storage.getBudgetLimits(userId);
     const budget = budgets.find(b => b.category.name === category);
     
     if (!budget || !budget.isActive || !budget.enableTelegramNotifications) return;
@@ -138,7 +138,7 @@ async function checkBudgetLimitsAndNotify(
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
     
-    const transactions = await storage.getDailyTransactions(partnerId, monthStart, monthEnd);
+    const transactions = await storage.getDailyTransactions(userId, monthStart, monthEnd);
     const categoryTransactions = transactions.filter(t => 
       t.type === 'expense' && t.category === category
     );
@@ -366,9 +366,6 @@ export function initializeTelegramBot() {
       // Сохраняем в карте для быстрого доступа
       telegramUserMap.set(telegramUserId, user.id);
       
-      // Получаем партнера пользователя
-      const partner = await storage.getPartnerByUserId(user.id);
-      
       // Клавиатура для авторизованных пользователей
       const authKeyboard = {
         keyboard: [
@@ -379,11 +376,10 @@ export function initializeTelegramBot() {
         persistent: true
       };
 
-      if (partner) {
-        bot.sendMessage(chatId, `✅ Авторизация успешна!
+      bot.sendMessage(chatId, `✅ Авторизация успешна!
 
-👤 Аккаунт: ${user.email}
-💼 Партнер: ${partner.name}
+👤 Пользователь: ${user.name}
+📧 Email: ${user.email}
 
 📝 Теперь вы можете отправлять расходы:
 • "кофе 200" 
@@ -392,17 +388,8 @@ export function initializeTelegramBot() {
 • 📸 Фото чеков
 
 Используйте кнопки ниже для быстрого доступа! ⬇️`, {
-          reply_markup: authKeyboard
-        });
-      } else {
-        bot.sendMessage(chatId, `✅ Авторизация успешна!
-
-👤 Аккаунт: ${user.email}
-
-⚠️  У вас пока нет профиля партнера. Создайте его в веб-приложении, чтобы начать отслеживать расходы.`, {
-          reply_markup: authKeyboard
-        });
-      }
+        reply_markup: authKeyboard
+      });
       
     } catch (error) {
       logger.error('Ошибка при авторизации', error instanceof Error ? error : new Error(String(error)));
@@ -499,7 +486,6 @@ export function initializeTelegramBot() {
     
     try {
       const user = await storage.getUser(appUserId);
-      const partner = await storage.getPartnerByUserId(appUserId);
       
       if (!user) {
         telegramUserMap.delete(telegramUserId);
@@ -509,11 +495,11 @@ export function initializeTelegramBot() {
       
       const statusMessage = `✅ Статус аккаунта:
 
-👤 Email: ${user.email}
-💼 Партнер: ${partner ? partner.name : 'Не создан'}
+👤 Имя: ${user.name}
+📧 Email: ${user.email}
 🔗 Telegram: подключен
 
-${partner ? '📝 Готов к добавлению расходов!' : '⚠️ Создайте профиль партнера в веб-приложении'}`;
+📝 Готов к добавлению расходов!`;
 
       bot.sendMessage(chatId, statusMessage);
       
@@ -538,14 +524,8 @@ ${partner ? '📝 Готов к добавлению расходов!' : '⚠�
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const today = new Date().toISOString().split('T')[0];
-      const transactions = await storage.getDailyTransactions(partner.id, today, today);
+      const transactions = await storage.getDailyTransactions(appUserId, today, today);
       
       const expenses = transactions.filter(t => t.type === 'expense');
       const incomes = transactions.filter(t => t.type === 'income');
@@ -584,12 +564,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const today = new Date();
       const weekAgo = new Date(today);
       weekAgo.setDate(today.getDate() - 7);
@@ -597,7 +571,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       const startDate = weekAgo.toISOString().split('T')[0];
       const endDate = today.toISOString().split('T')[0];
       
-      const transactions = await storage.getDailyTransactions(partner.id, startDate, endDate);
+      const transactions = await storage.getDailyTransactions(appUserId, startDate, endDate);
       
       const expenses = transactions.filter(t => t.type === 'expense');
       const incomes = transactions.filter(t => t.type === 'income');
@@ -649,14 +623,8 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const now = new Date();
-      const monthStats = await analyticsService.getMonthStats(partner.id, now.getFullYear(), now.getMonth() + 1);
+      const monthStats = await analyticsService.getMonthStats(appUserId, now.getFullYear(), now.getMonth() + 1);
       
       if (!monthStats) {
         bot.sendMessage(chatId, '❌ Нет данных за текущий месяц');
@@ -722,14 +690,8 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const now = new Date();
-      const yearStats = await analyticsService.getYearStats(partner.id, now.getFullYear());
+      const yearStats = await analyticsService.getYearStats(appUserId, now.getFullYear());
       
       if (!yearStats) {
         bot.sendMessage(chatId, '❌ Нет данных за текущий год');
@@ -793,12 +755,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const now = new Date();
       const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
       const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
@@ -806,7 +762,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
       const previousMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
       
-      const comparison = await analyticsService.comparePeriods(partner.id, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd);
+      const comparison = await analyticsService.comparePeriods(appUserId, currentMonthStart, currentMonthEnd, previousMonthStart, previousMonthEnd);
       
       const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 
                           'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -854,13 +810,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const trends = await analyticsService.getTrends(partner.id, 3);
+      const trends = await analyticsService.getTrends(appUserId, 3);
       
       let message = `📈 *Анализ трендов расходов (последние 3 месяца)*\n\n`;
       
@@ -917,17 +867,11 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
       const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
       
-      const categories = await analyticsService.getCategoryBreakdown(partner.id, monthStart, monthEnd);
+      const categories = await analyticsService.getCategoryBreakdown(appUserId, monthStart, monthEnd);
       
       const monthNames = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 
                           'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -969,13 +913,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const achievements = await storage.getAchievements(partner.id);
+      const achievements = await storage.getAchievements(appUserId);
       
       if (achievements.length === 0) {
         bot.sendMessage(chatId, '❌ Нет доступных достижений');
@@ -1030,13 +968,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const challenges = await storage.getChallenges(partner.id);
+      const challenges = await storage.getChallenges(appUserId);
       
       if (challenges.length === 0) {
         bot.sendMessage(chatId, '❌ Нет доступных челленджей');
@@ -1101,13 +1033,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const streaks = await storage.getActivityStreaks(partner.id);
+      const streaks = await storage.getActivityStreaks(appUserId);
       
       if (streaks.length === 0) {
         bot.sendMessage(chatId, '❌ Нет доступных стриков');
@@ -1154,12 +1080,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       // Отправляем сообщение о начале анализа
       bot.sendMessage(chatId, '🤖 Анализирую ваши финансы...');
       
@@ -1168,11 +1088,12 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 3, 1).toISOString().split('T')[0];
       const today = now.toISOString().split('T')[0];
       
-      const transactions = await storage.getDailyTransactions(partner.id, threeMonthsAgo, today);
+      const transactions = await storage.getDailyTransactions(appUserId, threeMonthsAgo, today);
       const goals = await storage.getGoals();
+      const user = await storage.getUser(appUserId);
       
-      // Вызываем AI анализ
-      const analysis = await aiService.analyzeFinancialData([partner], goals, transactions, appUserId);
+      // Вызываем AI анализ (теперь передаем массив с user вместо partner)
+      const analysis = await aiService.analyzeFinancialData(user ? [user] : [], goals, transactions, appUserId);
       
       // Форматируем и отправляем результат
       let message = `🤖 *AI Анализ ваших финансов*\n\n`;
@@ -1226,12 +1147,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
       // Отправляем сообщение о начале предсказания
       bot.sendMessage(chatId, '🔮 Предсказываю ваши расходы...');
       
@@ -1240,7 +1155,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 6, 1).toISOString().split('T')[0];
       const today = now.toISOString().split('T')[0];
       
-      const transactions = await storage.getDailyTransactions(partner.id, sixMonthsAgo, today);
+      const transactions = await storage.getDailyTransactions(appUserId, sixMonthsAgo, today);
       
       if (transactions.length < 10) {
         bot.sendMessage(chatId, '❌ Недостаточно данных для предсказания. Добавьте больше транзакций.');
@@ -1283,13 +1198,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const budgets = await storage.getBudgetLimits(partner.id);
+      const budgets = await storage.getBudgetLimits(appUserId);
       
       if (budgets.length === 0) {
         bot.sendMessage(chatId, `💰 *Бюджетные лимиты*\n\nУ вас пока нет установленных лимитов.\n\nИспользуйте /budget <категория> <лимит> для создания.\n\n*Пример:*\n/budget Продукты 500`, { parse_mode: 'Markdown' });
@@ -1347,13 +1256,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     }
     
     try {
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ Создайте профиль партнера в веб-приложении');
-        return;
-      }
-      
-      const allCategories = await storage.getCategories(partner.id);
+      const allCategories = await storage.getCategories(appUserId);
       const category = allCategories.find(c => c.name.toLowerCase() === categoryName.toLowerCase());
       
       if (!category) {
@@ -1361,7 +1264,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         return;
       }
       
-      const existingBudgets = await storage.getBudgetLimits(partner.id);
+      const existingBudgets = await storage.getBudgetLimits(appUserId);
       const existingBudget = existingBudgets.find(b => b.categoryId === category.id);
       
       if (existingBudget) {
@@ -1371,10 +1274,10 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         
         bot.sendMessage(chatId, `✅ Лимит для категории *${category.name}* обновлён!\n\n💰 Новый лимит: $${limit.toFixed(2)} / месяц`, { parse_mode: 'Markdown' });
       } else {
-        const couple = await storage.getCoupleByPartnerId(partner.id);
+        const couple = await storage.getCoupleByUserId(appUserId);
         
         await storage.createBudgetLimit({
-          partnerId: partner.id,
+          userId: appUserId,
           coupleId: couple?.id || null,
           categoryId: category.id,
           monthlyLimit: limit.toString(),
@@ -1449,12 +1352,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
       }
       
       try {
-        const partner = await storage.getPartnerByUserId(appUserId);
-        if (!partner) {
-          bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
-          return;
-        }
-        
         const today = new Date();
         const weekAgo = new Date(today);
         weekAgo.setDate(today.getDate() - 7);
@@ -1462,7 +1359,7 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         const startDate = weekAgo.toISOString().split('T')[0];
         const endDate = today.toISOString().split('T')[0];
         
-        const transactions = await storage.getDailyTransactions(partner.id, startDate, endDate);
+        const transactions = await storage.getDailyTransactions(appUserId, startDate, endDate);
         
         const expenses = transactions.filter(t => t.type === 'expense');
         const incomes = transactions.filter(t => t.type === 'income');
@@ -1658,12 +1555,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
         return;
       }
       
-      const partner = await storage.getPartnerByUserId(appUserId);
-      if (!partner) {
-        bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
-        return;
-      }
-
       // Получаем самое большое фото (последнее в массиве)
       const photo = msg.photo?.[msg.photo.length - 1];
       if (!photo) {
@@ -1698,8 +1589,8 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
 
       const receipt = result.receiptData;
       
-      // Создаем транзакцию из чека
-      const transaction = await ocrService.createTransactionFromReceipt(receipt, partner.id, appUserId);
+      // Создаем транзакцию из чека (используем userId напрямую)
+      const transaction = await ocrService.createTransactionFromReceipt(receipt, appUserId);
 
       // Формируем сообщение с результатом
       const confirmationMessage = `✅ Чек распознан и добавлен!
@@ -1729,7 +1620,6 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
 
       logger.info('Receipt processed via Telegram', {
         userId: appUserId,
-        partnerId: partner.id,
         transactionId: transaction.id,
         amount: receipt.amount,
         confidence: receipt.confidence
@@ -1891,17 +1781,11 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
       return;
     }
     
-    // Получаем пользователя и его партнера
+    // Получаем пользователя
     const user = await storage.getUser(appUserId);
     if (!user) {
       bot.sendMessage(chatId, '❌ Пользователь не найден. Повторите авторизацию командой /auth <токен>');
       telegramUserMap.delete(telegramUserId);
-      return;
-    }
-    
-    const partner = await storage.getPartnerByUserId(appUserId);
-    if (!partner) {
-      bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
       return;
     }
 
@@ -1939,7 +1823,7 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     
     // Создаем транзакцию с валютными метаданными
     const transactionData = {
-      partnerId: partner.id,
+      userId: appUserId,
       date: transactionDate.toISOString().split('T')[0], // YYYY-MM-DD
       type: 'expense' as const,
       amount: usdAmount, // Всегда в USD для хранения
@@ -1954,17 +1838,17 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
     const transaction = await storage.createDailyTransaction(validatedData);
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
-    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category || null, usdAmount);
+    await checkBudgetLimitsAndNotify(chatId, appUserId, validatedData.category || null, usdAmount);
     
     // Проверяем и обновляем достижения
-    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(partner.id);
+    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(appUserId);
     if (updatedAchievements.length > 0) {
       const achievement = updatedAchievements[0];
       bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
     }
 
-    // Имя партнера
-    const partnerName = partner.name;
+    // Имя пользователя
+    const userName = user.name;
 
     // Подготавливаем сообщение с обеими валютами для удобства
     let amountDisplay = '';
@@ -1986,7 +1870,7 @@ async function processExpenseMessage(chatId: number, telegramUserId: number, tex
 
 💰 Сумма: ${amountDisplay}
 📝 Описание: ${parsed.description}
-👤 Партнер: ${partnerName}
+👤 Пользователь: ${userName}
 📅 Дата: ${transactionDate.toLocaleDateString('ru-RU')}${validatedData.category ? `\n🏷️ Категория: ${validatedData.category}` : ''}${conversionInfo}`;
 
     // Добавляем inline кнопки для редактирования и удаления
@@ -2036,17 +1920,11 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
       return;
     }
     
-    // Получаем пользователя и его партнера
+    // Получаем пользователя
     const user = await storage.getUser(appUserId);
     if (!user) {
       bot.sendMessage(chatId, '❌ Пользователь не найден. Повторите авторизацию командой /auth <токен>');
       telegramUserMap.delete(telegramUserId);
-      return;
-    }
-    
-    const partner = await storage.getPartnerByUserId(appUserId);
-    if (!partner) {
-      bot.sendMessage(chatId, '❌ У вас нет профиля партнера. Создайте его в веб-приложении.');
       return;
     }
 
@@ -2084,7 +1962,7 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
     
     // Создаем транзакцию с валютными метаданными (type: income)
     const transactionData = {
-      partnerId: partner.id,
+      userId: appUserId,
       date: transactionDate.toISOString().split('T')[0], // YYYY-MM-DD
       type: 'income' as const,
       amount: usdAmount, // Всегда в USD для хранения
@@ -2099,17 +1977,17 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
     const transaction = await storage.createDailyTransaction(validatedData);
 
     // Проверяем бюджетные лимиты и отправляем уведомления если нужно
-    await checkBudgetLimitsAndNotify(chatId, partner.id, validatedData.category || null, usdAmount);
+    await checkBudgetLimitsAndNotify(chatId, appUserId, validatedData.category || null, usdAmount);
     
     // Проверяем и обновляем достижения
-    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(partner.id);
+    const updatedAchievements = await gamificationService.checkAndUnlockAchievements(appUserId);
     if (updatedAchievements.length > 0) {
       const achievement = updatedAchievements[0];
       bot.sendMessage(chatId, `🏆 *Достижение разблокировано!*\n\n*${achievement.title}*\n${achievement.description}`, { parse_mode: 'Markdown' });
     }
 
-    // Имя партнера
-    const partnerName = partner.name;
+    // Имя пользователя
+    const userName = user.name;
 
     // Подготавливаем сообщение с обеими валютами для удобства
     let amountDisplay = '';
@@ -2131,7 +2009,7 @@ async function processIncomeMessage(chatId: number, telegramUserId: number, text
 
 💰 Сумма: ${amountDisplay}
 📝 Описание: ${parsed.description}
-👤 Партнер: ${partnerName}
+👤 Пользователь: ${userName}
 📅 Дата: ${transactionDate.toLocaleDateString('ru-RU')}${conversionInfo}`;
 
     // Добавляем inline кнопку для удаления (без категории для доходов)

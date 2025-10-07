@@ -349,7 +349,6 @@ Return only valid JSON, no additional text.
    */
   async createTransactionFromReceipt(
     receiptData: ReceiptData, 
-    partnerId: number,
     userId: number
   ): Promise<any> {
     try {
@@ -387,7 +386,7 @@ Return only valid JSON, no additional text.
       let categoryId: number | undefined;
       if (receiptData.category) {
         try {
-          const categories = await storage.getCategories(partnerId);
+          const categories = await storage.getCategories(userId);
           const matchingCategory = categories.find(cat => 
             cat.name.toLowerCase().includes(receiptData.category!.toLowerCase()) ||
             receiptData.category!.toLowerCase().includes(cat.name.toLowerCase())
@@ -404,7 +403,7 @@ Return only valid JSON, no additional text.
         amount: transactionAmount,
         description: `🧾 ${this.formatReceiptDescription(receiptData)} (${receiptData.confidence})`,
         date: receiptData.date || new Date().toISOString().split('T')[0],
-        partnerId,
+        userId,
         category: receiptData.category || null,
         originalCurrency,
         originalAmount: originalAmount.toString(),
@@ -416,7 +415,7 @@ Return only valid JSON, no additional text.
 
       logger.info('Transaction created from receipt', {
         transactionId: transaction.id,
-        partnerId,
+        userId,
         amount: transactionAmount,
         originalAmount,
         originalCurrency,
@@ -427,7 +426,7 @@ Return only valid JSON, no additional text.
       return transaction;
     } catch (error) {
       logger.error('Failed to create transaction from receipt', error as Error, {
-        partnerId,
+        userId,
         receiptAmount: receiptData.amount
       });
       throw error;
@@ -450,7 +449,7 @@ Return only valid JSON, no additional text.
   /**
    * Get OCR statistics for monitoring
    */
-  async getOcrStatistics(partnerId: number): Promise<{
+  async getOcrStatistics(userId: number): Promise<{
     totalReceipts: number;
     successRate: number;
     averageConfidence: string;
@@ -458,7 +457,7 @@ Return only valid JSON, no additional text.
   }> {
     try {
       // Get all OCR-generated transactions (identified by description containing "🧾")
-      const transactions = await storage.getDailyTransactions(partnerId);
+      const transactions = await storage.getDailyTransactions(userId);
       const ocrTransactions = transactions.filter(t => 
         t.description && t.description.includes('🧾')
       );

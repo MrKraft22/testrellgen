@@ -5,7 +5,7 @@ import { logger } from './logger';
 interface AchievementCheck {
   type: string;
   condition: (value: number, target: number) => boolean;
-  getValue: (partnerId: number) => Promise<number>;
+  getValue: (userId: number) => Promise<number>;
 }
 
 export class GamificationService {
@@ -15,9 +15,9 @@ export class GamificationService {
     this.initializeAchievementChecks();
   }
 
-  async checkAndUnlockAchievements(partnerId: number): Promise<Achievement[]> {
+  async checkAndUnlockAchievements(userId: number): Promise<Achievement[]> {
     try {
-      const achievements = await storage.getAchievements(partnerId);
+      const achievements = await storage.getAchievements(userId);
       const unlockedAchievements: Achievement[] = [];
 
       for (const achievement of achievements) {
@@ -26,7 +26,7 @@ export class GamificationService {
         const check = this.achievementChecks.get(achievement.type);
         if (!check) continue;
 
-        const currentValue = await check.getValue(partnerId);
+        const currentValue = await check.getValue(userId);
         
         await storage.updateAchievement(achievement.id, { currentValue });
 
@@ -46,9 +46,9 @@ export class GamificationService {
     }
   }
 
-  async updateChallengeProgress(partnerId: number): Promise<Challenge[]> {
+  async updateChallengeProgress(userId: number): Promise<Challenge[]> {
     try {
-      const challenges = await storage.getChallenges(partnerId);
+      const challenges = await storage.getChallenges(userId);
       const completedChallenges: Challenge[] = [];
 
       for (const challenge of challenges) {
@@ -62,7 +62,7 @@ export class GamificationService {
           continue;
         }
 
-        const currentValue = await this.getChallengeProgress(partnerId, challenge);
+        const currentValue = await this.getChallengeProgress(userId, challenge);
         await storage.updateChallenge(challenge.id, { currentValue });
 
         if (parseFloat(currentValue) >= parseFloat(challenge.targetValue)) {
@@ -82,13 +82,13 @@ export class GamificationService {
     }
   }
 
-  async updateStreaks(partnerId: number): Promise<void> {
+  async updateStreaks(userId: number): Promise<void> {
     try {
-      const streaks = await storage.getActivityStreaks(partnerId);
+      const streaks = await storage.getActivityStreaks(userId);
       const today = new Date().toISOString().split('T')[0];
 
       for (const streak of streaks) {
-        const shouldUpdateStreak = await this.checkStreakActivity(partnerId, streak.type, today);
+        const shouldUpdateStreak = await this.checkStreakActivity(userId, streak.type, today);
         
         if (shouldUpdateStreak) {
           const yesterday = new Date();
@@ -128,10 +128,10 @@ export class GamificationService {
     }
   }
 
-  async getTotalPoints(partnerId: number): Promise<number> {
+  async getTotalPoints(userId: number): Promise<number> {
     try {
-      const achievements = await storage.getAchievements(partnerId);
-      const challenges = await storage.getChallenges(partnerId);
+      const achievements = await storage.getAchievements(userId);
+      const challenges = await storage.getChallenges(userId);
 
       const achievementPoints = achievements
         .filter(a => a.isUnlocked)
@@ -148,9 +148,9 @@ export class GamificationService {
     }
   }
 
-  async createDefaultAchievements(partnerId: number): Promise<void> {
+  async createDefaultAchievements(userId: number): Promise<void> {
     try {
-      const defaultAchievements: Omit<InsertAchievement, 'partnerId'>[] = [
+      const defaultAchievements: Omit<InsertAchievement, 'userId'>[] = [
         {
           type: 'first_transaction',
           title: '🎯 Первый шаг',
@@ -256,7 +256,7 @@ export class GamificationService {
       for (const achievement of defaultAchievements) {
         await storage.createAchievement({
           ...achievement,
-          partnerId,
+          userId,
         });
       }
     } catch (error) {
@@ -264,7 +264,7 @@ export class GamificationService {
     }
   }
 
-  async createDefaultStreaks(partnerId: number): Promise<void> {
+  async createDefaultStreaks(userId: number): Promise<void> {
     try {
       const streakTypes: Array<InsertActivityStreak['type']> = [
         'daily_logging',
@@ -274,7 +274,7 @@ export class GamificationService {
 
       for (const type of streakTypes) {
         await storage.createActivityStreak({
-          partnerId,
+          userId,
           type,
           currentStreak: 0,
           longestStreak: 0,
@@ -287,10 +287,10 @@ export class GamificationService {
     }
   }
 
-  private async getChallengeProgress(partnerId: number, challenge: Challenge): Promise<string> {
+  private async getChallengeProgress(userId: number, challenge: Challenge): Promise<string> {
     if (challenge.type === 'save_amount') {
       const transactions = await storage.getDailyTransactions(
-        partnerId,
+        userId,
         challenge.startDate,
         challenge.endDate
       );
@@ -301,7 +301,7 @@ export class GamificationService {
 
     if (challenge.type === 'limit_spending') {
       const transactions = await storage.getDailyTransactions(
-        partnerId,
+        userId,
         challenge.startDate,
         challenge.endDate
       );
@@ -311,7 +311,7 @@ export class GamificationService {
 
     if (challenge.type === 'no_category') {
       const transactions = await storage.getDailyTransactions(
-        partnerId,
+        userId,
         challenge.startDate,
         challenge.endDate
       );
@@ -324,14 +324,14 @@ export class GamificationService {
     return '0';
   }
 
-  private async checkStreakActivity(partnerId: number, streakType: string, date: string): Promise<boolean> {
+  private async checkStreakActivity(userId: number, streakType: string, date: string): Promise<boolean> {
     if (streakType === 'daily_logging') {
-      const transactions = await storage.getDailyTransactions(partnerId, date, date);
+      const transactions = await storage.getDailyTransactions(userId, date, date);
       return transactions.length > 0;
     }
 
     if (streakType === 'weekly_budgeting') {
-      const budgets = await storage.getBudgetLimits(partnerId);
+      const budgets = await storage.getBudgetLimits(userId);
       return budgets.length > 0;
     }
 
@@ -346,8 +346,8 @@ export class GamificationService {
     this.achievementChecks.set('first_transaction', {
       type: 'first_transaction',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const transactions = await storage.getDailyTransactions(partnerId);
+      getValue: async (userId) => {
+        const transactions = await storage.getDailyTransactions(userId);
         return transactions.length;
       },
     });
@@ -355,8 +355,8 @@ export class GamificationService {
     this.achievementChecks.set('transaction_10', {
       type: 'transaction_10',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const transactions = await storage.getDailyTransactions(partnerId);
+      getValue: async (userId) => {
+        const transactions = await storage.getDailyTransactions(userId);
         return transactions.length;
       },
     });
@@ -364,8 +364,8 @@ export class GamificationService {
     this.achievementChecks.set('transaction_50', {
       type: 'transaction_50',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const transactions = await storage.getDailyTransactions(partnerId);
+      getValue: async (userId) => {
+        const transactions = await storage.getDailyTransactions(userId);
         return transactions.length;
       },
     });
@@ -373,8 +373,8 @@ export class GamificationService {
     this.achievementChecks.set('transaction_100', {
       type: 'transaction_100',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const transactions = await storage.getDailyTransactions(partnerId);
+      getValue: async (userId) => {
+        const transactions = await storage.getDailyTransactions(userId);
         return transactions.length;
       },
     });
@@ -382,8 +382,8 @@ export class GamificationService {
     this.achievementChecks.set('first_budget', {
       type: 'first_budget',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const budgets = await storage.getBudgetLimits(partnerId);
+      getValue: async (userId) => {
+        const budgets = await storage.getBudgetLimits(userId);
         return budgets.length;
       },
     });
@@ -391,16 +391,16 @@ export class GamificationService {
     this.achievementChecks.set('budget_kept', {
       type: 'budget_kept',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
+      getValue: async (userId) => {
         const now = new Date();
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
         const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
 
-        const budgets = await storage.getBudgetLimits(partnerId);
+        const budgets = await storage.getBudgetLimits(userId);
         let keptCount = 0;
 
         for (const budget of budgets) {
-          const transactions = await storage.getDailyTransactions(partnerId, startOfMonth, endOfMonth);
+          const transactions = await storage.getDailyTransactions(userId, startOfMonth, endOfMonth);
           const budgetCategory = budget.category?.name || '';
           const categoryExpenses = transactions
             .filter(t => t.type === 'expense' && (t.category || '') === budgetCategory)
@@ -418,8 +418,8 @@ export class GamificationService {
     this.achievementChecks.set('streak_7', {
       type: 'streak_7',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const streaks = await storage.getActivityStreaks(partnerId);
+      getValue: async (userId) => {
+        const streaks = await storage.getActivityStreaks(userId);
         const dailyStreak = streaks.find(s => s.type === 'daily_logging');
         return dailyStreak?.currentStreak || 0;
       },
@@ -428,8 +428,8 @@ export class GamificationService {
     this.achievementChecks.set('streak_30', {
       type: 'streak_30',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
-        const streaks = await storage.getActivityStreaks(partnerId);
+      getValue: async (userId) => {
+        const streaks = await storage.getActivityStreaks(userId);
         const dailyStreak = streaks.find(s => s.type === 'daily_logging');
         return dailyStreak?.currentStreak || 0;
       },
@@ -438,12 +438,12 @@ export class GamificationService {
     this.achievementChecks.set('savings_10000', {
       type: 'savings_10000',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
+      getValue: async (userId) => {
         const now = new Date();
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
         const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
 
-        const transactions = await storage.getDailyTransactions(partnerId, startOfMonth, endOfMonth);
+        const transactions = await storage.getDailyTransactions(userId, startOfMonth, endOfMonth);
         const income = transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + parseFloat(t.amount), 0);
         const expenses = transactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + parseFloat(t.amount), 0);
         
@@ -454,12 +454,12 @@ export class GamificationService {
     this.achievementChecks.set('savings_50000', {
       type: 'savings_50000',
       condition: (value, target) => value >= target,
-      getValue: async (partnerId) => {
+      getValue: async (userId) => {
         const now = new Date();
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
         const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
 
-        const transactions = await storage.getDailyTransactions(partnerId, startOfMonth, endOfMonth);
+        const transactions = await storage.getDailyTransactions(userId, startOfMonth, endOfMonth);
         const income = transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + parseFloat(t.amount), 0);
         const expenses = transactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + parseFloat(t.amount), 0);
         
