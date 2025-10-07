@@ -276,13 +276,207 @@ Returns system health status:
 - [ ] API keys are stored in secrets (not committed to git)
 - [ ] HTTPS enabled (automatic on Replit Deployments)
 
-## Rollback Procedure
+## Pre-Deployment Checklist
 
-1. **Database Rollback**: Use Neon Point-in-Time Recovery (PITR)
-   - Go to Neon Console → Branches → Production
-   - Click "Restore" and select timestamp
+### 1. Code Quality
+- [ ] All tests passing locally (`npm run check`)
+- [ ] No console errors in browser dev tools
+- [ ] LSP/TypeScript errors resolved
+- [ ] Security headers tested
+- [ ] CSRF protection working
 
-2. **Code Rollback**: Revert deployment in Replit
-   - Go to Deployments tab
-   - Select previous successful deployment
-   - Click "Promote to Production"
+### 2. Database
+- [ ] Schema changes tested on development branch
+- [ ] Database migrations prepared (if any)
+- [ ] Production branch created in Neon
+- [ ] CONNECTION_STRING obtained
+
+### 3. Environment Variables
+- [ ] All required secrets set (see Required Env Vars section)
+- [ ] `SESSION_SECRET` generated (min 32 chars)
+- [ ] `NODE_ENV=production` configured
+- [ ] API keys validated and working
+
+### 4. Security
+- [ ] Cookie flags set (secure, httpOnly, sameSite)
+- [ ] Rate limiting configured
+- [ ] Input validation on all endpoints
+- [ ] SQL injection protection (using Drizzle ORM)
+- [ ] XSS protection enabled
+
+### 5. Monitoring
+- [ ] UptimeRobot monitor created for /health
+- [ ] `TELEGRAM_ADMIN_CHAT_ID` set for error alerts
+- [ ] Alert thresholds configured (>1% error rate)
+- [ ] Logs accessible (Railway/Vercel dashboard)
+
+## Deployment Steps
+
+### Initial Deployment
+
+1. **Prepare Database**:
+   ```bash
+   # Create production branch in Neon
+   # Copy connection string
+   ```
+
+2. **Configure Secrets**:
+   ```bash
+   # Set all required environment variables
+   # See "Required Environment Variables" section
+   ```
+
+3. **Deploy Application**:
+   
+   **Railway**:
+   ```bash
+   # Push to main branch
+   git push origin main
+   # Railway auto-deploys from Dockerfile
+   ```
+   
+   **Replit**:
+   ```bash
+   # Click "Deploy" button
+   # Select deployment type
+   # Confirm settings
+   ```
+
+4. **Run Database Migrations**:
+   ```bash
+   npm run db:push
+   ```
+
+5. **Verify Deployment**:
+   - [ ] Visit `/health` → should return 200 OK
+   - [ ] Visit `/whoami` → check environment is `production`
+   - [ ] Test user registration/login
+   - [ ] Check Telegram bot responds
+   - [ ] Verify AI analysis works
+
+### Hotfix Deployment
+
+1. **Create hotfix branch**:
+   ```bash
+   git checkout -b hotfix/issue-name
+   ```
+
+2. **Make minimal changes** (single issue only)
+
+3. **Test thoroughly**
+
+4. **Deploy**:
+   ```bash
+   git push origin hotfix/issue-name
+   # Railway deploys from PR automatically
+   # Or merge to main for production
+   ```
+
+## Rollback Procedures
+
+### Quick Rollback (Code Only)
+
+**Railway**:
+1. Go to Railway Dashboard → Deployments
+2. Find last working deployment
+3. Click "Redeploy" on that version
+4. Verify with `/health` and `/whoami`
+
+**Replit**:
+1. Go to Deployments tab
+2. Select previous successful deployment
+3. Click "Promote to Production"
+4. Confirm rollback
+
+**Vercel** (if using):
+1. Go to Deployments
+2. Click "..." on last working deployment
+3. Select "Promote to Production"
+
+### Full Rollback (Code + Database)
+
+⚠️ **Use only when database changes caused issues**
+
+1. **Rollback Code** (see Quick Rollback above)
+
+2. **Rollback Database** (Neon Point-in-Time Recovery):
+   ```bash
+   # Step 1: Identify rollback timestamp
+   # Check deployment logs for exact time
+   
+   # Step 2: Neon Console
+   # → Branches → Production
+   # → Click "Restore"
+   # → Select timestamp (before issue)
+   # → Confirm restoration
+   
+   # Step 3: Verify data
+   # Check critical tables
+   # Verify user data intact
+   ```
+
+3. **Re-run Migrations** (if needed):
+   ```bash
+   npm run db:push
+   ```
+
+4. **Verify Everything**:
+   - [ ] `/health` returns healthy
+   - [ ] Login/Registration works
+   - [ ] User data correct
+   - [ ] Telegram bot functional
+
+### Emergency Rollback Script
+
+```bash
+#!/bin/bash
+# emergency-rollback.sh
+
+echo "🚨 EMERGENCY ROLLBACK INITIATED"
+
+# 1. Rollback to previous git commit
+git revert HEAD --no-edit
+git push origin main
+
+# 2. Notify team
+curl -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+  -d chat_id="$TELEGRAM_ADMIN_CHAT_ID" \
+  -d text="🚨 EMERGENCY ROLLBACK executed. Check /health immediately"
+
+# 3. Check health
+sleep 30
+curl https://your-app.railway.app/health
+
+echo "✅ Rollback complete. Manual verification required."
+```
+
+## Post-Deployment Checklist
+
+- [ ] Health check passing (`/health` returns 200)
+- [ ] Environment verified (`/whoami` shows production)
+- [ ] User flows tested (registration, login, transactions)
+- [ ] Telegram bot responding
+- [ ] AI features working
+- [ ] UptimeRobot monitoring active
+- [ ] Error rate <1% (check `/admin/metrics`)
+- [ ] No critical errors in logs
+- [ ] Team notified of deployment
+
+## Troubleshooting
+
+### Common Issues
+
+**Issue**: `SESSION_SECRET` error on startup
+- **Fix**: Ensure `SESSION_SECRET` is set and ≥32 characters
+
+**Issue**: Database connection timeout
+- **Fix**: Check `DATABASE_URL` is correct production connection string
+
+**Issue**: CSRF token errors
+- **Fix**: Clear cookies, ensure `secure: true` in production
+
+**Issue**: Telegram bot not responding
+- **Fix**: Verify `TELEGRAM_BOT_TOKEN` is correct, check bot polling logs
+
+**Issue**: High error rate alerts
+- **Fix**: Check `/admin/metrics` for specific errors, review recent code changes
