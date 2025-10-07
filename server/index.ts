@@ -9,6 +9,7 @@ import { recurringScheduler } from "./recurring-scheduler";
 import { purchaseNotificationScheduler } from "./purchase-notification-scheduler";
 import { seedSystemCategories } from "./seed-system-categories";
 import { startAlertMonitoring } from "./alert-service";
+import { registerQueueHandlers } from "./queue-handlers";
 
 // Security: Extend session type for CSRF secret
 declare module 'express-session' {
@@ -210,6 +211,9 @@ app.use((req, res, next) => {
     } catch (error) {
       console.error('❌ Failed to seed system categories:', error);
     }
+    
+    // Инициализируем queue handlers
+    registerQueueHandlers();
     
     // Запускаем Telegram бота только если есть токен
     if (process.env.TELEGRAM_BOT_TOKEN) {
