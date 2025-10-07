@@ -39,12 +39,17 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Tier System**: Two-tier application model (Basic for individual, Advanced for couples) with UI-level access control and backend validation.
 - **Telegram Bot Integration**: Full-featured Telegram bot with interactive UI (Reply Keyboard, inline buttons), OCR receipt recognition, voice recognition, multi-language support, budget management, and gamification.
 - **Compact Calendar**: Features ultra-compact design, always-visible income/expense display, and month/week view switcher.
+- **Health & Monitoring**: Enhanced /health endpoint with dbLatencyMs, version, queueMode metrics. Automated Telegram alerts for error rates >1% (5min intervals). /admin/metrics endpoint with system stats (uptime, request metrics, error rates, analytics events).
+- **Queue System**: Abstracted queue interface with SyncAdapter for MVP (immediate processing). Handlers registered for OCR receipt processing, AI analysis, and notifications. Redis support ready for production.
+- **Internationalization**: i18next integration with RU/EN translations. Language switcher in Settings page. Translation coverage for Dashboard, Transactions, and Settings.
+- **Analytics**: analyticsEvents table for user action tracking. /admin/metrics endpoint provides 24h/7d/30d event counts alongside system metrics.
 
 ### System Design Choices
-- **Database Schema**: Eight main tables: `Partners`, `Goals`, `Goal Items`, `Partner Invites`, `Wallets`, `Calibrations`, `Recurring Transactions`, and `Future Purchases`.
-- **Data Flow**: User input for financial data, real-time calculations, collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, automated recurring transaction processing, and future purchase planning with wishlist/planned categorization.
-- **Modularity**: Refactored Telegram bot parser into modular components for maintainability and testability.
+- **Database Schema**: Nine main tables: `users`, `dailyTransactions`, `goals`, `goalItems`, `wallets`, `calibrations`, `recurringTransactions`, `futurePurchases`, `analyticsEvents`.
+- **Data Flow**: User input for financial data, real-time calculations, collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, automated recurring transaction processing, future purchase planning with wishlist/planned categorization, and analytics event tracking.
+- **Modularity**: Refactored Telegram bot parser into modular components for maintainability and testability. Queue system with handler registration pattern for extensibility.
 - **System Categories**: Support for global system categories with CHECK constraints to prevent deletion/modification.
+- **MVP Infrastructure**: Development-first approach with sync queue adapter, health monitoring, i18n foundation, and analytics framework. Production-ready interfaces for Redis queue, Grafana observability, and feature flags.
 
 ## External Dependencies
 
