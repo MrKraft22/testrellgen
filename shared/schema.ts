@@ -617,6 +617,27 @@ export const activityStreaks = pgTable("activity_streaks", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Analytics Events - for basic metrics tracking
+export const analyticsEvents = pgTable("analytics_events", {
+  id: serial("id").primaryKey(),
+  
+  // Event tracking
+  eventName: varchar("event_name", { length: 100 }).notNull(), // e.g., "user_login", "transaction_created"
+  eventType: varchar("event_type", { length: 50 }).notNull(), // e.g., "user_action", "system_event"
+  
+  // User context (optional)
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  
+  // Event metadata (JSON)
+  metadata: text("metadata"), // JSON string with additional event data
+  
+  // Request context
+  ipAddress: varchar("ip_address", { length: 45 }), // IPv4 or IPv6
+  userAgent: text("user_agent"),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // ====================== RELATIONS ======================
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -1429,6 +1450,13 @@ export const updateChallengeSchema = insertChallengeSchema.partial().extend({
 });
 export const updateActivityStreakSchema = insertActivityStreakSchema.partial();
 
+// Analytics Events schemas
+export const insertAnalyticsEventSchema = createInsertSchema(analyticsEvents).omit({
+  id: true,
+  createdAt: true,
+});
+export const updateAnalyticsEventSchema = insertAnalyticsEventSchema.partial();
+
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
   hasSeenWelcomeTour: z.boolean().optional(),
@@ -1543,6 +1571,11 @@ export type UpdateChallenge = z.infer<typeof updateChallengeSchema>;
 export type ActivityStreak = typeof activityStreaks.$inferSelect;
 export type InsertActivityStreak = z.infer<typeof insertActivityStreakSchema>;
 export type UpdateActivityStreak = z.infer<typeof updateActivityStreakSchema>;
+
+// Analytics Events types
+export type AnalyticsEvent = typeof analyticsEvents.$inferSelect;
+export type InsertAnalyticsEvent = z.infer<typeof insertAnalyticsEventSchema>;
+export type UpdateAnalyticsEvent = z.infer<typeof updateAnalyticsEventSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {

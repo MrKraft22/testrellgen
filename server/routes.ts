@@ -4243,6 +4243,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }));
 
+  // Admin Metrics Endpoint
+  app.get("/admin/metrics", asyncHandler(async (req: Request, res: Response) => {
+    // Simple auth: check if user is authenticated (in production, add admin role check)
+    if (!req.session.userId) {
+      return res.status(401).json({ 
+        success: false, 
+        error: { message: "Unauthorized", code: "UNAUTHORIZED" } 
+      });
+    }
+
+    try {
+      // Get basic metrics from the metrics store (from health.ts)
+      const { metrics: healthMetrics } = await import('./health.js');
+      const metricsData = healthMetrics.getMetrics();
+
+      // Get analytics events count (last 24h, 7d, 30d)
+      const now = new Date();
+      const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+      const [events24h, events7d, events30d] = await Promise.all([
+        storage.db.query.analyticsEvents.findMany({
+          where: (events, { gte }) => gte(events.createdAt, oneDayAgo),
+        }),
+        storage.db.query.analyticsEvents.findMany({
+          where: (events, { gte }) => gte(events.createdAt, sevenDaysAgo),
+        }),
+        storage.db.query.analyticsEvents.findMany({
+          where: (events, { gte }) => gte(events.createdAt, thirtyDaysAgo),
+        }),
+      ]);
+
+      res.json({
+        success: true,
+        data: {
+          system: {
+            uptime: process.uptime(),
+            environment: process.env.NODE_ENV || 'development',
+            nodeVersion: process.version,
+          },
+          requests: {
+            total: metricsData.requestCount,
+            errors: metricsData.errorCount,
+            errorRate: metricsData.requestCount > 0 
+              ? ((metricsData.errorCount / metricsData.requestCount) * 100).toFixed(2)
+              : '0.00',
+            avgResponseTime: metricsData.avgResponseTime,
+          },
+          analytics: {
+            events24h: events24h.length,
+            events7d: events7d.length,
+            events30d: events30d.length,
+          },
+        },
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: { 
+          message: "Failed to fetch metrics", 
+          code: "METRICS_FETCH_ERROR" 
+        },
+      });
+    }
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 
