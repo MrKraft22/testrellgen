@@ -91,6 +91,10 @@ import {
   type ActivityStreak,
   type InsertActivityStreak,
   type UpdateActivityStreak,
+  subscriptions,
+  type Subscription,
+  type InsertSubscription,
+  type UpdateSubscription,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -314,6 +318,12 @@ export interface IStorage {
   createActivityStreak(streak: InsertActivityStreak): Promise<ActivityStreak>;
   updateActivityStreak(id: number, streak: UpdateActivityStreak): Promise<ActivityStreak>;
   deleteActivityStreak(id: number): Promise<void>;
+  
+  // Subscription operations
+  getUserSubscription(userId: number): Promise<Subscription | undefined>;
+  createSubscription(data: InsertSubscription): Promise<Subscription>;
+  updateSubscription(id: number, data: UpdateSubscription): Promise<Subscription | undefined>;
+  cancelSubscription(id: number, reason?: string): Promise<Subscription | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2215,6 +2225,57 @@ export class DatabaseStorage implements IStorage {
 
   async deleteActivityStreak(id: number): Promise<void> {
     await db.delete(activityStreaks).where(eq(activityStreaks.id, id));
+  }
+
+  // Subscription operations
+  async getUserSubscription(userId: number): Promise<Subscription | undefined> {
+    const [subscription] = await db
+      .select()
+      .from(subscriptions)
+      .where(and(
+        eq(subscriptions.userId, userId),
+        eq(subscriptions.status, "active")
+      ))
+      .orderBy(desc(subscriptions.createdAt))
+      .limit(1);
+    return subscription || undefined;
+  }
+
+  async createSubscription(data: InsertSubscription): Promise<Subscription> {
+    const [created] = await db
+      .insert(subscriptions)
+      .values({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return created;
+  }
+
+  async updateSubscription(id: number, data: UpdateSubscription): Promise<Subscription | undefined> {
+    const [updated] = await db
+      .update(subscriptions)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(subscriptions.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async cancelSubscription(id: number, reason?: string): Promise<Subscription | undefined> {
+    const [cancelled] = await db
+      .update(subscriptions)
+      .set({
+        status: "cancelled",
+        cancelledAt: new Date(),
+        cancellationReason: reason || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(subscriptions.id, id))
+      .returning();
+    return cancelled || undefined;
   }
 }
 

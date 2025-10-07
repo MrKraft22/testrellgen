@@ -638,6 +638,39 @@ export const analyticsEvents = pgTable("analytics_events", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Subscriptions - for premium features
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  
+  // User ownership
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  
+  // Subscription details
+  plan: varchar("plan", { length: 50 }).notNull(), // 'basic' or 'premium'
+  status: varchar("status", { length: 50 }).notNull().default("active"), // 'active', 'cancelled', 'expired', 'past_due'
+  
+  // Payment details
+  paymentProvider: varchar("payment_provider", { length: 50 }), // 'telegram_payments', 'cryptobot'
+  paymentId: varchar("payment_id", { length: 255 }), // External payment ID
+  amount: decimal("amount", { precision: 10, scale: 2 }), // Subscription amount
+  currency: varchar("currency", { length: 10 }).default("USD"), // Payment currency
+  
+  // Subscription period
+  startDate: timestamp("start_date").defaultNow(),
+  endDate: timestamp("end_date"), // NULL for active recurring subscriptions
+  nextBillingDate: timestamp("next_billing_date"),
+  
+  // Cancellation tracking
+  cancelledAt: timestamp("cancelled_at"),
+  cancellationReason: text("cancellation_reason"),
+  
+  // Metadata
+  metadata: text("metadata"), // JSON string with additional subscription data
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // ====================== RELATIONS ======================
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -659,6 +692,9 @@ export const usersRelations = relations(users, ({ many }) => ({
   achievements: many(achievements),
   challenges: many(challenges),
   activityStreaks: many(activityStreaks),
+  
+  // Subscriptions
+  subscriptions: many(subscriptions),
 }));
 
 // DEPRECATED: Partners relations (for backward compatibility)
@@ -1021,6 +1057,13 @@ export const activityStreaksRelations = relations(activityStreaks, ({ one }) => 
   partner: one(partners, {
     fields: [activityStreaks.partnerId],
     references: [partners.id],
+  }),
+}));
+
+export const subscriptionsRelations = relations(subscriptions, ({ one }) => ({
+  user: one(users, {
+    fields: [subscriptions.userId],
+    references: [users.id],
   }),
 }));
 
@@ -1457,6 +1500,14 @@ export const insertAnalyticsEventSchema = createInsertSchema(analyticsEvents).om
 });
 export const updateAnalyticsEventSchema = insertAnalyticsEventSchema.partial();
 
+// Subscriptions schemas
+export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export const updateSubscriptionSchema = insertSubscriptionSchema.partial();
+
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
   hasSeenWelcomeTour: z.boolean().optional(),
@@ -1576,6 +1627,11 @@ export type UpdateActivityStreak = z.infer<typeof updateActivityStreakSchema>;
 export type AnalyticsEvent = typeof analyticsEvents.$inferSelect;
 export type InsertAnalyticsEvent = z.infer<typeof insertAnalyticsEventSchema>;
 export type UpdateAnalyticsEvent = z.infer<typeof updateAnalyticsEventSchema>;
+
+// Subscriptions types
+export type Subscription = typeof subscriptions.$inferSelect;
+export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
+export type UpdateSubscription = z.infer<typeof updateSubscriptionSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
