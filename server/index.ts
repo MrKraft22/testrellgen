@@ -58,12 +58,11 @@ const {
   invalidCsrfTokenError,
   validateRequest,
   doubleCsrfProtection,
-  generateToken,
 } = doubleCsrf({
   getSecret: (req) => req?.session?.csrfSecret || 'default-secret',
   cookieName: "x-csrf-token",
   cookieOptions: {
-    httpOnly: true,
+    httpOnly: false, // Allow JavaScript to read CSRF token (safe - token is not sensitive)
     sameSite: "strict",
     secure: isProduction,
   },
@@ -105,13 +104,6 @@ app.use((req, res, next) => {
   
   // Apply CSRF protection to all other state-changing requests
   doubleCsrfProtection(req, res, next);
-});
-
-// Security: CSRF token endpoint for frontend
-app.get('/api/csrf-token', (req, res) => {
-  res.json({
-    csrfToken: generateToken(req, res)
-  });
 });
 
 // Security: Security headers middleware
