@@ -8,6 +8,8 @@ export interface HealthStatus {
   version: string;
   environment: string;
   uptime: number;
+  dbLatencyMs: number;
+  queueMode: 'sync' | 'async';
   checks: {
     database: CheckResult;
     memory: CheckResult;
@@ -284,6 +286,8 @@ export async function performHealthCheck(): Promise<HealthStatus> {
       version: process.env.npm_package_version || '1.0.0',
       environment: process.env.NODE_ENV || 'development',
       uptime: process.uptime(),
+      dbLatencyMs: databaseCheck.responseTime,
+      queueMode: process.env.QUEUE_ENABLED === 'true' ? 'async' : 'sync',
       checks,
       metrics: {
         memoryUsage: process.memoryUsage(),
@@ -309,6 +313,8 @@ export async function performHealthCheck(): Promise<HealthStatus> {
       version: process.env.npm_package_version || '1.0.0',
       environment: process.env.NODE_ENV || 'development',
       uptime: process.uptime(),
+      dbLatencyMs: 0,
+      queueMode: process.env.QUEUE_ENABLED === 'true' ? 'async' : 'sync',
       checks: {
         database: { status: 'fail', responseTime: 0, error: 'Health check crashed' },
         memory: { status: 'fail', responseTime: 0, error: 'Health check crashed' },
