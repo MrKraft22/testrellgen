@@ -36,7 +36,7 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Recurring Transactions**: Management of recurring income and expenses with partner scoping and tier tracking.
 - **Future Purchases (Wishlist)**: Planning system for future purchases with optional target dates. Items without dates appear in "Wishlist" (not counted in calculations), while items with dates appear in "Planned Purchases" section with countdown and amount tracking.
 - **Purchase Warning System**: Real-time warning system on Dashboard that alerts users when projected capital is insufficient for planned purchases.
-- **Tier System**: Two-tier application model (Basic for individual, Advanced for couples) with UI-level access control and backend validation.
+- **Tier System**: Two-tier application model (Basic for individual, Advanced for couples) with UI-level access control and backend validation. Auto-creation of partner record for legacy users without partners to ensure settings API compatibility.
 - **Telegram Bot Integration**: Full-featured Telegram bot with interactive UI (Reply Keyboard, inline buttons), OCR receipt recognition, voice recognition, multi-language support, budget management, and gamification.
 - **Compact Calendar**: Features ultra-compact design, always-visible income/expense display, and month/week view switcher.
 - **Health & Monitoring**: Enhanced /health endpoint with dbLatencyMs, version, queueMode metrics. Automated Telegram alerts for error rates >1% (5min intervals). /admin/metrics endpoint with system stats (uptime, request metrics, error rates, analytics events).
