@@ -171,6 +171,78 @@ npm run db:push
    - Check `/health` endpoint
    - Verify database connection
 
+## Monitoring & Alerting
+
+### UptimeRobot Setup (Health Monitoring)
+
+**Recommended**: Set up UptimeRobot to monitor your `/health` endpoint for uptime and alerting.
+
+#### 1. Create Monitor
+
+1. **Sign up**: Visit [uptimerobot.com](https://uptimerobot.com) (Free tier works)
+2. **Add New Monitor**:
+   - Monitor Type: `HTTP(s)`
+   - Friendly Name: `TogetherBudget Production`
+   - URL: `https://your-railway-app.up.railway.app/health`
+   - Monitoring Interval: `5 minutes` (free tier)
+   - Monitor Timeout: `30 seconds`
+
+#### 2. Configure Alerts
+
+**Alert Contacts**:
+- Email: Your email address
+- Telegram: Your Telegram chat (optional, via Telegram bot integration)
+- Slack/Discord: Webhook URL (optional)
+
+**Alert Settings**:
+- Send alert when: `Monitor goes DOWN`
+- Re-alert if down for: `10 minutes`
+- Send alert when: `Monitor goes UP` (recovery notification)
+
+#### 3. Expected /health Response
+
+Healthy response (200 OK):
+```json
+{
+  "status": "healthy",
+  "version": "1.0.0",
+  "dbLatencyMs": 45,
+  "queueMode": "sync",
+  "checks": {
+    "database": "healthy",
+    "api": "healthy"
+  }
+}
+```
+
+Unhealthy response (500 Error):
+```json
+{
+  "status": "unhealthy",
+  "version": "1.0.0",
+  "checks": {
+    "database": "unhealthy",
+    "error": "Connection timeout"
+  }
+}
+```
+
+#### 4. Advanced: Multi-Region Monitoring
+
+For global availability, create multiple monitors from different regions:
+- US East (UptimeRobot default)
+- Europe (if available in paid tier)
+- Asia-Pacific (if available in paid tier)
+
+#### 5. Telegram Alert Integration
+
+Our app has built-in error alerting via Telegram (see `alert-service.ts`):
+- Error rate >1% triggers alert every 5 minutes
+- Sent to `TELEGRAM_ADMIN_CHAT_ID`
+- Includes error details and request metrics
+
+This complements UptimeRobot for comprehensive monitoring.
+
 ## Monitoring Endpoints
 
 ### `/whoami` - Environment Info
