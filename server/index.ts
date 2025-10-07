@@ -8,6 +8,7 @@ import { initializeTelegramBot } from "./telegram-bot";
 import { recurringScheduler } from "./recurring-scheduler";
 import { purchaseNotificationScheduler } from "./purchase-notification-scheduler";
 import { seedSystemCategories } from "./seed-system-categories";
+import { startAlertMonitoring } from "./alert-service";
 
 // Security: Extend session type for CSRF secret
 declare module 'express-session' {
@@ -198,6 +199,9 @@ app.use((req, res, next) => {
     // Запускаем Telegram бота только если есть токен
     if (process.env.TELEGRAM_BOT_TOKEN) {
       initializeTelegramBot();
+      
+      // Запускаем мониторинг алертов (требует Telegram bot)
+      startAlertMonitoring();
     } else {
       console.log('⚠️  TELEGRAM_BOT_TOKEN not found - Telegram bot disabled');
     }
