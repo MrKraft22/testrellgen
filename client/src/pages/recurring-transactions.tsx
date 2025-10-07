@@ -59,10 +59,12 @@ export default function RecurringTransactionsPage() {
   // Группировка по партнёру
   const transactionsByPartner = filteredTransactions.reduce((acc, t) => {
     const partnerId = t.partnerId;
-    if (!acc[partnerId]) {
-      acc[partnerId] = [];
+    if (partnerId !== null) {
+      if (!acc[partnerId]) {
+        acc[partnerId] = [];
+      }
+      acc[partnerId].push(t);
     }
-    acc[partnerId].push(t);
     return acc;
   }, {} as Record<number, RecurringTransaction[]>);
 

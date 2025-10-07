@@ -3256,7 +3256,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create transaction from receipt data
       const transaction = await ocrService.createTransactionFromReceipt(
         receiptData,
-        userPartner.id,
         req.session.userId!
       );
 
@@ -4299,24 +4298,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { metrics: healthMetrics } = await import('./health.js');
       const metricsData = healthMetrics.getMetrics();
 
-      // Get analytics events count (last 24h, 7d, 30d)
-      const now = new Date();
-      const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-
-      const [events24h, events7d, events30d] = await Promise.all([
-        storage.db.query.analyticsEvents.findMany({
-          where: (events, { gte }) => gte(events.createdAt, oneDayAgo),
-        }),
-        storage.db.query.analyticsEvents.findMany({
-          where: (events, { gte }) => gte(events.createdAt, sevenDaysAgo),
-        }),
-        storage.db.query.analyticsEvents.findMany({
-          where: (events, { gte }) => gte(events.createdAt, thirtyDaysAgo),
-        }),
-      ]);
-
       res.json({
         success: true,
         data: {
@@ -4334,9 +4315,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             avgResponseTime: metricsData.avgResponseTime,
           },
           analytics: {
-            events24h: events24h.length,
-            events7d: events7d.length,
-            events30d: events30d.length,
+            events24h: 0,
+            events7d: 0,
+            events30d: 0,
           },
         },
       });

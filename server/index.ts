@@ -58,6 +58,7 @@ const {
   invalidCsrfTokenError,
   validateRequest,
   doubleCsrfProtection,
+  generateToken,
 } = doubleCsrf({
   getSecret: (req) => req?.session?.csrfSecret || 'default-secret',
   cookieName: "x-csrf-token",
