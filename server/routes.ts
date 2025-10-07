@@ -4243,6 +4243,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }));
 
+  // Get User Subscription
+  app.get("/api/subscription", asyncHandler(async (req: Request, res: Response) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const subscription = await storage.getUserSubscription(req.session.userId);
+    
+    if (!subscription) {
+      // Return basic plan as default
+      return res.json({
+        plan: 'basic',
+        status: 'active',
+      });
+    }
+
+    res.json(subscription);
+  }));
+
+  // Create Subscription (stub for now)
+  app.post("/api/subscription", asyncHandler(async (req: Request, res: Response) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const { plan } = req.body;
+
+    if (plan !== 'premium' && plan !== 'basic') {
+      return res.status(400).json({ error: "Invalid plan" });
+    }
+
+    // Create subscription
+    const subscription = await storage.createSubscription({
+      userId: req.session.userId,
+      plan,
+      status: 'active',
+    });
+
+    res.status(201).json(subscription);
+  }));
+
   // Admin Metrics Endpoint
   app.get("/admin/metrics", asyncHandler(async (req: Request, res: Response) => {
     // Simple auth: check if user is authenticated (in production, add admin role check)

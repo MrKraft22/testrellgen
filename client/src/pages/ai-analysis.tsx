@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Goal } from "@shared/schema";
+import { PremiumFeatureGate } from "@/components/premium-feature-gate";
 import { 
   Brain, 
   TrendingUp, 
@@ -258,8 +259,12 @@ export default function AIAnalysisPage() {
   const dataCompleteness = checkDataCompleteness();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
-      <div className="container mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-6 lg:py-8 space-y-4 sm:space-y-8">
+    <PremiumFeatureGate
+      featureName="AI Financial Analysis"
+      description="Get AI-powered insights, expense optimization tips, and personalized financial recommendations."
+    >
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950">
+        <div className="container mx-auto px-2 sm:px-4 lg:px-6 py-3 sm:py-6 lg:py-8 space-y-4 sm:space-y-8">
         {/* Header */}
         <div className="text-center space-y-3 sm:space-y-4">
           <div className="flex items-center justify-center gap-2 sm:gap-3">
@@ -777,5 +782,6 @@ export default function AIAnalysisPage() {
         </Tabs>
       </div>
     </div>
+    </PremiumFeatureGate>
   );
 }
