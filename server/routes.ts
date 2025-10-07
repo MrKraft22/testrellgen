@@ -535,6 +535,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email,
         passwordHash,
         authToken,
+        name,
       });
       
       const user = await storage.createUser(userData);
