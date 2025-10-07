@@ -7,7 +7,18 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Shield, Settings as SettingsIcon, Bell, Save, Loader2, Globe } from "lucide-react";
+import { 
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { AlertTriangle, Shield, Settings as SettingsIcon, Bell, Save, Loader2, Globe, Trash2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { changeLanguage } from "../i18n";
@@ -17,6 +28,7 @@ export default function SettingsPage() {
   const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [hasChanges, setHasChanges] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Получаем текущие настройки пользователя
   const { data: settings, isLoading } = useQuery<UserSettings>({
@@ -86,6 +98,34 @@ export default function SettingsPage() {
 
   const handleSave = () => {
     updateSettingsMutation.mutate(localSettings as UpdateUserSettings);
+  };
+
+  // Мутация для удаления аккаунта
+  const deleteAccountMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("DELETE", "/api/auth/account", {});
+      return response;
+    },
+    onSuccess: () => {
+      toast({
+        title: "Аккаунт удален",
+        description: "Ваш аккаунт был успешно удален",
+      });
+      // Перенаправляем на страницу входа после удаления
+      window.location.href = "/login";
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка удаления",
+        description: error.message || "Не удалось удалить аккаунт",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDeleteAccount = () => {
+    deleteAccountMutation.mutate();
+    setDeleteDialogOpen(false);
   };
 
   if (isLoading) {
@@ -425,6 +465,73 @@ export default function SettingsPage() {
                     Партнер может настроить свою приватность независимо от ваших настроек.
                   </p>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Опасная зона - Удаление аккаунта */}
+          <Card className="border-red-200 bg-red-50" data-testid="card-danger-zone">
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg text-red-700">
+                <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span>Опасная зона</span>
+              </CardTitle>
+              <CardDescription className="text-xs sm:text-sm text-red-600">
+                Необратимые действия с вашим аккаунтом
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-4 lg:p-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-red-300 rounded-lg bg-white">
+                <div className="flex-1">
+                  <h3 className="font-semibold text-red-900 mb-1">Удалить аккаунт</h3>
+                  <p className="text-sm text-red-700">
+                    Это действие нельзя отменить. Все ваши данные, включая расходы, цели, партнеров и настройки будут безвозвратно удалены.
+                  </p>
+                </div>
+                <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      variant="destructive" 
+                      className="w-full sm:w-auto"
+                      data-testid="button-delete-account"
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Удалить аккаунт
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent data-testid="dialog-delete-account-confirm">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Вы уверены?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Это действие нельзя отменить. Ваш аккаунт и все связанные данные будут безвозвратно удалены:
+                        <ul className="list-disc list-inside mt-2 space-y-1">
+                          <li>Все расходы и доходы</li>
+                          <li>Все финансовые цели</li>
+                          <li>Партнеры и пары</li>
+                          <li>Настройки и предпочтения</li>
+                        </ul>
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel data-testid="button-cancel-delete">Отмена</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={handleDeleteAccount}
+                        disabled={deleteAccountMutation.isPending}
+                        className="bg-red-600 hover:bg-red-700"
+                        data-testid="button-confirm-delete"
+                      >
+                        {deleteAccountMutation.isPending ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Удаление...
+                          </>
+                        ) : (
+                          "Да, удалить аккаунт"
+                        )}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </CardContent>
           </Card>
