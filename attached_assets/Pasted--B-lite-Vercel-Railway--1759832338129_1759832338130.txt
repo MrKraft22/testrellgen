@@ -1,0 +1,128 @@
+Рекомендация по приоритету
+
+Выбираем вариант B-lite:
+
+Деплой на прод (Vercel веб + Railway бот/воркеры) вместе с минимальным мониторингом,
+
+Очереди на Redis — сразу следующим шагом после релиза (в том же спринте).
+
+Почему так: прод без базового наблюдения — риск; Redis можно добросить через адаптер уже готовой точки расширения.
+
+Что делаем в таком порядке
+1) Сегодня — «минимум для безопасного продакшена»
+
+Развести окружения и секреты
+
+Vercel: Development / Preview / Production
+
+Railway: prod сервис для бота/воркера
+
+Neon: ветка БД prod, dev/preview не касаются prod
+
+Врубить env-guard
+
+сборка падает, если нет DATABASE_URL, SESSION_SECRET, AI_API_KEY
+
+Деплой
+
+Веб/API → Vercel (тот же код)
+
+Бот/cron → Railway (тот же репо/докер)
+
+Лайт-наблюдаемость
+
+/health: version, dbLatencyMs, queueMode:'sync'
+
+UptimeRobot пингует /health
+
+Логгер шлёт ошибки >1% за 5 минут в Telegram (админ-чат)
+
+Харднинг заголовков
+
+X-Content-Type-Options, Referrer-Policy, Permissions-Policy, базовый CSP
+
+Куки: Secure + HttpOnly + SameSite=Strict
+
+DoD:
+
+/whoami отражает env=prod, db=prod
+
+симулированный 500 → прилетает алерт в ТГ
+
+Mozilla Observatory ≥ B
+
+2) Завтра — «очереди и защита AI-затрат»
+
+Переключить адаптер очереди на Upstash Redis + BullMQ
+
+Очереди: ai, ocr (reports позже)
+
+attempts:3, backoff: exponential 2s, removeOnComplete:true
+
+Идемпотентность + квоты для AI
+
+Idempotency-Key (Redis SETNX 10мин)
+
+per-user/day счётчик ai:quota:{user}:{YYYYMMDD} (TTL до конца суток)
+
+DoD:
+
+повторный клик не запускает второй инференс
+
+превышение дневного лимита → 429 + человекопонятное сообщение
+
+на UI статусы задач по polling каждые 2–5с
+
+3) На этой же неделе — «минимальные графики»
+
+Графана Cloud (без фанатизма)
+
+метрики: p95, error-rate, RPS, queue-lag
+
+один дашборд + алерт в ТГ: p95>300мс 5мин или error-rate>1%
+
+DoD:
+
+видим всплески, алерт срабатывает на тестовом спайке
+
+Что сознательно откладываем
+
+PostHog / LaunchDarkly — позже (как только пойдёт трафик)
+
+i18n ID — спринт 4
+
+Платежи — отложены (оставляем заглушки)
+
+План отката (если что-то пойдёт не так)
+
+Vercel: переключаемся на предыдущий «Preview» → Rollback ≤ 1 мин
+
+Railway: откат на предыдущий образ
+
+Очереди: флагом QUEUE_ENABLED=false возвращаем SyncAdapter
+
+Самые короткие задачи (скопируй в трекер)
+
+Prod Now
+
+ Vercel/Neon/Railway: раздельные env/БД (prod изолирован)
+
+ env.guard + /whoami
+
+ /health (+version, dbLatencyMs, queueMode)
+
+ UptimeRobot + Telegram-алерт из логгера
+
+ Security middleware (заголовки + куки)
+
+Next (Queues + AI-safety)
+
+ Подключить Upstash Redis, BullMQ (ai, ocr)
+
+ Idempotency-Key + per-user/day квоты
+
+ UI polling статусов задач
+
+This week
+
+ Grafana Cloud: p95/error-rate/RPS/queue-lag + алерт
