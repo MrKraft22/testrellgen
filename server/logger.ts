@@ -16,7 +16,7 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 // Security: Audit event types for compliance and security monitoring
 export type AuditEventType = 
-  | 'USER_REGISTER' | 'USER_LOGIN' | 'USER_LOGIN_FAILED' | 'USER_LOGOUT'
+  | 'USER_REGISTER' | 'USER_LOGIN' | 'USER_LOGIN_FAILED' | 'USER_LOGOUT' | 'USER_ACCOUNT_DELETE'
   | 'PARTNER_CREATE' | 'PARTNER_UPDATE' | 'PARTNER_DELETE' | 'PARTNER_INVITE'
   | 'GOAL_CREATE' | 'GOAL_UPDATE' | 'GOAL_DELETE' | 'GOAL_ACCESS_DENIED' | 'GOALS_ACCESS_GRANTED' | 'GOAL_CREATED' | 'LEGACY_GOAL_ACCESS'
   | 'GOAL_ITEM_ACCESS_DENIED' | 'GOAL_CREATION_DENIED'

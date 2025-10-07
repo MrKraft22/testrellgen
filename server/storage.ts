@@ -108,6 +108,7 @@ export interface IStorage {
   getUserByAuthToken(token: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: number, user: UpdateUser): Promise<User>;
+  deleteUser(id: number): Promise<void>;
   
   // Partner operations
   getPartners(): Promise<Partner[]>;
@@ -373,6 +374,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, id))
       .returning();
     return user;
+  }
+
+  async deleteUser(id: number): Promise<void> {
+    await db.delete(users).where(eq(users.id, id));
   }
 
   // Partner operations

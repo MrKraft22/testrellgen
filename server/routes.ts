@@ -839,6 +839,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  app.delete("/api/auth/account", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const sessionId = req.session.id;
+
+    try {
+      // Delete the user (cascade will handle all related data)
+      await storage.deleteUser(userId);
+
+      // Promisify session destruction to ensure it completes
+      await new Promise<void>((resolve, reject) => {
+        req.session.destroy((err) => {
+          if (err) {
+            logger.error("Session destruction failed after account deletion", err);
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+
+      // Security: Audit successful account deletion (only after deletion and session destruction succeed)
+      logger.audit({
+        eventType: 'USER_ACCOUNT_DELETE',
+        userId: userId,
+        sessionId: sessionId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: true,
+        resource: 'user_account',
+        risk: 'HIGH',
+        metadata: { userId: userId }
+      });
+
+      res.json({ 
+        success: true,
+        message: "Account deleted successfully" 
+      });
+    } catch (error) {
+      // Security: Audit failed account deletion
+      logger.audit({
+        eventType: 'USER_ACCOUNT_DELETE',
+        userId: userId,
+        sessionId: sessionId,
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'user_account',
+        risk: 'HIGH',
+        metadata: { 
+          userId: userId,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      });
+      
+      throw error;
+    }
+  }));
+
   app.get("/api/auth/me", async (req, res) => {
     try {
       if (!req.session.userId) {
