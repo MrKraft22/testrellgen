@@ -70,18 +70,19 @@ export default function EnhancedStatistics({ partner, className = "" }: Enhanced
   const [period, setPeriod] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
   const [activeTab, setActiveTab] = useState('overview');
   
+  const userId = partner.userId || partner.id;
   const chartColor = partner.color === "pink" ? "#ec4899" : "#2563eb";
   const chartColorLight = partner.color === "pink" ? "#fdf2f8" : "#eff6ff";
 
   // Statistics query - основная статистика
   const { data: statistics, isLoading: statsLoading } = useQuery<StatisticsData>({
-    queryKey: [`/api/partners/${partner.id}/statistics?period=${period}`],
+    queryKey: [`/api/users/${userId}/statistics?period=${period}`],
     staleTime: 2 * 60 * 1000, // 2 минуты
   });
 
   // Analytics query - расширенная аналитика за последние 6 месяцев
   const { data: analytics, isLoading: analyticsLoading } = useQuery<AnalyticsData>({
-    queryKey: [`/api/partners/${partner.id}/analytics?startDate=${getDateRange().startDate}&endDate=${getDateRange().endDate}`],
+    queryKey: [`/api/users/${userId}/analytics?startDate=${getDateRange().startDate}&endDate=${getDateRange().endDate}`],
     staleTime: 2 * 60 * 1000, // 2 минуты
   });
 

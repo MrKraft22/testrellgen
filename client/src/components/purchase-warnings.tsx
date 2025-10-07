@@ -6,7 +6,7 @@ import { format, differenceInCalendarDays, parseISO, startOfDay } from "date-fns
 import { ru } from "date-fns/locale";
 
 interface PurchaseWarningsProps {
-  partnerId: number;
+  userId: number;
 }
 
 interface Warning {
@@ -18,7 +18,7 @@ interface Warning {
   daysUntil: number;
 }
 
-export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
+export function PurchaseWarnings({ userId }: PurchaseWarningsProps) {
   // Fetch future purchases
   const { data: futurePurchases = [] } = useQuery<any[]>({
     queryKey: ["/api/planning/future-purchases"],
@@ -31,13 +31,13 @@ export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
 
   // Fetch initial capital
   const { data: initialCapitalData } = useQuery<{ initialCapital: number }>({
-    queryKey: [`/api/partners/${partnerId}/initial-capital`],
+    queryKey: [`/api/users/${userId}/initial-capital`],
   });
 
   // Fetch transactions to calculate current capital
   const today = format(new Date(), "yyyy-MM-dd");
   const { data: transactions = [] } = useQuery<any[]>({
-    queryKey: [`/api/partners/${partnerId}/transactions?startDate=2020-01-01&endDate=${today}`],
+    queryKey: [`/api/users/${userId}/transactions?startDate=2020-01-01&endDate=${today}`],
   });
 
   // Calculate warnings
@@ -48,12 +48,10 @@ export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
   // Calculate current actual capital from transactions
   let currentCapital = initialCapitalData.initialCapital || 0;
   transactions.forEach((tx) => {
-    if (tx.partnerId === partnerId) {
-      if (tx.type === "income") {
-        currentCapital += Number(tx.amount || 0);
-      } else if (tx.type === "expense") {
-        currentCapital -= Number(tx.amount || 0);
-      }
+    if (tx.type === "income") {
+      currentCapital += Number(tx.amount || 0);
+    } else if (tx.type === "expense") {
+      currentCapital -= Number(tx.amount || 0);
     }
   });
 
@@ -61,7 +59,7 @@ export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
   let dailyIncome = 0;
   let dailyExpenses = 0;
   recurringTransactions.forEach((rt: any) => {
-    if (rt.partnerId === partnerId && rt.isActive) {
+    if (rt.isActive) {
       const monthlyAmount = Number(rt.amount || 0);
       // Normalize to daily amount based on frequency
       // Default to monthly if frequency not specified
@@ -82,7 +80,7 @@ export function PurchaseWarnings({ partnerId }: PurchaseWarningsProps) {
   // Check each future purchase with calendar-day filtering
   const activePurchases = futurePurchases.filter(
     (p) => {
-      if (!p.targetDate || p.partnerId !== partnerId || !p.isActive || p.isPurchased) {
+      if (!p.targetDate || !p.isActive || p.isPurchased) {
         return false;
       }
       const purchaseDate = startOfDay(parseISO(p.targetDate));

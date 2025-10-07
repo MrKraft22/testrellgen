@@ -28,11 +28,11 @@ interface DailySummaryCardProps {
   income: number;
   expenses: number;
   period: string;
-  partnerId: number;
+  userId: number;
   operationCount: number;
 }
 
-export function DailySummaryCard({ income, expenses, period, partnerId, operationCount }: DailySummaryCardProps) {
+export function DailySummaryCard({ income, expenses, period, userId, operationCount }: DailySummaryCardProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<"income" | "expense">("income");
   const { toast } = useToast();
@@ -50,14 +50,14 @@ export function DailySummaryCard({ income, expenses, period, partnerId, operatio
 
   const createTransactionMutation = useMutation({
     mutationFn: async (data: TransactionFormValues) => {
-      return await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
+      return await apiRequest("POST", `/api/users/${userId}/transactions`, {
         ...data,
         amount: Number(data.amount),
         date: data.date || new Date().toISOString().split('T')[0],
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "transactions"] });
       toast({
         title: transactionType === "income" ? "Доход добавлен" : "Расход добавлен",
         description: "Транзакция успешно создана",

@@ -9,10 +9,10 @@ import { CalibrationDialog } from "@/components/calibration-dialog";
 import type { Wallet } from "@shared/schema";
 
 interface TotalCapitalCardProps {
-  partnerId?: number;
+  userId?: number;
 }
 
-export function TotalCapitalCard({ partnerId }: TotalCapitalCardProps) {
+export function TotalCapitalCard({ userId }: TotalCapitalCardProps) {
   const [isCalibrationOpen, setIsCalibrationOpen] = useState(false);
   const { data: wallets = [], isLoading, error } = useQuery<{ wallets: Wallet[] }, Error, Wallet[]>({
     queryKey: ["/api/wallets"],

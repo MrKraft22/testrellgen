@@ -33,7 +33,7 @@ interface CategoryAutocompleteProps {
   onChange: (value: string) => void;
   transactionDescription: string;
   transactionType: 'income' | 'expense';
-  partnerId: number;
+  userId: number;
   placeholder?: string;
   disabled?: boolean;
 }
@@ -43,7 +43,7 @@ export default function CategoryAutocomplete({
   onChange,
   transactionDescription,
   transactionType,
-  partnerId,
+  userId,
   placeholder = "Выберите или введите категорию",
   disabled = false
 }: CategoryAutocompleteProps) {

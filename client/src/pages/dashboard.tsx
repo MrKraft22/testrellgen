@@ -424,7 +424,7 @@ export default function Dashboard() {
                   `${new Date(customStartDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} - ${new Date(customEndDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}` :
                 'За всё время'
               }
-              partnerId={personalPartner.id}
+              userId={personalPartner.userId || personalPartner.id}
               operationCount={(personalPartner === partnerA ? transactionsA : transactionsB).length}
             />
           )}
@@ -432,7 +432,7 @@ export default function Dashboard() {
           {/* Блок 2: Список последних транзакций */}
           {personalPartner && (
             <RecentTransactionsList
-              partnerId={personalPartner.id}
+              userId={personalPartner.userId || personalPartner.id}
               startDate={dateRange.startDate}
               endDate={dateRange.endDate}
             />
@@ -450,12 +450,12 @@ export default function Dashboard() {
 
           {/* Блок 3.5: Предупреждения о покупках */}
           {personalPartner && (
-            <PurchaseWarnings partnerId={personalPartner.id} />
+            <PurchaseWarnings userId={personalPartner.userId || personalPartner.id} />
           )}
 
           {/* Блок 4: Общий капитал с кошельками */}
           {personalPartner && (
-            <TotalCapitalCard partnerId={personalPartner.id} />
+            <TotalCapitalCard userId={personalPartner.userId || personalPartner.id} />
           )}
 
           {/* ======================== */}

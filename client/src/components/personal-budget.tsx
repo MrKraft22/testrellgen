@@ -157,12 +157,14 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const userId = partner.userId || partner.id;
+
   // Получаем диапазон дат для запроса
   const { startDate, endDate } = getMonthDateRange(selectedMonth);
 
   // Загружаем транзакции для текущего месяца
   const { data: transactions = [], isLoading } = useQuery<DailyTransaction[]>({
-    queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`],
+    queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`],
   });
 
   // Загружаем recurring транзакции для генерации планируемых дат
@@ -182,14 +184,14 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
 
   // Генерируем планируемые транзакции из recurring для отображения в календаре
   const plannedTransactions = generatePlannedTransactions(
-    recurringTransactions.filter(r => r.partnerId === partner.id),
+    recurringTransactions,
     startDate,
     endDate
   );
 
   // Генерируем запланированные покупки для отображения в календаре
   const plannedPurchases = generatePlannedPurchases(
-    futurePurchases.filter(p => p.partnerId === partner.id),
+    futurePurchases,
     startDate,
     endDate
   );
@@ -200,7 +202,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
   // Мутация для создания новой транзакции
   const createTransactionMutation = useMutation({
     mutationFn: async (data: TransactionFormData) => {
-      await apiRequest("POST", `/api/partners/${partner.id}/transactions`, {
+      await apiRequest("POST", `/api/users/${userId}/transactions`, {
         date: data.date,
         type: data.type,
         amount: parseFloat(data.amount),
@@ -211,7 +213,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+        queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       setIsDialogOpen(false);
       setEditingTransaction(null);
@@ -245,7 +247,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+        queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       setIsDialogOpen(false);
       setEditingTransaction(null);
@@ -271,7 +273,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+        queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       toast({
         title: "Запись удалена",
@@ -296,7 +298,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+        queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       toast({
         title: "✅ Транзакция подтверждена",
@@ -321,7 +323,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ 
-        queryKey: [`/api/partners/${partner.id}/transactions?startDate=${startDate}&endDate=${endDate}`] 
+        queryKey: [`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`] 
       });
       toast({
         title: "❌ Транзакция отклонена",
@@ -568,7 +570,7 @@ export default function PersonalBudget({ partner }: PersonalBudgetProps) {
                 onChange={(value) => setFormData({ ...formData, category: value })}
                 transactionDescription={formData.description}
                 transactionType={formData.type}
-                partnerId={partner.id}
+                userId={userId}
                 placeholder="Выберите или введите категорию"
                 disabled={createTransactionMutation.isPending || updateTransactionMutation.isPending}
               />

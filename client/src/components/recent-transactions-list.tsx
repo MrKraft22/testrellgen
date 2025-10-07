@@ -22,12 +22,12 @@ interface FuturePurchase {
 }
 
 interface RecentTransactionsListProps {
-  partnerId: number;
+  userId: number;
   startDate: string;
   endDate: string;
 }
 
-export function RecentTransactionsList({ partnerId, startDate, endDate }: RecentTransactionsListProps) {
+export function RecentTransactionsList({ userId, startDate, endDate }: RecentTransactionsListProps) {
   const [activeTab, setActiveTab] = useState<"actual" | "planned">("actual");
   const [showAllDialog, setShowAllDialog] = useState(false);
   const [editPurchaseDialogOpen, setEditPurchaseDialogOpen] = useState(false);
@@ -36,13 +36,13 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
 
   // Fetch actual transactions
   const { data: actualTransactions = [], isLoading: loadingActual } = useQuery<DailyTransaction[]>({
-    queryKey: ["/api/partners", partnerId, "transactions", { startDate, endDate }],
+    queryKey: ["/api/users", userId, "transactions", { startDate, endDate }],
     queryFn: async () => {
-      const response = await fetch(`/api/partners/${partnerId}/transactions?startDate=${startDate}&endDate=${endDate}`);
+      const response = await fetch(`/api/users/${userId}/transactions?startDate=${startDate}&endDate=${endDate}`);
       if (!response.ok) throw new Error("Failed to fetch transactions");
       return response.json();
     },
-    enabled: !!partnerId,
+    enabled: !!userId,
   });
 
   // Fetch recurring (planned) transactions
@@ -57,14 +57,14 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
 
   // Fetch partner data for FuturePurchaseForm
   const { data: partner } = useQuery<any>({
-    queryKey: ["/api/partners", partnerId],
+    queryKey: ["/api/partners", userId],
     queryFn: async () => {
       const response = await fetch(`/api/partners`);
       if (!response.ok) throw new Error("Failed to fetch partners");
       const partners = await response.json();
-      return partners.find((p: any) => p.id === partnerId);
+      return partners.find((p: any) => (p.userId || p.id) === userId);
     },
-    enabled: !!partnerId,
+    enabled: !!userId,
   });
 
   // Filter recurring transactions that are due (nextOccurrence <= today)
@@ -77,7 +77,6 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Filter future purchases with target date (upcoming purchases)
   const plannedPurchases = futurePurchases.filter((purchase) => {
     if (!purchase.isActive || purchase.isPurchased || !purchase.targetDate) return false;
-    if (purchase.partnerId !== partnerId) return false;
     
     // Show purchases within next 30 days
     const today = new Date();
@@ -98,7 +97,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Confirm recurring transaction mutation
   const confirmRecurringMutation = useMutation({
     mutationFn: async (recurringTx: RecurringTransaction) => {
-      await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
+      await apiRequest("POST", `/api/users/${userId}/transactions`, {
         type: recurringTx.category,
         amount: Number(recurringTx.amount),
         description: recurringTx.title,
@@ -107,7 +106,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/planning/recurring-transactions"] });
       toast({
         title: "Транзакция подтверждена",
@@ -129,7 +128,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
       await apiRequest("DELETE", `/api/transactions/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "transactions"] });
       toast({
         title: "Транзакция удалена",
         description: "Транзакция успешно удалена",
@@ -168,7 +167,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
   // Confirm future purchase mutation (create expense transaction)
   const confirmPurchaseMutation = useMutation({
     mutationFn: async (purchase: FuturePurchase) => {
-      await apiRequest("POST", `/api/partners/${partnerId}/transactions`, {
+      await apiRequest("POST", `/api/users/${userId}/transactions`, {
         type: "expense",
         amount: Number(purchase.amount),
         description: `${purchase.title}`,
@@ -182,7 +181,7 @@ export function RecentTransactionsList({ partnerId, startDate, endDate }: Recent
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/partners", partnerId, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/planning/future-purchases"] });
       toast({
         title: "Покупка подтверждена",
