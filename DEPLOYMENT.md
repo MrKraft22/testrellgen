@@ -480,3 +480,66 @@ echo "✅ Rollback complete. Manual verification required."
 
 **Issue**: High error rate alerts
 - **Fix**: Check `/admin/metrics` for specific errors, review recent code changes
+
+## Testing Error Alerts
+
+### Prerequisites
+Set `TELEGRAM_ADMIN_CHAT_ID` environment variable:
+1. Message [@userinfobot](https://t.me/userinfobot) in Telegram to get your chat ID
+2. Set environment variable: `TELEGRAM_ADMIN_CHAT_ID=your_chat_id`
+3. Restart application
+
+### Test Procedure
+
+1. **Verify Alert System Active**:
+   ```bash
+   # Check logs for: "Starting alert monitoring service"
+   # If you see "TELEGRAM_ADMIN_CHAT_ID not configured", set the env var first
+   ```
+
+2. **Generate Test Errors**:
+   ```bash
+   # Call test error endpoint multiple times
+   curl http://localhost:5000/admin/test-error
+   curl http://localhost:5000/admin/test-error
+   curl http://localhost:5000/admin/test-error
+   # Repeat 10+ times to exceed 1% error threshold
+   ```
+
+3. **Check Metrics**:
+   ```bash
+   curl http://localhost:5000/admin/metrics
+   # Verify errorRate > 1%
+   ```
+
+4. **Wait for Alert**:
+   - Alert check runs every 5 minutes
+   - First check runs 1 minute after startup
+   - Check Telegram for admin notification
+
+5. **Expected Alert Message**:
+   ```
+   🚨 High Error Rate Alert
+   
+   ⚠️ Error rate: 33.33% (threshold: 1%)
+   📊 Total requests: 15
+   ❌ Errors: 5
+   
+   Environment: development
+   Timestamp: 2024-10-07T10:30:00.000Z
+   ```
+
+### Production Alert Configuration
+
+For production deployment:
+- Set `TELEGRAM_ADMIN_CHAT_ID` in deployment environment
+- Alerts trigger at >1% error rate
+- Minimum 10 requests required before alerting
+- Maximum 1 alert per 5 minutes (anti-spam)
+
+### Disable Alerts (Not Recommended)
+
+If you need to temporarily disable alerts:
+1. Remove `TELEGRAM_ADMIN_CHAT_ID` from environment
+2. Restart application
+3. Logs will show: "alert monitoring disabled"

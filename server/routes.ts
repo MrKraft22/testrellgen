@@ -4351,6 +4351,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }));
 
+  // Test Error Endpoint (Development/Testing only)
+  app.get("/admin/test-error", asyncHandler(async (req: Request, res: Response) => {
+    // Simulate a 500 error for testing alert system
+    logger.warn('Test error endpoint called - simulating 500 error');
+    throw createError('This is a test error for alert system validation', 500, 'TEST_ERROR');
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 
