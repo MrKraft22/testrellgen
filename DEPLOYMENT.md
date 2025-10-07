@@ -1,5 +1,68 @@
 # Production Deployment Guide
 
+## Required Environment Variables
+
+### 🔴 Critical (Required for Production)
+
+| Variable | Description | How to Get | Example |
+|----------|-------------|------------|---------|
+| `DATABASE_URL` | PostgreSQL connection string | Neon.tech → Project → Connection String | `postgresql://user:pass@ep-xxx.neon.tech/db` |
+| `SESSION_SECRET` | Session encryption key (min 32 chars) | Generate: `openssl rand -base64 32` | `your-secure-random-string-here` |
+| `NODE_ENV` | Environment identifier | Set to `production` | `production` |
+| `ANTHROPIC_API_KEY` | Claude AI API key for analysis & OCR | console.anthropic.com → API Keys | `sk-ant-api03-...` |
+| `TELEGRAM_BOT_TOKEN` | Telegram Bot API token | @BotFather → /newbot | `123456:ABC-DEF...` |
+
+### 🟡 Optional (Enhanced Features)
+
+| Variable | Description | How to Get |
+|----------|-------------|------------|
+| `OPENAI_API_KEY` | OpenAI API for voice transcription | platform.openai.com → API Keys |
+| `TELEGRAM_ADMIN_CHAT_ID` | Admin chat ID for error alerts | Message @userinfobot |
+| `PAYMENT_PROVIDER` | Payment provider (telegram/crypto) | Set to `telegram` or `crypto` |
+| `REDIS_URL` | Redis for queue (post-MVP) | Upstash.com → Redis → Connection |
+
+### Platform-Specific Setup
+
+#### **Vercel** (Frontend + API)
+```bash
+# Set in: Project Settings → Environment Variables
+DATABASE_URL=<production-connection-string>
+SESSION_SECRET=<32-char-random-string>
+NODE_ENV=production
+ANTHROPIC_API_KEY=<your-key>
+TELEGRAM_BOT_TOKEN=<your-token>
+OPENAI_API_KEY=<your-key>
+```
+
+#### **Railway** (Telegram Bot/Workers)
+```bash
+# Set in: Project → Variables
+DATABASE_URL=${{Neon.DATABASE_URL}}  # Link Neon integration
+SESSION_SECRET=<same-as-vercel>
+NODE_ENV=production
+ANTHROPIC_API_KEY=<same-as-vercel>
+TELEGRAM_BOT_TOKEN=<same-as-vercel>
+OPENAI_API_KEY=<same-as-vercel>
+```
+
+#### **Replit Deployment**
+```bash
+# Set in: Secrets tab (Tools → Secrets)
+DATABASE_URL=<production-connection-string>
+SESSION_SECRET=<32-char-random-string>
+NODE_ENV=production
+ANTHROPIC_API_KEY=<your-key>
+TELEGRAM_BOT_TOKEN=<your-token>
+```
+
+### ⚠️ Security Notes
+
+1. **Never commit secrets** to git
+2. **SESSION_SECRET** must be ≥32 characters in production
+3. **Use same SESSION_SECRET** across Vercel/Railway for session compatibility
+4. **Rotate keys** regularly (quarterly recommended)
+5. **DATABASE_URL** should point to production Neon branch only
+
 ## Neon Database Setup
 
 ### 1. Create Production Branch
