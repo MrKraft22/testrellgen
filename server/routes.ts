@@ -651,7 +651,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { email, reason: 'user_not_found' }
         });
 
-        return res.status(401).json({ message: "Неправильный email или пароль" });
+        return res.status(401).json({ 
+          success: false,
+          error: {
+            message: "Неправильный email или пароль",
+            code: "AUTH_INVALID_CREDENTIALS"
+          }
+        });
       }
       
       // Проверяем пароль
@@ -669,7 +675,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { email, reason: 'invalid_password' }
         });
 
-        return res.status(401).json({ message: "Неправильный email или пароль" });
+        return res.status(401).json({ 
+          success: false,
+          error: {
+            message: "Неправильный email или пароль",
+            code: "AUTH_INVALID_CREDENTIALS"
+          }
+        });
       }
       
       // Находим партнера пользователя
@@ -687,7 +699,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { email, reason: 'partner_not_found' }
         });
 
-        return res.status(404).json({ message: "Partner profile not found" });
+        return res.status(404).json({ 
+          success: false,
+          error: {
+            message: "Partner profile not found",
+            code: "PARTNER_NOT_FOUND"
+          }
+        });
       }
       
       // Security: Regenerate session to prevent session fixation attacks
@@ -706,7 +724,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             metadata: { error: 'Session regeneration failed', context: 'user_login' }
           });
 
-          return res.status(500).json({ message: "Session creation failed" });
+          return res.status(500).json({ 
+            success: false,
+            error: {
+              message: "Session creation failed",
+              code: "SESSION_ERROR"
+            }
+          });
         }
         
         // Security: Audit successful session regeneration
@@ -760,7 +784,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       logger.error("Login error", error instanceof Error ? error : new Error(String(error)));
-      res.status(500).json({ message: "Login failed" });
+      res.status(500).json({ 
+        success: false,
+        error: {
+          message: "Login failed",
+          code: "SYSTEM_ERROR"
+        }
+      });
     }
   });
 
@@ -783,7 +813,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           metadata: { error: 'Session destruction failed' }
         });
 
-        return res.status(500).json({ message: "Logout failed" });
+        return res.status(500).json({ 
+          success: false,
+          error: {
+            message: "Logout failed",
+            code: "SESSION_ERROR"
+          }
+        });
       }
 
       // Security: Audit successful logout
@@ -806,14 +842,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/auth/me", async (req, res) => {
     try {
       if (!req.session.userId) {
-        return res.status(401).json({ message: "Not authenticated" });
+        return res.status(401).json({ 
+          success: false,
+          error: {
+            message: "Not authenticated",
+            code: "AUTH_REQUIRED"
+          }
+        });
       }
       
       const user = await storage.getUser(req.session.userId);
       const partner = req.session.partnerId ? await storage.getPartner(req.session.partnerId) : null;
       
       if (!user || !partner) {
-        return res.status(404).json({ message: "User or partner not found" });
+        return res.status(404).json({ 
+          success: false,
+          error: {
+            message: "User or partner not found",
+            code: "USER_NOT_FOUND"
+          }
+        });
       }
       
       res.json({ 
@@ -822,7 +870,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       logger.error("Auth check error", error instanceof Error ? error : new Error(String(error)));
-      res.status(500).json({ message: "Authentication check failed" });
+      res.status(500).json({ 
+        success: false,
+        error: {
+          message: "Authentication check failed",
+          code: "SYSTEM_ERROR"
+        }
+      });
     }
   });
 
