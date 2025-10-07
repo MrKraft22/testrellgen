@@ -1,0 +1,166 @@
+ЕДИНЫЙ ПЛАН
+A. Сейчас (7–10 дней) — запустить MVP без тяжёлой инфры
+
+Цель: стабильный прод, сбор фидбэка, без платежей/очередей.
+
+Прод-окружение и БД
+
+Neon: ответвить prod, Dev/Preview не трогают prod.
+
+Включить env.guard + /whoami (env, db_branch, git_sha).
+DoD: деплой в прод ходит только к prod БД; Preview изолирован.
+
+Лёгкая наблюдаемость
+
+Расширить /health: version, dbLatencyMs, queueMode:'sync'.
+
+UptimeRobot → пинг /health.
+
+Ошибки >1% за 5 минут → алерт в Telegram (через текущий логгер).
+DoD: тестовый 500 вызывает алерт в ТГ.
+
+Очереди — «крючок на будущее»
+
+Ввести интерфейс queue.add() с SyncAdapter (внутри просто await).
+DoD: поведение не меняется, точка расширения есть.
+
+Security «микро-харднинг» (1 middleware)
+
+Заголовки: X-Content-Type-Options, Referrer-Policy, Permissions-Policy, базовый CSP, куки Secure+HttpOnly+SameSite=Strict.
+DoD: Mozilla Observatory ≥ B (до A дотянем позже).
+
+i18n ровно на критических экранах
+
+Подключить i18next; вынести строки: Dashboard/Transactions/Settings; RU/EN.
+DoD: переключатель RU/EN, ≥90% строк этих экранов в JSON.
+
+Мини-аналитика без внешних сервисов
+
+Таблица analytics_events (Neon) + простая обёртка track(event, props).
+
+/admin/metrics: DAU, add_transaction count (за день/неделю).
+DoD: видим активность без PostHog.
+
+Подготовка к монетизации (не включаем)
+
+Два пустых адаптера: telegramPaymentsAdapter, cryptoBotAdapter → возвращают UNAVAILABLE.
+
+Скрыть платные CTA в проде (UI-гейтинг по env).
+DoD: точки интеграции есть, пользователь не видит оплаты.
+
+Итог MVP: прод работает, алерты приходят, RU/EN есть, метрики собираются, без платежей и очередей.
+
+B. Стабилизация (2 недели после MVP) — довести до «прод-готово»
+
+Цель: убрать технические риски и подготовить рост.
+
+Перф и UX
+
+Пагинация списков 50–100 записей, «Показать ещё».
+
+Ленивые графики/аналитика; мемоизация горячих селекторов.
+DoD: LCP < 2.5s (3G Fast), UI без «фризов» на 5–10k транзакций.
+
+Тесты «дымовые» + инварианты
+
+Playwright smoke: регистрация → трата → инвайт → цель.
+
+Unit-инварианты: отрицательные балансы, конвертация валют, суммы.
+DoD: e2e зелёные в CI; инварианты держат регрессии.
+
+Бэкапы/DR
+
+PITR в Neon подтверждён; weekly pg_dump → S3 (30 дней).
+
+DR-drill: pg_restore на временный инстанс.
+DoD: runbook «Как подняться из бэкапа» + успешно проверен.
+
+Security до оценки «A»
+
+Усилить CSP (nonce + 'strict-dynamic'), добавить COOP/COEP/CORP.
+DoD: Mozilla Observatory = A.
+
+C. Масштабирование (по мере необходимости, спринты 1–3)
+Спринт 1: Очереди, квоты, кэш ИИ, PostHog
+
+Очереди: Upstash Redis + BullMQ (ai, ocr, reports), включение флагом QUEUE_ENABLED.
+
+Квоты/идемпотентность/кэш: per-user/day счётчик, Idempotency-Key, кэш ответов ИИ (TTL 1–24ч).
+
+PostHog Cloud: события AARRR, user props (tier, has_partner, locale, currency_main).
+DoD: долгие задачи уходят в фон; дубли и перерасход токенов исключены; первая воронка в PostHog строится.
+
+Спринт 2: i18n ID + фичефлаги (env/LD), перф-апгрейды
+
+i18next → добавить ID.
+
+Фичефлаги: сначала env-флаги, при росте — LaunchDarkly.
+
+Виртуализация списков (react-window) + серверная пагинация.
+DoD: три языка, фичи переключаем без деплоя, тяжёлые списки быстрые.
+
+Спринт 3: Мониторинг «полный» + платежи (приоритет позже)
+
+OTEL → Grafana Cloud (p95, error-rate, queue-lag, токены ИИ), Telegram алерты.
+
+Платежи (когда понадобятся):
+
+Вариант A: Telegram Payments (ЮKassa/Stars) — 2–3 дня, нативно в боте.
+
+Вариант B: CryptoBot (TON/USDT) — 3–5 дней, учёт налогов отдельно.
+DoD: дашборды готовы; любая деградация ловится алертом; один из вариантов оплаты подключён, если нужен.
+
+D. Супер-краткий чек-лист задач (копируй в трекер)
+MVP (сейчас)
+
+ Neon: создать prod-ветку, переключить DATABASE_URL в prod.
+
+ env.guard + /whoami (env, db_branch, git_sha).
+
+ /health: добавить version, dbLatencyMs, queueMode.
+
+ UptimeRobot + Telegram-алерты из логгера.
+
+ Security middleware (заголовки + жёсткие куки).
+
+ Ввести queue.add() (SyncAdapter).
+
+ i18next RU/EN на 3 экранах.
+
+ Таблица analytics_events + /admin/metrics.
+
+ Скрыть платные CTA в проде; заглушки платежей.
+
+Стабилизация
+
+ Пагинация и ленивые графики; мемо селекторы.
+
+ Playwright smoke + unit-инварианты.
+
+ Weekly pg_dump → S3; DR-drill.
+
+ CSP→A (nonce, COOP/COEP/CORP).
+
+Масштабирование
+
+ BullMQ+Upstash (ai, ocr, reports) под флагом.
+
+ Квоты/идемпотентность/кэш ИИ.
+
+ PostHog события + props.
+
+ i18n: добавить ID; фичефлаги (env → LaunchDarkly).
+
+ Виртуализация списков.
+
+ OTEL→Grafana Cloud + алерты.
+
+ Подключить Telegram Payments или CryptoBot (когда потребуется).
+
+E. Мини-риски и как гасим
+
+Длинный ИИ-запрос подвисает: лимит входа + таймаут 15–20 c; сообщение «Считаем в фоне» (даже без реального фона пока).
+
+Replit проседает: аптайм-бот + быстрый тумблер на maintenance page.
+
+Регрессии в день релиза: Playwright smoke до деплоя + кнопка «rollback» (предыдущий образ).
