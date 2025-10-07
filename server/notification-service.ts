@@ -61,10 +61,10 @@ export class NotificationService {
    * Check and send budget limit notifications
    * Called after transaction creation to verify spending against limits
    */
-  async checkBudgetLimits(partnerId: number, transactionAmount: number, categoryId?: number): Promise<void> {
+  async checkBudgetLimits(userId: number, transactionAmount: number, categoryId?: number): Promise<void> {
     try {
-      // Get partner's budget limits
-      const budgetLimits = await storage.getBudgetLimits(partnerId);
+      // Get user's budget limits (user-centric architecture)
+      const budgetLimits = await storage.getBudgetLimits(userId);
       if (budgetLimits.length === 0) return;
 
       // Get current month spending by category
@@ -78,9 +78,9 @@ export class NotificationService {
           continue;
         }
 
-        // Calculate current spending for this category using existing method
+        // Calculate current spending for this category using existing method (user-centric)
         const transactions = await storage.getDailyTransactions(
-          partnerId,
+          userId,
           startOfMonth.toISOString().split('T')[0], // YYYY-MM-DD format
           endOfMonth.toISOString().split('T')[0]
         );
@@ -91,7 +91,7 @@ export class NotificationService {
 
         // Update budget limit spent amount (only if we have new spending)
         if (transactionAmount < 0 && categorySpending > 0 && limit.categoryId) {
-          await storage.updateBudgetLimitSpent(Number(limit.categoryId), partnerId, Math.abs(transactionAmount));
+          await storage.updateBudgetLimitSpent(Number(limit.categoryId), userId, Math.abs(transactionAmount));
         }
 
         // Calculate percentage
@@ -102,14 +102,14 @@ export class NotificationService {
       }
 
       logger.info('Budget limits check completed', {
-        partnerId,
+        userId,
         transactionAmount,
         categoryId,
         limitsChecked: budgetLimits.length
       });
     } catch (error) {
       logger.error('Error checking budget limits', error as Error, {
-        partnerId,
+        userId,
         transactionAmount,
         categoryId
       });

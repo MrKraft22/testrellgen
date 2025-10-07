@@ -10,7 +10,7 @@ import type { DailyTransaction, RecurringTransaction } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 
 interface TrendChartProps {
-  partnerId: number;
+  userId: number; // User-centric: use userId instead of partnerId
   partnerName?: string;
   partnerColor?: "blue" | "pink";
   dateRange?: { start: string; end: string };
@@ -28,7 +28,7 @@ interface ChartDataPoint {
 }
 
 export default function TrendChart({ 
-  partnerId, 
+  userId, 
   partnerName, 
   partnerColor = "blue", 
   dateRange,
@@ -49,35 +49,35 @@ export default function TrendChart({
   // State for line visibility
   const [visibleLines, setVisibleLines] = useState<'all' | 'income' | 'expense' | 'capital'>('all');
 
-  // Fetch initial capital (sum of all wallets)
+  // Fetch initial capital (sum of all wallets) - user-centric with couple authorization
   const { data: initialCapitalData } = useQuery<{ initialCapital: number; walletsCount: number }>({
-    queryKey: [`/api/partners/${partnerId}/initial-capital`],
-    enabled: !!partnerId,
+    queryKey: [`/api/users/${userId}/initial-capital`],
+    enabled: !!userId,
   });
 
-  // Fetch actual transactions
+  // Fetch actual transactions - user-centric with couple authorization
   const { data: transactions = [] } = useQuery<DailyTransaction[]>({
-    queryKey: [`/api/partners/${partnerId}/transactions?startDate=${start}&endDate=${today}`],
-    enabled: !!partnerId,
+    queryKey: [`/api/users/${userId}/transactions?startDate=${start}&endDate=${today}`],
+    enabled: !!userId,
   });
   
-  // Fetch recurring transactions for forecast
+  // Fetch recurring transactions for forecast - user-centric (returns current user's data)
   const { data: recurringTransactions = [] } = useQuery<RecurringTransaction[]>({
     queryKey: ['/api/planning/recurring-transactions'],
-    enabled: !!partnerId,
+    enabled: !!userId,
   });
 
-  // Fetch future purchases for forecast
+  // Fetch future purchases for forecast - user-centric (returns current user's data)
   const { data: futurePurchases = [] } = useQuery<any[]>({
     queryKey: ['/api/planning/future-purchases'],
-    enabled: !!partnerId,
+    enabled: !!userId,
   });
   
   // Aggregate actual transactions by date (normalized)
   const actualDataMap = new Map<string, { income: number; expenses: number }>();
   
+  // No need to filter by userId - backend already returns user-specific data
   transactions.forEach((tx) => {
-    if (tx.partnerId !== partnerId) return;
     // Normalize date to yyyy-MM-dd format
     const dateKey = format(parseISO(tx.date), 'yyyy-MM-dd');
     const existing = actualDataMap.get(dateKey) || { income: 0, expenses: 0 };
@@ -96,9 +96,8 @@ export default function TrendChart({
   
   // Calculate daily forecast from recurring transactions
   const dailyRecurring = { income: 0, expenses: 0 };
+  // No need to filter by userId - backend returns current user's data
   recurringTransactions.forEach((rt) => {
-    if (rt.partnerId !== partnerId) return;
-    
     const monthlyAmount = Number(rt.amount || 0);
     const dailyAmount = monthlyAmount / 30; // Approximate daily amount
     
@@ -120,9 +119,9 @@ export default function TrendChart({
   }
 
   // Add future purchases to forecast (on specific target dates)
+  // No need to filter by userId - backend returns current user's data
   futurePurchases.forEach((purchase: any) => {
     if (
-      purchase.partnerId === partnerId &&
       purchase.isActive &&
       !purchase.isPurchased &&
       purchase.targetDate &&
@@ -297,7 +296,7 @@ export default function TrendChart({
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData}>
               <defs>
-                <linearGradient id={`colorFreeCapital-${partnerId}`} x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={`colorFreeCapital-${userId}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={chartColor} stopOpacity={0.1}/>
                   <stop offset="95%" stopColor={chartColor} stopOpacity={0}/>
                 </linearGradient>

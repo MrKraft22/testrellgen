@@ -478,7 +478,7 @@ export default function Dashboard() {
                 setSelectedDate={setChartSelectedDate}
               />
               <TrendChart
-                partnerId={personalPartner.id}
+                userId={personalPartner.userId || personalPartner.id}
                 partnerName={personalPartner.name}
                 partnerColor={personalPartner.color as "blue" | "pink"}
                 dateRange={chartDateRange}
@@ -961,7 +961,7 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
             {partnerA && (
               <TrendChart
-                partnerId={partnerA.id}
+                userId={partnerA.userId || partnerA.id}
                 partnerName={partnerA.name}
                 partnerColor="blue"
                 className="h-full"
@@ -969,7 +969,7 @@ export default function Dashboard() {
             )}
             {partnerB && (
               <TrendChart
-                partnerId={partnerB.id}
+                userId={partnerB.userId || partnerB.id}
                 partnerName={partnerB.name}
                 partnerColor="pink"
                 className="h-full"

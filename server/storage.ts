@@ -116,6 +116,7 @@ export interface IStorage {
   getCouples(): Promise<Couple[]>;
   getCouple(id: number): Promise<Couple | undefined>;
   getCoupleByPartnerId(partnerId: number): Promise<Couple | undefined>;
+  getCoupleByUserId(userId: number): Promise<Couple | undefined>;
   createCouple(couple: InsertCouple): Promise<Couple>;
   updateCouple(id: number, couple: UpdateCouple): Promise<Couple>;
   
@@ -417,6 +418,16 @@ export class DatabaseStorage implements IStorage {
       or(
         eq(couples.partnerAId, partnerId),
         eq(couples.partnerBId, partnerId)
+      )
+    );
+    return couple || undefined;
+  }
+
+  async getCoupleByUserId(userId: number): Promise<Couple | undefined> {
+    const [couple] = await db.select().from(couples).where(
+      or(
+        eq(couples.userAId, userId),
+        eq(couples.userBId, userId)
       )
     );
     return couple || undefined;

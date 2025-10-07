@@ -426,6 +426,23 @@ async function requireTransactionAccess(req: Request, res: Response, next: NextF
   }
 }
 
+// Authorization helper: Ensure users are coupled
+async function ensureCoupleAccess(sessionUserId: number, targetUserId: number): Promise<boolean> {
+  // Allow access to own data
+  if (sessionUserId === targetUserId) return true;
+  
+  // Check if users are in same couple
+  const sessionUserCouple = await storage.getCoupleByUserId(sessionUserId);
+  if (!sessionUserCouple) return false;
+  
+  // Verify target user is in same couple
+  const isInCouple = 
+    sessionUserCouple.userAId === targetUserId || 
+    sessionUserCouple.userBId === targetUserId;
+  
+  return isInCouple;
+}
+
 // Middleware для ограничения HTTP методов только до GET для health endpoints
 function allowOnlyGet() {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -1498,10 +1515,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Daily transaction routes
   app.get("/api/partners/:partnerId/transactions", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const partnerId = parseInt(req.params.partnerId);
       const { startDate, endDate } = req.query;
+      // Use current user's ID from session (user-centric architecture)
       const transactions = await storage.getDailyTransactions(
-        partnerId,
+        req.session.userId!,
         startDate as string,
         endDate as string
       );
@@ -1514,10 +1531,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/partners/:partnerId/transactions", requireAuth, requirePartnerAccess, async (req, res) => {
     try {
-      const partnerId = parseInt(req.params.partnerId);
+      // Use current user's ID from session (user-centric architecture)
+      const userId = req.session.userId!;
       
       // Обработка конвертации валюты если originalCurrency не USD
-      let transactionData = { ...req.body, partnerId };
+      let transactionData = { ...req.body, userId };
       const originalCurrency = req.body.originalCurrency || "USD";
       
       if (originalCurrency !== "USD") {
@@ -1551,7 +1569,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (Number(transaction.amount) < 0) {
         try {
           await notificationService.checkBudgetLimits(
-            partnerId,
+            userId,
             Number(transaction.amount),
             transaction.category ? parseInt(transaction.category) : undefined
           );
@@ -1560,7 +1578,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           logger.error("Error checking budget limits after transaction creation", 
             notificationError instanceof Error ? notificationError : new Error(String(notificationError)), {
             transactionId: transaction.id,
-            partnerId,
+            userId,
             amount: transaction.amount
           });
         }
@@ -1676,6 +1694,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       logger.error("Error fetching initial capital", error instanceof Error ? error : new Error(String(error)));
       res.status(500).json({ message: "Failed to fetch initial capital" });
+    }
+  });
+
+  // Cross-user data access with couple authorization
+  app.get("/api/users/:userId/transactions", requireAuth, async (req, res) => {
+    try {
+      const targetUserId = parseInt(req.params.userId);
+      
+      // Authorization check
+      if (!await ensureCoupleAccess(req.session.userId!, targetUserId)) {
+        return res.status(403).json({ message: "Access denied: not in same couple" });
+      }
+      
+      const { startDate, endDate } = req.query;
+      const transactions = await storage.getDailyTransactions(
+        targetUserId,
+        startDate as string,
+        endDate as string
+      );
+      res.json(transactions);
+    } catch (error) {
+      logger.error("Error fetching user transactions", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to fetch transactions" });
+    }
+  });
+
+  app.get("/api/users/:userId/initial-capital", requireAuth, async (req, res) => {
+    try {
+      const targetUserId = parseInt(req.params.userId);
+      
+      // Authorization check
+      if (!await ensureCoupleAccess(req.session.userId!, targetUserId)) {
+        return res.status(403).json({ message: "Access denied: not in same couple" });
+      }
+      
+      const wallets = await storage.getWallets(targetUserId);
+      
+      // Import currency conversion
+      const { convertRubToUsd, convertIdrToUsd } = await import('./currency-service');
+      
+      let totalCapitalUSD = 0;
+      for (const wallet of wallets) {
+        const balance = parseFloat(wallet.balance);
+        const currency = wallet.currency;
+        
+        if (currency === 'USD') {
+          totalCapitalUSD += balance;
+        } else if (currency === 'RUB') {
+          totalCapitalUSD += await convertRubToUsd(balance);
+        } else if (currency === 'IDR') {
+          totalCapitalUSD += await convertIdrToUsd(balance);
+        }
+      }
+      
+      res.json({
+        initialCapital: Math.round(totalCapitalUSD * 100) / 100,
+        walletsCount: wallets.length
+      });
+    } catch (error) {
+      logger.error("Error calculating initial capital", error instanceof Error ? error : new Error(String(error)));
+      res.status(500).json({ message: "Failed to calculate initial capital" });
     }
   });
 
