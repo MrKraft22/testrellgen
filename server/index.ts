@@ -29,6 +29,11 @@ app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 const isProduction = process.env.NODE_ENV === 'production';
 const isDevelopment = !isProduction;
 
+// Security: Validate SESSION_SECRET in production
+if (isProduction && !process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET environment variable is required in production');
+}
+
 // Security: Session configuration with enhanced security
 app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-secret-key-change-in-production',
@@ -66,6 +71,9 @@ const {
   getSessionIdentifier: (req) => req?.session?.id || 'anonymous',
 });
 
+// Export CSRF protection for use in routes
+export { doubleCsrfProtection };
+
 // Security: Initialize CSRF secret for each session
 app.use((req, res, next) => {
   if (req.session && !req.session.csrfSecret) {
@@ -74,9 +82,29 @@ app.use((req, res, next) => {
   next();
 });
 
-// Security: Selective CSRF protection (removed global application)
-// CSRF protection will be applied per-route to authenticated endpoints only
-// This prevents 500 errors on unauthenticated requests during security testing
+// Security: Selective CSRF protection for state-changing operations
+// Apply CSRF protection to all POST/PUT/DELETE/PATCH requests except auth endpoints
+app.use((req, res, next) => {
+  // Skip CSRF for safe methods (already configured in doubleCsrf)
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return next();
+  }
+  
+  // Skip CSRF for auth endpoints that don't require it (unauthenticated)
+  const csrfExemptPaths = [
+    '/api/auth/register',
+    '/api/auth/login',
+    '/api/auth/telegram',
+    '/api/invites/'  // Accept invite endpoint
+  ];
+  
+  if (csrfExemptPaths.some(path => req.path.startsWith(path))) {
+    return next();
+  }
+  
+  // Apply CSRF protection to all other state-changing requests
+  doubleCsrfProtection(req, res, next);
+});
 
 // Security: CSRF token endpoint for frontend
 app.get('/api/csrf-token', (req, res) => {

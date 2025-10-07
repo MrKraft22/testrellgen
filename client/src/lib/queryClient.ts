@@ -1,46 +1,54 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
-// Типы для API ошибок
+/**
+ * Unified API Error interface
+ * Matches the error format returned by the backend errorHandler
+ */
 export interface ApiError extends Error {
   statusCode: number;
   code?: string;
-  details?: any;
 }
 
+/**
+ * Backend error response format
+ */
+interface ErrorResponse {
+  success: false;
+  error: {
+    message: string;
+    code?: string;
+  };
+}
+
+/**
+ * Unified error handler for API responses
+ * Expects backend to return: { success: false, error: { message, code } }
+ */
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
-    // Читаем response как текст сразу, чтобы избежать "body stream already read"
+    // Read response as text to avoid "body stream already read" errors
     const responseText = await res.text();
-    let errorData: any;
     
     try {
-      // Пытаемся распарсить как JSON
-      errorData = JSON.parse(responseText);
+      // Parse as JSON
+      const errorData: ErrorResponse = JSON.parse(responseText);
       
-      // Новый формат ошибок от нашего API
+      // Standard API error format
       if (errorData.success === false && errorData.error) {
         const error = new Error(errorData.error.message) as ApiError;
         error.statusCode = res.status;
         error.code = errorData.error.code;
-        error.details = errorData.error.details;
         throw error;
       }
       
-      // Старый формат ошибок (для обратной совместимости)
-      if (errorData.message) {
-        const error = new Error(errorData.message) as ApiError;
-        error.statusCode = res.status;
-        throw error;
-      }
-      
-      // Fallback с JSON данными
-      const error = new Error(`HTTP ${res.status}: ${JSON.stringify(errorData)}`) as ApiError;
+      // Unexpected JSON format - create generic error
+      const error = new Error(`HTTP ${res.status}: ${responseText}`) as ApiError;
       error.statusCode = res.status;
       throw error;
       
     } catch (parseError) {
-      // Если не удалось распарсить JSON, используем текст как есть
-      const error = new Error(`HTTP ${res.status}: ${responseText || res.statusText}`) as ApiError;
+      // Non-JSON response - use status text
+      const error = new Error(`HTTP ${res.status}: ${res.statusText}`) as ApiError;
       error.statusCode = res.status;
       throw error;
     }

@@ -1,4 +1,4 @@
-import type { Express, Request, Response, NextFunction } from "express";
+import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import crypto from "crypto";
@@ -48,7 +48,7 @@ function errorHandler(err: AppError, req: Request, res: Response, next: NextFunc
     details: err.details
   });
 
-  // Формируем ответ
+  // Security: Формируем ответ без sensitive information
   const errorResponse: any = {
     success: false,
     error: {
@@ -57,11 +57,9 @@ function errorHandler(err: AppError, req: Request, res: Response, next: NextFunc
     }
   };
 
-  // В development режиме добавляем больше деталей
-  if (process.env.NODE_ENV === 'development') {
-    errorResponse.error.details = err.details;
-    errorResponse.error.stack = err.stack;
-  }
+  // Security: Never expose stack traces or internal details to clients
+  // Even in development, keep sensitive error info in server logs only
+  // This prevents information disclosure vulnerabilities
 
   res.status(statusCode).json(errorResponse);
 }
@@ -132,6 +130,7 @@ async function requireAuth(req: Request, res: Response, next: NextFunction) {
     next(error);
   }
 }
+
 
 // Middleware для проверки доступа к партнеру
 async function requirePartnerAccess(req: Request, res: Response, next: NextFunction) {
