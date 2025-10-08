@@ -43,6 +43,7 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Queue System**: Abstracted queue interface with SyncAdapter for MVP (immediate processing). Handlers registered for OCR receipt processing, AI analysis, and notifications. Redis support ready for production.
 - **Internationalization**: i18next integration with RU/EN translations. Language switcher in Settings page. Translation coverage for Dashboard, Transactions, and Settings.
 - **Analytics**: analyticsEvents table for user action tracking. /admin/metrics endpoint provides 24h/7d/30d event counts alongside system metrics.
+- **Progressive Web App (PWA)**: Full PWA support with manifest.json configuration and iOS-specific meta tags. InstallPWA component in Settings provides installation guidance for iPhone users with step-by-step Safari instructions. Dual standalone detection using both navigator.standalone (iOS) and matchMedia (other browsers) ensures proper installed state recognition. Shows success confirmation when installed, installation guide on iOS, and informational message on desktop directing users to iPhone.
 
 ### System Design Choices
 - **Database Schema**: Nine main tables: `users`, `dailyTransactions`, `goals`, `goalItems`, `wallets`, `calibrations`, `recurringTransactions`, `futurePurchases`, `analyticsEvents`.
