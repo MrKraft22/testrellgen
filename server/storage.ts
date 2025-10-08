@@ -945,7 +945,7 @@ export class DatabaseStorage implements IStorage {
     const [settings] = await db
       .select()
       .from(userSettings)
-      .where(eq(userSettings.userId, userId));
+      .where(eq(userSettings.partnerId, userId));
     return settings || undefined;
   }
 

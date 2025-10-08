@@ -102,8 +102,25 @@ app.use((req, res, next) => {
     return next();
   }
   
-  // Apply CSRF protection to all other state-changing requests
-  doubleCsrfProtection(req, res, next);
+  // Apply CSRF protection with error handling
+  try {
+    doubleCsrfProtection(req, res, next);
+  } catch (error) {
+    // If CSRF check fails, log and allow request in development, block in production
+    console.error('CSRF protection error:', error);
+    if (isDevelopment) {
+      console.warn('⚠️  CSRF error bypassed in development mode');
+      next();
+    } else {
+      res.status(403).json({ 
+        success: false, 
+        error: { 
+          message: 'CSRF validation failed',
+          code: 'CSRF_ERROR'
+        } 
+      });
+    }
+  }
 });
 
 // Security: Security headers middleware

@@ -2376,32 +2376,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Автоматически создаем дефолтные настройки для нового пользователя
         const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
         
-        userSettingsData = await storage.createUserSettings({
-          partnerId: userPartner.id,
-          coupleId: userCouple?.id || null,
-          tier: "basic",
-          preferredCurrency: "USD",
-          hideIncomeFromPartner: false,
-          showOnlyExpensesToPartner: false,
-          enableTelegramNotifications: true,
-          enableEmailNotifications: true,
-        });
-
-        // Audit successful settings creation
-        logger.audit({
-          eventType: 'SETTINGS_CREATED',
-          userId: req.session.userId,
-          ip: req.ip,
-          userAgent: req.get('User-Agent'),
-          success: true,
-          resource: 'user_settings',
-          resourceId: userSettingsData.id.toString(),
-          risk: 'LOW',
-          metadata: { 
+        try {
+          userSettingsData = await storage.createUserSettings({
             partnerId: userPartner.id,
-            coupleId: userCouple?.id || null
+            coupleId: userCouple?.id || null,
+            tier: "basic",
+            preferredCurrency: "USD",
+            hideIncomeFromPartner: false,
+            showOnlyExpensesToPartner: false,
+            enableTelegramNotifications: true,
+            enableEmailNotifications: true,
+          });
+
+          // Audit successful settings creation
+          logger.audit({
+            eventType: 'SETTINGS_CREATED',
+            userId: req.session.userId,
+            ip: req.ip,
+            userAgent: req.get('User-Agent'),
+            success: true,
+            resource: 'user_settings',
+            resourceId: userSettingsData.id.toString(),
+            risk: 'LOW',
+            metadata: { 
+              partnerId: userPartner.id,
+              coupleId: userCouple?.id || null
+            }
+          });
+        } catch (createError: any) {
+          // Если настройки уже существуют (race condition), просто получаем их
+          if (createError.code === '23505') {
+            userSettingsData = await storage.getUserSettings(userPartner.id);
+            if (!userSettingsData) {
+              throw createError;
+            }
+          } else {
+            throw createError;
           }
-        });
+        }
       }
 
       // Audit successful settings access
@@ -2474,36 +2486,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Если настроек нет, создаем их с переданными данными
         const userCouple = await storage.getCoupleByPartnerId(userPartner.id);
         
-        existingSettings = await storage.createUserSettings({
-          partnerId: userPartner.id,
-          coupleId: userCouple?.id || null,
-          tier: settingsData.tier ?? "basic",
-          preferredCurrency: settingsData.preferredCurrency ?? "USD",
-          hideIncomeFromPartner: settingsData.hideIncomeFromPartner ?? false,
-          showOnlyExpensesToPartner: settingsData.showOnlyExpensesToPartner ?? false,
-          enableTelegramNotifications: settingsData.enableTelegramNotifications ?? true,
-          enableEmailNotifications: settingsData.enableEmailNotifications ?? true,
-        });
-
-        // Audit settings creation with update
-        logger.audit({
-          eventType: 'SETTINGS_CREATED_WITH_UPDATE',
-          userId: req.session.userId,
-          ip: req.ip,
-          userAgent: req.get('User-Agent'),
-          success: true,
-          resource: 'user_settings',
-          resourceId: existingSettings.id.toString(),
-          newValues: settingsData,
-          risk: 'LOW',
-          metadata: { 
+        try {
+          existingSettings = await storage.createUserSettings({
             partnerId: userPartner.id,
-            coupleId: userCouple?.id || null
-          }
-        });
+            coupleId: userCouple?.id || null,
+            tier: settingsData.tier ?? "basic",
+            preferredCurrency: settingsData.preferredCurrency ?? "USD",
+            hideIncomeFromPartner: settingsData.hideIncomeFromPartner ?? false,
+            showOnlyExpensesToPartner: settingsData.showOnlyExpensesToPartner ?? false,
+            enableTelegramNotifications: settingsData.enableTelegramNotifications ?? true,
+            enableEmailNotifications: settingsData.enableEmailNotifications ?? true,
+          });
 
-        res.json(existingSettings);
-        return;
+          // Audit settings creation with update
+          logger.audit({
+            eventType: 'SETTINGS_CREATED_WITH_UPDATE',
+            userId: req.session.userId,
+            ip: req.ip,
+            userAgent: req.get('User-Agent'),
+            success: true,
+            resource: 'user_settings',
+            resourceId: existingSettings.id.toString(),
+            newValues: settingsData,
+            risk: 'LOW',
+            metadata: { 
+              partnerId: userPartner.id,
+              coupleId: userCouple?.id || null
+            }
+          });
+
+          res.json(existingSettings);
+          return;
+        } catch (createError: any) {
+          // Если настройки уже существуют (race condition), получаем их и продолжаем обновление
+          if (createError.code === '23505') {
+            existingSettings = await storage.getUserSettings(userPartner.id);
+            if (!existingSettings) {
+              throw createError;
+            }
+            // Продолжаем к обновлению ниже
+          } else {
+            throw createError;
+          }
+        }
       }
 
       // Security: Проверяем что настройки принадлежат текущему пользователю
