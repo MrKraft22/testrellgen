@@ -135,7 +135,15 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-4 sm:mt-6 text-center text-xs sm:text-sm">
+            <div className="mt-3 text-center text-xs sm:text-sm">
+              <Link href="/reset-password">
+                <span className="text-gray-600 hover:text-blue-600 cursor-pointer" data-testid="link-forgot-password">
+                  Забыли пароль?
+                </span>
+              </Link>
+            </div>
+
+            <div className="mt-4 sm:mt-6 text-center text-xs sm:text-sm border-t pt-4">
               <span className="text-gray-600">Нет аккаунта? </span>
               <Link href="/register">
                 <span className="text-blue-600 hover:text-blue-800 font-medium cursor-pointer" data-testid="link-register">

@@ -19,6 +19,7 @@ import AIAnalysisPage from "@/pages/ai-analysis";
 import InvitePage from "@/pages/invite";
 import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
+import ResetPasswordPage from "@/pages/reset-password";
 import TelegramBotPage from "@/pages/telegram-bot";
 import SettingsPage from "@/pages/settings";
 import CategoriesPage from "@/pages/categories";
@@ -51,6 +52,7 @@ function UnauthenticatedRouter() {
     <Switch>
       <Route path="/login" component={LoginPage} />
       <Route path="/register" component={RegisterPage} />
+      <Route path="/reset-password" component={ResetPasswordPage} />
       <Route path="/invite/:token" component={InvitePage} />
       <Route>
         <LoginPage />
