@@ -35,6 +35,9 @@ export const bot = new TelegramBot(token, {
 // Карта Telegram пользователей к нашим пользователям
 const telegramUserMap = new Map<number, number>();
 
+// Карта состояний пользователей для многошаговых команд
+const userStates = new Map<number, { action: string; data?: any }>();
+
 // Переменные для управления retry логикой
 let isPollingStarted = false;
 let restartAttempts = 0;
@@ -507,6 +510,23 @@ export function initializeTelegramBot() {
       logger.error('Error checking status', error instanceof Error ? error : new Error(String(error)));
       bot.sendMessage(chatId, '❌ Ошибка при проверке статуса');
     }
+  });
+
+  // Команда /reset_password для сброса пароля
+  bot.onText(/\/reset_password/, async (msg) => {
+    const chatId = msg.chat.id;
+    const telegramUserId = msg.from?.id;
+    
+    if (!telegramUserId) return;
+    
+    bot.sendMessage(chatId, `🔐 *Сброс пароля*
+
+Пожалуйста, отправьте ваш email для сброса пароля.
+
+📧 Пример: kraftinvesting@gmail.com`, { parse_mode: 'Markdown' });
+    
+    // Set user state to waiting for email
+    userStates.set(telegramUserId, { action: 'reset_password_waiting_email' });
   });
 
   // Команда /stats для статистики за сегодня
@@ -1308,7 +1328,61 @@ ${expenses.length > 0 ? '\n📝 **Последние расходы:**' : ''}${e
     // Игнорируем команды
     if (text?.startsWith('/')) return;
 
-    if (!userId) return;
+    if (!userId || !text) return;
+
+    // Проверяем состояние пользователя для многошаговых команд
+    const userState = userStates.get(userId);
+    
+    if (userState?.action === 'reset_password_waiting_email') {
+      // Пользователь ввел email для сброса пароля
+      const email = text.trim().toLowerCase();
+      
+      // Простая валидация email
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        bot.sendMessage(chatId, '❌ Неверный формат email. Попробуйте еще раз.');
+        return;
+      }
+      
+      try {
+        // Вызываем API для запроса сброса пароля
+        const response = await fetch('http://localhost:5000/api/auth/request-password-reset', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email }),
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.token) {
+          // Формируем ссылку для сброса пароля
+          const resetLink = `http://localhost:5000/reset-password?token=${data.token}`;
+          
+          bot.sendMessage(chatId, `✅ *Ссылка для сброса пароля создана!*
+
+🔗 Перейдите по ссылке для установки нового пароля:
+${resetLink}
+
+⏰ Ссылка действительна в течение 1 часа.
+
+💡 После сброса пароля вы сможете войти в приложение с новыми данными.`, { parse_mode: 'Markdown' });
+        } else {
+          bot.sendMessage(chatId, '✅ Если аккаунт с таким email существует, ссылка для сброса пароля будет отправлена.');
+        }
+        
+        // Очищаем состояние пользователя
+        userStates.delete(userId);
+        
+      } catch (error) {
+        logger.error('Error requesting password reset', error instanceof Error ? error : new Error(String(error)));
+        bot.sendMessage(chatId, '❌ Ошибка при обработке запроса. Попробуйте позже.');
+        userStates.delete(userId);
+      }
+      
+      return;
+    }
 
     // Обрабатываем кнопки клавиатуры
     if (text === '💸 Добавить расход') {
