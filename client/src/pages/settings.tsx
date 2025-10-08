@@ -22,6 +22,7 @@ import { AlertTriangle, Shield, Settings as SettingsIcon, Bell, Save, Loader2, G
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { changeLanguage } from "../i18n";
+import { InstallPWA } from "@/components/install-pwa";
 import type { UserSettings, UpdateUserSettings } from "../../../shared/schema";
 
 export default function SettingsPage() {
@@ -329,6 +330,9 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Установка PWA для iPhone */}
+          <InstallPWA />
 
           {/* Настройки приватности - только для Advanced тарифа */}
           {settings?.tier === "advanced" && (
