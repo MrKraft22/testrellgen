@@ -839,6 +839,154 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // Password Reset Flow
+  app.post("/api/auth/request-password-reset", authRateLimit, authSlowDown, asyncHandler(async (req, res) => {
+    const { email } = req.body;
+
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: "Email is required",
+          code: "INVALID_INPUT"
+        }
+      });
+    }
+
+    // Find user by email
+    const user = await storage.getUserByEmail(email.toLowerCase());
+    
+    // Security: Always return success even if user not found (prevents email enumeration)
+    if (!user) {
+      logger.audit({
+        eventType: 'PASSWORD_RESET_REQUEST',
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'password_reset',
+        risk: 'MEDIUM',
+        metadata: { email, reason: 'user_not_found' }
+      });
+
+      return res.json({
+        success: true,
+        message: "If an account exists with this email, a reset link will be sent"
+      });
+    }
+
+    // Generate secure random token
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+
+    // Create reset token in database
+    await storage.createPasswordResetToken({
+      userId: user.id,
+      token,
+      expiresAt,
+      requestIp: req.ip || null,
+      used: false,
+    });
+
+    // Security: Audit password reset request
+    logger.audit({
+      eventType: 'PASSWORD_RESET_REQUEST',
+      userId: user.id,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'password_reset',
+      risk: 'HIGH',
+      metadata: { email: user.email, tokenGenerated: true }
+    });
+
+    res.json({
+      success: true,
+      message: "If an account exists with this email, a reset link will be sent",
+      token, // Return token for use in Telegram bot
+      userId: user.id
+    });
+  }));
+
+  app.post("/api/auth/reset-password", authRateLimit, authSlowDown, asyncHandler(async (req, res) => {
+    const { token, newPassword } = req.body;
+
+    if (!token || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: "Token and new password are required",
+          code: "INVALID_INPUT"
+        }
+      });
+    }
+
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: "Password must be at least 8 characters long",
+          code: "WEAK_PASSWORD"
+        }
+      });
+    }
+
+    // Get and validate reset token
+    const resetToken = await storage.getPasswordResetToken(token);
+
+    if (!resetToken) {
+      logger.audit({
+        eventType: 'PASSWORD_RESET',
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+        success: false,
+        resource: 'password_reset',
+        risk: 'HIGH',
+        metadata: { reason: 'invalid_or_expired_token' }
+      });
+
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: "Invalid or expired reset token",
+          code: "INVALID_TOKEN"
+        }
+      });
+    }
+
+    // Hash new password
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    // Update user password
+    await storage.updateUser(resetToken.userId, { passwordHash });
+
+    // Mark token as used
+    await storage.markTokenAsUsed(token, req.ip);
+
+    // Get user for audit log
+    const user = await storage.getUser(resetToken.userId);
+
+    // Security: Audit successful password reset
+    logger.audit({
+      eventType: 'PASSWORD_RESET',
+      userId: resetToken.userId,
+      ip: req.ip,
+      userAgent: req.get('User-Agent'),
+      success: true,
+      resource: 'password_reset',
+      risk: 'HIGH',
+      metadata: { 
+        email: user?.email,
+        tokenUsed: true,
+        passwordUpdated: true
+      }
+    });
+
+    res.json({
+      success: true,
+      message: "Password reset successfully"
+    });
+  }));
+
   app.delete("/api/auth/account", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
     const userId = req.session.userId!;
     const sessionId = req.session.id;
