@@ -671,6 +671,26 @@ export const subscriptions = pgTable("subscriptions", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Password Reset Tokens - for password recovery via Telegram
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  
+  // User ownership
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  
+  // Token details
+  token: varchar("token", { length: 64 }).unique().notNull(), // Random secure token
+  expiresAt: timestamp("expires_at").notNull(), // Token expiration time (e.g., 1 hour)
+  used: boolean("used").default(false).notNull(), // Whether token has been used
+  
+  // IP tracking for security
+  requestIp: varchar("request_ip", { length: 45 }), // IP that requested reset
+  usedIp: varchar("used_ip", { length: 45 }), // IP that used the token
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  usedAt: timestamp("used_at"),
+});
+
 // ====================== RELATIONS ======================
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -1508,6 +1528,14 @@ export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({
 });
 export const updateSubscriptionSchema = insertSubscriptionSchema.partial();
 
+// Password Reset Tokens schemas
+export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTokens).omit({
+  id: true,
+  createdAt: true,
+  usedAt: true,
+});
+export const updatePasswordResetTokenSchema = insertPasswordResetTokenSchema.partial();
+
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
   hasSeenWelcomeTour: z.boolean().optional(),
@@ -1632,6 +1660,11 @@ export type UpdateAnalyticsEvent = z.infer<typeof updateAnalyticsEventSchema>;
 export type Subscription = typeof subscriptions.$inferSelect;
 export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
 export type UpdateSubscription = z.infer<typeof updateSubscriptionSchema>;
+
+// Password Reset Tokens types
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
+export type UpdatePasswordResetToken = z.infer<typeof updatePasswordResetTokenSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {

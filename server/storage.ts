@@ -95,6 +95,10 @@ import {
   type Subscription,
   type InsertSubscription,
   type UpdateSubscription,
+  passwordResetTokens,
+  type PasswordResetToken,
+  type InsertPasswordResetToken,
+  type UpdatePasswordResetToken,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -325,6 +329,12 @@ export interface IStorage {
   createSubscription(data: InsertSubscription): Promise<Subscription>;
   updateSubscription(id: number, data: UpdateSubscription): Promise<Subscription | undefined>;
   cancelSubscription(id: number, reason?: string): Promise<Subscription | undefined>;
+  
+  // Password Reset Token operations
+  createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  markTokenAsUsed(token: string, usedIp?: string): Promise<void>;
+  deleteExpiredTokens(): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2281,6 +2291,48 @@ export class DatabaseStorage implements IStorage {
       .where(eq(subscriptions.id, id))
       .returning();
     return cancelled || undefined;
+  }
+
+  // Password Reset Token operations
+  async createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [created] = await db
+      .insert(passwordResetTokens)
+      .values(data)
+      .returning();
+    return created;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [resetToken] = await db
+      .select()
+      .from(passwordResetTokens)
+      .where(and(
+        eq(passwordResetTokens.token, token),
+        eq(passwordResetTokens.used, false),
+        gte(passwordResetTokens.expiresAt, new Date())
+      ))
+      .limit(1);
+    return resetToken || undefined;
+  }
+
+  async markTokenAsUsed(token: string, usedIp?: string): Promise<void> {
+    await db
+      .update(passwordResetTokens)
+      .set({
+        used: true,
+        usedAt: new Date(),
+        usedIp: usedIp || null,
+      })
+      .where(eq(passwordResetTokens.token, token));
+  }
+
+  async deleteExpiredTokens(): Promise<void> {
+    await db
+      .delete(passwordResetTokens)
+      .where(or(
+        eq(passwordResetTokens.used, true),
+        lte(passwordResetTokens.expiresAt, new Date())
+      ));
   }
 }
 
