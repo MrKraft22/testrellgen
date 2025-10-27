@@ -106,7 +106,10 @@ export async function fetchMaybankEmails(options: {
     }
     
     if (endDate) {
-      queryParts.push(`before:${formatGmailDate(endDate)}`);
+      // Gmail's before: is EXCLUSIVE, so add 1 day to make the range inclusive
+      const inclusiveEndDate = new Date(endDate);
+      inclusiveEndDate.setDate(inclusiveEndDate.getDate() + 1);
+      queryParts.push(`before:${formatGmailDate(inclusiveEndDate)}`);
     }
     
     const query = queryParts.join(' ');
