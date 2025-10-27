@@ -6,15 +6,23 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
-import { Mail, RefreshCw, CheckCircle, AlertCircle, Edit, Calendar } from "lucide-react";
+import { Mail, RefreshCw, CheckCircle, AlertCircle, Edit, Calendar, Filter } from "lucide-react";
 import type { DailyTransaction, GmailImportLog } from "@shared/schema";
+
+type Period = "unread" | "week" | "month" | "3months" | "year" | "custom";
 
 export default function EmailImports() {
   const { toast } = useToast();
   const [filter, setFilter] = useState<"all" | "needsReview" | "reviewed">("all");
+  const [period, setPeriod] = useState<Period>("unread");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
+  const [lastImportResult, setLastImportResult] = useState<any>(null);
 
   const { data: transactions, isLoading: loadingTransactions } = useQuery<DailyTransaction[]>({
     queryKey: ["/api/transactions"],
@@ -25,11 +33,38 @@ export default function EmailImports() {
   });
 
   const importMutation = useMutation({
-    mutationFn: () => apiRequest("/api/gmail/import", "POST"),
+    mutationFn: () => {
+      const payload: any = {};
+      
+      // Add period preset if not "unread"
+      if (period !== "unread" && period !== "custom") {
+        payload.period = period;
+      }
+      
+      // Add custom range if selected
+      if (period === "custom") {
+        if (!customStartDate || !customEndDate) {
+          throw new Error("Пожалуйста, укажите обе даты для произвольного периода");
+        }
+        payload.customRange = {
+          startDate: customStartDate,
+          endDate: customEndDate,
+        };
+      }
+      
+      return apiRequest("/api/gmail/import", "POST", payload);
+    },
     onSuccess: (data: any) => {
+      setLastImportResult(data);
+      
+      const newCount = data.totalEmails - data.cached;
+      const description = period === "unread" 
+        ? `Обработано: ${data.processed}, новых транзакций: ${data.transactions.length}`
+        : `Найдено: ${data.totalEmails}, из кеша: ${data.cached}, новых: ${newCount}, создано транзакций: ${data.transactions.length}`;
+      
       toast({
         title: "Импорт завершён",
-        description: `Обработано: ${data.processed}, создано транзакций: ${data.transactions.length}`,
+        description,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/gmail/import/status"] });
@@ -132,6 +167,106 @@ export default function EmailImports() {
         </TabsList>
 
         <TabsContent value="transactions" className="space-y-4">
+          {/* Period Selection Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Filter className="w-5 h-5" />
+                Выбор периода импорта
+              </CardTitle>
+              <CardDescription>
+                Выберите период для импорта транзакций или укажите произвольный диапазон
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="flex-1">
+                  <Label htmlFor="period-select">Период</Label>
+                  <Select value={period} onValueChange={(v: Period) => setPeriod(v)}>
+                    <SelectTrigger id="period-select" data-testid="select-period">
+                      <SelectValue placeholder="Выберите период" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unread">Только непрочитанные</SelectItem>
+                      <SelectItem value="week">Последняя неделя</SelectItem>
+                      <SelectItem value="month">Последний месяц</SelectItem>
+                      <SelectItem value="3months">Последние 3 месяца</SelectItem>
+                      <SelectItem value="year">Последний год</SelectItem>
+                      <SelectItem value="custom">Произвольный период</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                {period === "custom" && (
+                  <>
+                    <div className="flex-1">
+                      <Label htmlFor="start-date">Дата начала</Label>
+                      <Input
+                        id="start-date"
+                        type="date"
+                        value={customStartDate}
+                        onChange={(e) => setCustomStartDate(e.target.value)}
+                        data-testid="input-start-date"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Label htmlFor="end-date">Дата окончания</Label>
+                      <Input
+                        id="end-date"
+                        type="date"
+                        value={customEndDate}
+                        onChange={(e) => setCustomEndDate(e.target.value)}
+                        data-testid="input-end-date"
+                      />
+                    </div>
+                  </>
+                )}
+                
+                <div className="flex items-end">
+                  <Button
+                    onClick={() => importMutation.mutate()}
+                    disabled={importMutation.isPending}
+                    data-testid="button-manual-import"
+                    className="w-full sm:w-auto"
+                  >
+                    <RefreshCw className={`w-4 h-4 mr-2 ${importMutation.isPending ? 'animate-spin' : ''}`} />
+                    Импортировать
+                  </Button>
+                </div>
+              </div>
+              
+              {/* Import Statistics */}
+              {lastImportResult && (
+                <div className="p-4 border rounded-lg bg-muted/50 space-y-2">
+                  <div className="font-medium">Результаты последнего импорта:</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+                    <div>
+                      <div className="text-muted-foreground">Всего писем</div>
+                      <div className="text-lg font-bold">{lastImportResult.totalEmails}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Из кеша</div>
+                      <div className="text-lg font-bold text-blue-600">{lastImportResult.cached || 0}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Обработано</div>
+                      <div className="text-lg font-bold text-green-600">{lastImportResult.processed}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Ошибок</div>
+                      <div className="text-lg font-bold text-red-600">{lastImportResult.failed}</div>
+                    </div>
+                  </div>
+                  {lastImportResult.retried > 0 && (
+                    <div className="text-sm text-orange-600">
+                      ↻ Повторно обработано {lastImportResult.retried} ранее неудачных писем
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -152,14 +287,6 @@ export default function EmailImports() {
                       <SelectItem value="reviewed">Проверено</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Button
-                    onClick={() => importMutation.mutate()}
-                    disabled={importMutation.isPending}
-                    data-testid="button-manual-import"
-                  >
-                    <RefreshCw className={`w-4 h-4 mr-2 ${importMutation.isPending ? 'animate-spin' : ''}`} />
-                    Импортировать сейчас
-                  </Button>
                 </div>
               </div>
             </CardHeader>
