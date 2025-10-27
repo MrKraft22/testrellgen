@@ -45,9 +45,10 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **Analytics**: analyticsEvents table for user action tracking. /admin/metrics endpoint provides 24h/7d/30d event counts alongside system metrics.
 - **Progressive Web App (PWA)**: Full PWA support with manifest.json configuration and iOS-specific meta tags. InstallPWA component in Settings provides installation guidance for iPhone users with step-by-step Safari instructions. Dual standalone detection using both navigator.standalone (iOS) and matchMedia (other browsers) ensures proper installed state recognition. Shows success confirmation when installed, installation guide on iOS, and informational message on desktop directing users to iPhone.
 - **Password Recovery**: Telegram-based password recovery system eliminates email integration dependency. Users trigger recovery via `/reset_password` bot command, receive secure single-use token (32-byte, 1-hour expiration), and complete password reset on dedicated `/reset-password` frontend page. All reset attempts are audit-logged (PASSWORD_RESET_REQUEST, PASSWORD_RESET events). Token validation ensures user association, expiration checks, and single-use enforcement via `used` flag in `passwordResetTokens` table.
+- **Automated Bank Transaction Import**: Gmail-based transaction import system for Maybank Indonesia. Features AI-powered email parsing (Anthropic Claude), automatic IDR→USD currency conversion, intelligent merchant categorization with machine learning, duplicate detection via email ID tracking, and background processing (15-minute intervals). Transactions marked with source="gmail" and needsReview flag for user verification. Merchant category learning remembers user's category assignments for future auto-categorization.
 
 ### System Design Choices
-- **Database Schema**: Ten main tables: `users`, `dailyTransactions`, `goals`, `goalItems`, `wallets`, `calibrations`, `recurringTransactions`, `futurePurchases`, `analyticsEvents`, `passwordResetTokens`.
+- **Database Schema**: Twelve main tables: `users`, `dailyTransactions`, `goals`, `goalItems`, `wallets`, `calibrations`, `recurringTransactions`, `futurePurchases`, `analyticsEvents`, `passwordResetTokens`, `merchantCategories`, `gmailImportLog`.
 - **Data Flow**: User input for financial data, real-time calculations, collaborative goal creation, contribution tracking, progress monitoring, wallet calibration workflow, automated recurring transaction processing, future purchase planning with wishlist/planned categorization, and analytics event tracking.
 - **Modularity**: Refactored Telegram bot parser into modular components for maintainability and testability. Queue system with handler registration pattern for extensibility.
 - **System Categories**: Support for global system categories with CHECK constraints to prevent deletion/modification.
@@ -61,5 +62,6 @@ TogetherBudget is a full-stack web application built with a modern TypeScript-ba
 - **@radix-ui/***: Accessible UI component primitives.
 - **tailwindcss**: Utility-first CSS framework.
 - **ExchangeRate-API**: For real-time currency exchange rates.
-- **Anthropic API**: For AI analysis functionality and OCR receipt recognition.
+- **Anthropic API**: For AI analysis functionality, OCR receipt recognition, and bank transaction email parsing.
 - **OpenAI API**: For voice-to-text transcription using Whisper model.
+- **Gmail API**: For automated Maybank transaction email import via Replit connector integration.
