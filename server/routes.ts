@@ -4658,6 +4658,132 @@ export async function registerRoutes(app: Express): Promise<Server> {
     throw createError('This is a test error for alert system validation', 500, 'TEST_ERROR');
   }));
 
+  // ====================== GMAIL IMPORT ENDPOINTS ======================
+  
+  // Manually trigger Gmail import
+  app.post("/api/gmail/import", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    
+    logger.info('Manual Gmail import triggered', { userId });
+    
+    const { importMaybankTransactions } = await import('./gmail-import-service.js');
+    const result = await importMaybankTransactions(userId);
+    
+    res.json({
+      success: true,
+      data: result,
+    });
+  }));
+  
+  // Get Gmail import logs
+  app.get("/api/gmail/logs", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const limit = parseInt(req.query.limit as string) || 50;
+    
+    const logs = await storage.getGmailImportLogs(userId, limit);
+    
+    res.json({
+      success: true,
+      data: logs,
+    });
+  }));
+  
+  // Learn merchant category mapping
+  app.post("/api/gmail/learn-merchant", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const { merchantName, category } = req.body;
+    
+    if (!merchantName || !category) {
+      throw createError('merchantName and category are required', 400, 'VALIDATION_ERROR');
+    }
+    
+    const { learnMerchantCategory } = await import('./gmail-import-service.js');
+    await learnMerchantCategory(userId, merchantName, category);
+    
+    res.json({
+      success: true,
+      message: 'Merchant category learned successfully',
+    });
+  }));
+  
+  // Find similar transactions
+  app.get("/api/gmail/similar-transactions", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const merchantName = req.query.merchantName as string;
+    const excludeId = req.query.excludeId ? parseInt(req.query.excludeId as string) : undefined;
+    
+    if (!merchantName) {
+      throw createError('merchantName query parameter is required', 400, 'VALIDATION_ERROR');
+    }
+    
+    const { findSimilarTransactions } = await import('./gmail-import-service.js');
+    const similarIds = await findSimilarTransactions(userId, merchantName, excludeId);
+    
+    res.json({
+      success: true,
+      data: {
+        transactionIds: similarIds,
+        count: similarIds.length,
+      },
+    });
+  }));
+  
+  // Apply category to similar transactions
+  app.post("/api/gmail/apply-to-similar", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const { merchantName, category, excludeTransactionId } = req.body;
+    
+    if (!merchantName || !category) {
+      throw createError('merchantName and category are required', 400, 'VALIDATION_ERROR');
+    }
+    
+    const { findSimilarTransactions, learnMerchantCategory } = await import('./gmail-import-service.js');
+    
+    // Find similar transactions
+    const similarIds = await findSimilarTransactions(userId, merchantName, excludeTransactionId);
+    
+    // Update all similar transactions
+    let updated = 0;
+    for (const txId of similarIds) {
+      try {
+        await storage.updateDailyTransaction(txId, {
+          category,
+          needsReview: false, // Mark as reviewed since user explicitly set category
+        });
+        updated++;
+      } catch (error) {
+        logger.error('Failed to update transaction category', {
+          transactionId: txId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    
+    // Learn the merchant category
+    await learnMerchantCategory(userId, merchantName, category);
+    
+    res.json({
+      success: true,
+      data: {
+        updated,
+        total: similarIds.length,
+      },
+    });
+  }));
+  
+  // Check Gmail connection status
+  app.get("/api/gmail/status", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const { isGmailConnected } = await import('./gmail-service.js');
+    const connected = await isGmailConnected();
+    
+    res.json({
+      success: true,
+      data: {
+        connected,
+      },
+    });
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 

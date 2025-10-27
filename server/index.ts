@@ -239,5 +239,9 @@ app.use((req, res, next) => {
     
     // Запускаем планировщик уведомлений о покупках
     purchaseNotificationScheduler.start();
+    
+    // Запускаем планировщик Gmail импорта
+    const { gmailScheduler } = await import('./gmail-scheduler.js');
+    gmailScheduler.start();
   });
 })();
