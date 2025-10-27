@@ -759,6 +759,41 @@ export const gmailImportLog = pgTable("gmail_import_log", {
   processedAt: timestamp("processed_at"),
 });
 
+// Statement Uploads - отслеживание загруженных банковских выписок
+export const statementUploads = pgTable("statement_uploads", {
+  id: serial("id").primaryKey(),
+  
+  // User ownership
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  coupleId: integer("couple_id").references(() => couples.id, { onDelete: "cascade" }), // Couple isolation
+  
+  // File information
+  fileName: text("file_name").notNull(), // Оригинальное имя файла
+  fileSize: integer("file_size").notNull(), // Размер файла в байтах
+  fileType: text("file_type").notNull(), // MIME type: application/pdf, text/csv, etc.
+  filePath: text("file_path").notNull(), // Путь к сохраненному файлу
+  
+  // Bank information
+  bankName: text("bank_name"), // Название банка (определенное AI)
+  statementPeriod: text("statement_period"), // Период выписки (например "Jan 2025")
+  
+  // Processing status
+  status: text("status").default("pending").notNull(), // 'pending', 'processing', 'completed', 'failed'
+  errorMessage: text("error_message"), // Сообщение об ошибке
+  
+  // Processing results
+  parsedTransactionsCount: integer("parsed_transactions_count").default(0), // Сколько транзакций распарсено
+  createdTransactionsCount: integer("created_transactions_count").default(0), // Сколько транзакций создано
+  skippedTransactionsCount: integer("skipped_transactions_count").default(0), // Сколько пропущено (дубликаты)
+  
+  // AI parsing metadata
+  aiModel: text("ai_model"), // Модель AI для парсинга
+  aiProcessingTime: integer("ai_processing_time"), // Время обработки в миллисекундах
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  processedAt: timestamp("processed_at"),
+});
+
 // ====================== RELATIONS ======================
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -1621,6 +1656,14 @@ export const insertGmailImportLogSchema = createInsertSchema(gmailImportLog).omi
 });
 export const updateGmailImportLogSchema = insertGmailImportLogSchema.partial();
 
+// Statement Uploads schemas
+export const insertStatementUploadSchema = createInsertSchema(statementUploads).omit({
+  id: true,
+  createdAt: true,
+  processedAt: true,
+});
+export const updateStatementUploadSchema = insertStatementUploadSchema.partial();
+
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
   hasSeenWelcomeTour: z.boolean().optional(),
@@ -1760,6 +1803,11 @@ export type UpdateMerchantCategory = z.infer<typeof updateMerchantCategorySchema
 export type GmailImportLog = typeof gmailImportLog.$inferSelect;
 export type InsertGmailImportLog = z.infer<typeof insertGmailImportLogSchema>;
 export type UpdateGmailImportLog = z.infer<typeof updateGmailImportLogSchema>;
+
+// Statement Uploads types
+export type StatementUpload = typeof statementUploads.$inferSelect;
+export type InsertStatementUpload = z.infer<typeof insertStatementUploadSchema>;
+export type UpdateStatementUpload = z.infer<typeof updateStatementUploadSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
