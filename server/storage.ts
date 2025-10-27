@@ -99,6 +99,14 @@ import {
   type PasswordResetToken,
   type InsertPasswordResetToken,
   type UpdatePasswordResetToken,
+  merchantCategories,
+  gmailImportLog,
+  type MerchantCategory,
+  type InsertMerchantCategory,
+  type UpdateMerchantCategory,
+  type GmailImportLog,
+  type InsertGmailImportLog,
+  type UpdateGmailImportLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -335,6 +343,22 @@ export interface IStorage {
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markTokenAsUsed(token: string, usedIp?: string): Promise<void>;
   deleteExpiredTokens(): Promise<void>;
+  
+  // Merchant Categories operations - для автоматического присвоения категорий
+  getMerchantCategories(userId: number): Promise<MerchantCategory[]>;
+  getMerchantCategory(userId: number, merchantName: string): Promise<MerchantCategory | undefined>;
+  createMerchantCategory(data: InsertMerchantCategory): Promise<MerchantCategory>;
+  updateMerchantCategory(id: number, data: UpdateMerchantCategory): Promise<MerchantCategory>;
+  incrementMerchantUsage(id: number): Promise<void>;
+  
+  // Gmail Import Log operations - для отслеживания импортированных писем
+  getGmailImportLogs(userId: number, limit?: number): Promise<GmailImportLog[]>;
+  getGmailImportLog(id: number): Promise<GmailImportLog | undefined>;
+  getGmailImportLogByEmailId(emailId: string): Promise<GmailImportLog | undefined>;
+  createGmailImportLog(data: InsertGmailImportLog): Promise<GmailImportLog>;
+  updateGmailImportLog(id: number, data: UpdateGmailImportLog): Promise<GmailImportLog>;
+  markGmailImportAsProcessed(id: number, transactionId: number): Promise<void>;
+  markGmailImportAsFailed(id: number, errorMessage: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2333,6 +2357,137 @@ export class DatabaseStorage implements IStorage {
         eq(passwordResetTokens.used, true),
         lte(passwordResetTokens.expiresAt, new Date())
       ));
+  }
+
+  // Merchant Categories operations
+  async getMerchantCategories(userId: number): Promise<MerchantCategory[]> {
+    return await db
+      .select()
+      .from(merchantCategories)
+      .where(eq(merchantCategories.userId, userId))
+      .orderBy(desc(merchantCategories.usageCount));
+  }
+
+  async getMerchantCategory(userId: number, merchantName: string): Promise<MerchantCategory | undefined> {
+    const [category] = await db
+      .select()
+      .from(merchantCategories)
+      .where(and(
+        eq(merchantCategories.userId, userId),
+        eq(merchantCategories.merchantName, merchantName)
+      ))
+      .limit(1);
+    return category || undefined;
+  }
+
+  async createMerchantCategory(data: InsertMerchantCategory): Promise<MerchantCategory> {
+    const [created] = await db
+      .insert(merchantCategories)
+      .values({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return created;
+  }
+
+  async updateMerchantCategory(id: number, data: UpdateMerchantCategory): Promise<MerchantCategory> {
+    const [updated] = await db
+      .update(merchantCategories)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(merchantCategories.id, id))
+      .returning();
+    return updated;
+  }
+
+  async incrementMerchantUsage(id: number): Promise<void> {
+    // Get current category
+    const [category] = await db
+      .select()
+      .from(merchantCategories)
+      .where(eq(merchantCategories.id, id))
+      .limit(1);
+    
+    if (category) {
+      await db
+        .update(merchantCategories)
+        .set({
+          usageCount: category.usageCount + 1,
+          lastUsedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(merchantCategories.id, id));
+    }
+  }
+
+  // Gmail Import Log operations
+  async getGmailImportLogs(userId: number, limit: number = 100): Promise<GmailImportLog[]> {
+    return await db
+      .select()
+      .from(gmailImportLog)
+      .where(eq(gmailImportLog.userId, userId))
+      .orderBy(desc(gmailImportLog.createdAt))
+      .limit(limit);
+  }
+
+  async getGmailImportLog(id: number): Promise<GmailImportLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(gmailImportLog)
+      .where(eq(gmailImportLog.id, id))
+      .limit(1);
+    return log || undefined;
+  }
+
+  async getGmailImportLogByEmailId(emailId: string): Promise<GmailImportLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(gmailImportLog)
+      .where(eq(gmailImportLog.emailId, emailId))
+      .limit(1);
+    return log || undefined;
+  }
+
+  async createGmailImportLog(data: InsertGmailImportLog): Promise<GmailImportLog> {
+    const [created] = await db
+      .insert(gmailImportLog)
+      .values(data)
+      .returning();
+    return created;
+  }
+
+  async updateGmailImportLog(id: number, data: UpdateGmailImportLog): Promise<GmailImportLog> {
+    const [updated] = await db
+      .update(gmailImportLog)
+      .set(data)
+      .where(eq(gmailImportLog.id, id))
+      .returning();
+    return updated;
+  }
+
+  async markGmailImportAsProcessed(id: number, transactionId: number): Promise<void> {
+    await db
+      .update(gmailImportLog)
+      .set({
+        status: 'processed',
+        transactionId,
+        processedAt: new Date(),
+      })
+      .where(eq(gmailImportLog.id, id));
+  }
+
+  async markGmailImportAsFailed(id: number, errorMessage: string): Promise<void> {
+    await db
+      .update(gmailImportLog)
+      .set({
+        status: 'failed',
+        errorMessage,
+        processedAt: new Date(),
+      })
+      .where(eq(gmailImportLog.id, id));
   }
 }
 
