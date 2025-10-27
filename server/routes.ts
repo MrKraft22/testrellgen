@@ -4660,14 +4660,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ====================== GMAIL IMPORT ENDPOINTS ======================
   
-  // Manually trigger Gmail import
+  // Manually trigger Gmail import with period selection
   app.post("/api/gmail/import", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
     const userId = req.session.userId!;
+    const { period, customRange, forceReparse } = req.body;
     
-    logger.info('Manual Gmail import triggered', { userId });
+    // Calculate date range based on period preset
+    let startDate: Date | undefined;
+    let endDate: Date | undefined;
+    
+    if (period) {
+      const now = new Date();
+      endDate = now;
+      
+      switch (period) {
+        case 'week':
+          startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+          break;
+        case 'month':
+          startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+          break;
+        case '3months':
+          startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+          break;
+        case 'year':
+          startDate = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+          break;
+        default:
+          throw createError(`Invalid period: ${period}. Valid values: week, month, 3months, year`, 400, 'VALIDATION_ERROR');
+      }
+    }
+    
+    // Override with custom range if provided
+    if (customRange?.startDate) {
+      startDate = new Date(customRange.startDate);
+      if (isNaN(startDate.getTime())) {
+        throw createError('Invalid startDate format', 400, 'VALIDATION_ERROR');
+      }
+    }
+    
+    if (customRange?.endDate) {
+      endDate = new Date(customRange.endDate);
+      if (isNaN(endDate.getTime())) {
+        throw createError('Invalid endDate format', 400, 'VALIDATION_ERROR');
+      }
+    }
+    
+    // Validation: dates should not be in the future
+    const now = new Date();
+    if (startDate && startDate > now) {
+      throw createError('startDate cannot be in the future', 400, 'VALIDATION_ERROR');
+    }
+    if (endDate && endDate > now) {
+      throw createError('endDate cannot be in the future', 400, 'VALIDATION_ERROR');
+    }
+    
+    // Validation: startDate should be before endDate
+    if (startDate && endDate && startDate > endDate) {
+      throw createError('startDate must be before endDate', 400, 'VALIDATION_ERROR');
+    }
+    
+    // Validation: reasonable historical limit (e.g., 5 years)
+    const fiveYearsAgo = new Date(now.getTime() - 5 * 365 * 24 * 60 * 60 * 1000);
+    if (startDate && startDate < fiveYearsAgo) {
+      throw createError('startDate cannot be more than 5 years in the past', 400, 'VALIDATION_ERROR');
+    }
+    
+    logger.info('Manual Gmail import triggered', { 
+      userId, 
+      period, 
+      customRange,
+      startDate: startDate?.toISOString(),
+      endDate: endDate?.toISOString(),
+      forceReparse: !!forceReparse,
+    });
     
     const { importMaybankTransactions } = await import('./gmail-import-service.js');
-    const result = await importMaybankTransactions(userId);
+    const result = await importMaybankTransactions(userId, {
+      startDate,
+      endDate,
+      maxResults: 100,
+      forceReparse: !!forceReparse,
+    });
     
     res.json({
       success: true,
