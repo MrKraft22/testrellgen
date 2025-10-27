@@ -1,4 +1,4 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag, Menu } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag, Menu, Mail } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -161,6 +161,12 @@ export default function HeaderNavigation() {
                     <span>Telegram Bot</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/email-imports">
+                    <Mail className="mr-2 h-4 w-4" />
+                    <span>Импорт из почты</span>
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => logoutMutation.mutate()}
@@ -243,6 +249,18 @@ export default function HeaderNavigation() {
                     >
                       <MessageSquare className="w-5 h-5 mr-3" />
                       <span>Telegram Bot</span>
+                    </Button>
+                  </Link>
+                  
+                  <Link href="/email-imports">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start min-h-[48px]"
+                      onClick={() => setMobileMenuOpen(false)}
+                      data-testid="mobile-nav-email-imports"
+                    >
+                      <Mail className="w-5 h-5 mr-3" />
+                      <span>Импорт из почты</span>
                     </Button>
                   </Link>
                   
