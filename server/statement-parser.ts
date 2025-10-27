@@ -37,6 +37,54 @@ export interface StatementParsingResult {
 }
 
 /**
+ * Simple CSV parser without AI (fallback)
+ */
+async function parseSimpleCSV(content: string, startTime: number): Promise<StatementParsingResult> {
+  const lines = content.trim().split('\n');
+  const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+  
+  const dateIdx = headers.findIndex(h => h.includes('date'));
+  const descIdx = headers.findIndex(h => h.includes('description') || h.includes('desc'));
+  const amountIdx = headers.findIndex(h => h.includes('amount'));
+  const currencyIdx = headers.findIndex(h => h.includes('currency') || h.includes('curr'));
+  
+  const transactions: ParsedTransaction[] = [];
+  
+  for (let i = 1; i < lines.length; i++) {
+    const values = lines[i].split(',').map(v => v.trim());
+    if (values.length < 2) continue;
+    
+    const dateStr = dateIdx >= 0 ? values[dateIdx] : values[0];
+    const description = descIdx >= 0 ? values[descIdx] : values[1];
+    const amountStr = amountIdx >= 0 ? values[amountIdx] : values[2];
+    const currency = currencyIdx >= 0 ? values[currencyIdx] : 'USD';
+    
+    const amount = parseFloat(amountStr);
+    if (isNaN(amount)) continue;
+    
+    transactions.push({
+      date: new Date(dateStr),
+      description,
+      merchantName: description,
+      amount: Math.abs(amount),
+      currency,
+      type: amount < 0 ? 'expense' : 'income',
+      confidence: 0.8,
+    });
+  }
+  
+  return {
+    transactions,
+    metadata: {
+      totalTransactions: transactions.length,
+      aiModel: 'simple-csv-parser',
+      confidence: 0.8,
+      processingTimeMs: Date.now() - startTime,
+    },
+  };
+}
+
+/**
  * Parse bank statement file using AI
  * Supports PDF, CSV, and text files
  */
@@ -60,6 +108,12 @@ export async function parseBankStatement(
     // For text-based files, read as string
     if (fileType === 'text/csv' || fileType === 'text/plain') {
       fileContent = fileBuffer.toString('utf-8');
+      
+      // Try simple CSV parsing first (fallback when API key is missing/invalid)
+      if (!process.env.ANTHROPIC_API_KEY || fileType === 'text/csv') {
+        logger.info('Using simple CSV parser (no AI)');
+        return await parseSimpleCSV(fileContent, startTime);
+      }
     } else {
       // For binary files like PDF, we'll use base64
       fileContent = fileBuffer.toString('base64');

@@ -18,9 +18,12 @@ export default function StatementUploads() {
 
   const { data: uploads, isLoading } = useQuery<StatementUpload[]>({
     queryKey: ["/api/statements"],
+    select: (data: any) => data?.data || [],
     refetchInterval: (query) => {
       // Auto-refresh while any upload is processing
-      const hasProcessing = query.state.data?.some(u => u.status === 'pending' || u.status === 'processing');
+      const rawData = query.state.data as any;
+      const uploadsArray = rawData?.data || [];
+      const hasProcessing = Array.isArray(uploadsArray) && uploadsArray.some((u: any) => u.status === 'pending' || u.status === 'processing');
       return hasProcessing ? 3000 : false;
     },
   });
