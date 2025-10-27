@@ -157,9 +157,16 @@ export default function StatementUploads() {
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Что произойдёт?</AlertTitle>
-            <AlertDescription>
-              Файл будет проанализирован с помощью AI, транзакции автоматически создадутся в вашем аккаунте. 
-              Все транзакции будут помечены для проверки, чтобы вы могли подтвердить категории и суммы.
+            <AlertDescription className="space-y-2">
+              <p>
+                <strong>CSV файлы:</strong> Обрабатываются мгновенно без использования AI. 
+                Просто загрузите файл с колонками Date, Description, Amount, Currency.
+              </p>
+              <p>
+                <strong>PDF и Excel:</strong> Требуют AI-анализ (Anthropic Claude). 
+                Если API ключ не настроен, обработка завершится с ошибкой. 
+                Рекомендуем использовать CSV формат.
+              </p>
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -258,8 +265,15 @@ export default function StatementUploads() {
                       )}
 
                       {upload.status === 'failed' && upload.errorMessage && (
-                        <div className="mt-2 text-sm text-red-600">
-                          Ошибка: {upload.errorMessage}
+                        <div className="mt-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
+                          <div className="text-sm font-medium text-red-800 dark:text-red-200 mb-1">
+                            ❌ Ошибка обработки
+                          </div>
+                          <div className="text-sm text-red-600 dark:text-red-300">
+                            {upload.errorMessage.includes('authentication_error') || upload.errorMessage.includes('invalid x-api-key') 
+                              ? 'AI анализ недоступен (не настроен API ключ). Пожалуйста, используйте CSV формат для мгновенной обработки без AI.'
+                              : upload.errorMessage}
+                          </div>
                         </div>
                       )}
                     </div>
