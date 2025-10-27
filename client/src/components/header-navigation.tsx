@@ -1,4 +1,4 @@
-import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag, Menu, Mail } from "lucide-react";
+import { Home, Calendar, Target, MessageSquare, Settings, User, DollarSign, LogOut, Brain, TrendingUp, Tag, Menu, Mail, Upload } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -167,6 +167,12 @@ export default function HeaderNavigation() {
                     <span>Импорт из почты</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/statement-uploads">
+                    <Upload className="mr-2 h-4 w-4" />
+                    <span>Загрузка выписок</span>
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => logoutMutation.mutate()}
@@ -261,6 +267,18 @@ export default function HeaderNavigation() {
                     >
                       <Mail className="w-5 h-5 mr-3" />
                       <span>Импорт из почты</span>
+                    </Button>
+                  </Link>
+                  
+                  <Link href="/statement-uploads">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start min-h-[48px]"
+                      onClick={() => setMobileMenuOpen(false)}
+                      data-testid="mobile-nav-statement-uploads"
+                    >
+                      <Upload className="w-5 h-5 mr-3" />
+                      <span>Загрузка выписок</span>
                     </Button>
                   </Link>
                   

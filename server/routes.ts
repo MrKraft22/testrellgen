@@ -4898,7 +4898,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         throw new Error('Partner not found');
       }
       
-      const existingTransactions = await storage.getDailyTransactionsByUserId(userId);
+      const couple = await storage.getCoupleByPartnerId(partner.id);
+      const existingTransactions = await storage.getDailyTransactions();
       
       let createdCount = 0;
       let skippedCount = 0;
@@ -4914,9 +4915,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Get currency exchange rate if needed
         let amountUSD = transaction.amount;
         if (transaction.currency !== 'USD') {
-          const rate = await currencyService.getExchangeRate(transaction.currency, 'USD');
-          if (rate) {
-            amountUSD = transaction.amount * rate;
+          const rateInfo = await currencyService.getExchangeRateInfo(transaction.currency, 'USD');
+          if (rateInfo.rate) {
+            amountUSD = transaction.amount * rateInfo.rate;
           }
         }
         
@@ -4934,7 +4935,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.createDailyTransaction({
           userId,
           partnerId: partner.id,
-          coupleId: partner.userId,
+          coupleId: couple?.id,
           date: transaction.date.toISOString().split('T')[0],
           type: transaction.type,
           category,
@@ -4960,8 +4961,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         skippedTransactionsCount: skippedCount,
         aiModel: result.metadata.aiModel,
         aiProcessingTime: result.metadata.processingTimeMs,
-        processedAt: new Date(),
       });
+      
+      // Mark as processed separately
+      const { db } = await import('./db.js');
+      const { statementUploads } = await import('@shared/schema');
+      const { eq } = await import('drizzle-orm');
+      await db.update(statementUploads).set({ processedAt: new Date() }).where(eq(statementUploads.id, uploadId));
       
       logger.info('✅ Statement upload processed successfully', {
         uploadId,
@@ -4979,8 +4985,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await storage.updateStatementUpload(uploadId, {
         status: 'failed',
         errorMessage: error instanceof Error ? error.message : String(error),
-        processedAt: new Date(),
       });
+      
+      // Mark as processed separately
+      const { db } = await import('./db.js');
+      const { statementUploads } = await import('@shared/schema');
+      const { eq } = await import('drizzle-orm');
+      await db.update(statementUploads).set({ processedAt: new Date() }).where(eq(statementUploads.id, uploadId));
     }
   }
   
