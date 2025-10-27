@@ -1,0 +1,92 @@
+Пример:
+
+от:	Maybank_Notification_Trx@maybank.co.id
+кому:	kraftinvesting@gmail.com
+дата:	26 окт. 2025 г., 15:34
+тема:	Maybank Debit Card Transaction Notification (do not reply)
+отправлено через:	maybank.co.id
+подписан:	maybank.co.id
+безопасность:	 Стандартное шифрование (TLS) Подробнее…
+:	Отмечено как важное, так как в переписке есть другие важные письма.
+
+_____
+
+Текст письма:
+
+Hi Nasabah Maybank,
+
+Anda baru saja melakukan transaksi dengan
+
+Maybank Kartu Debit
+
+ 
+Nomor Kartu
+
+Jenis Transaksi
+
+Merchant/ATM
+
+**** **** **** 0617
+
+Purchase
+
+YASA SEGARA BENGIAT RE
+
+ 
+Tanggal/Jam Transaksi
+
+Mata Uang
+
+Jumlah
+
+26 Oct 25 14:33
+
+IDR
+
+58,500
+
+26 Oct 25 14:33
+
+IDR
+
+58,500
+________________
+
+Второй тип писем
+от:	m2uAdvisor@maybank.co.id
+кому:	kraftinvesting@gmail.com
+дата:	25 окт. 2025 г., 14:06
+тема:	QR Transaction Notification
+отправлено через:	maybank.co.id
+подписан:	maybank.co.id
+безопасность:	 Стандартное шифрование (TLS) Подробнее…
+Похоже, что язык письма: индонезийский
+--ALEKSANDR MISHIN--
+
+
+Terima kasih Anda telah menggunakan Maybank2u. Berikut ini adalah transaksi yang telah Anda lakukan di Maybank2u:
+
+Tanggal dan Jam	: 25/10/2025, 13:06:07
+Tipe Transaksi	: QR Pembayaran
+Dari Rekening	: ******5097 IDR
+Nama Merchant	: HEALTHY PLUS MALBORO
+Nama Kota	: DENPASAR
+Kode Pos	: 80117
+Kode Negara	: ID
+Pengakuisisi	: Bank Central Asia
+MPAN	: 9360001430028970876
+CPAN	: 9360001617680250973
+Terminal ID	: A2ER3636
+Jumlah	: IDR 274,000.00
+Biaya Transaksi	: IDR 0.00
+Status	: Sukses
+Nomor Referensi	: I1735186727
+Email ini dikirimkan secara otomatis, harap tidak membalas. Jika Anda memerlukan bantuan, silakan menghubungi Maybank Customer Care di 1500611 atau +6221-78869811 (dari luar negeri) atau mengirimkan email ke customercare@maybank.co.id
+
+Hormat kami,
+PT. Bank Maybank Indonesia, Tbk
+
+PT Bank Maybank Indonesia, Tbk berizin dan diawasi oleh Otoritas Jasa Keuangan (OJK) & Bank Indonesia dan merupakan peserta penjaminan Lembaga Penjamin Simpanan (LPS).
+___________
+
+Вот такие сообщения будут приходить

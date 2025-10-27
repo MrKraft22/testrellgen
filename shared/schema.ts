@@ -131,6 +131,12 @@ export const dailyTransactions = pgTable("daily_transactions", {
   originalCurrency: text("original_currency").default("USD"), // USD или RUB или IDR
   originalAmount: decimal("original_amount", { precision: 10, scale: 2 }), // Исходная сумма до конвертации
   exchangeRate: decimal("exchange_rate", { precision: 10, scale: 4 }), // Курс конвертации на момент записи
+  
+  // Gmail import tracking
+  merchantName: text("merchant_name"), // Название мерчанта из письма (например, "YASA SEGARA BENGIAT RE")
+  source: text("source").default("manual"), // 'manual' | 'telegram' | 'gmail_import' | 'receipt_ocr'
+  needsReview: boolean("needs_review").default(false), // Требует ли транзакция проверки пользователем
+  
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -689,6 +695,68 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   
   createdAt: timestamp("created_at").defaultNow(),
   usedAt: timestamp("used_at"),
+});
+
+// ====================== GMAIL IMPORT SECTION ======================
+
+// Merchant Categories - автоматическое присвоение категорий на основе истории
+export const merchantCategories = pgTable("merchant_categories", {
+  id: serial("id").primaryKey(),
+  
+  // User ownership
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  
+  // Merchant info
+  merchantName: text("merchant_name").notNull(), // Нормализованное название мерчанта
+  merchantNameOriginal: text("merchant_name_original").notNull(), // Оригинальное название из письма
+  
+  // Category assignment
+  categoryName: text("category_name").notNull(), // Присвоенная категория
+  
+  // Usage tracking
+  usageCount: integer("usage_count").default(1).notNull(), // Сколько раз использовалась
+  lastUsedAt: timestamp("last_used_at").defaultNow(),
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Gmail Import Log - отслеживание импортированных писем
+export const gmailImportLog = pgTable("gmail_import_log", {
+  id: serial("id").primaryKey(),
+  
+  // User ownership
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  
+  // Email identification
+  emailId: text("email_id").unique().notNull(), // Уникальный Gmail message ID
+  emailSubject: text("email_subject"), // Тема письма
+  emailFrom: text("email_from"), // От кого письмо
+  emailDate: timestamp("email_date"), // Дата письма
+  
+  // Raw email content for debugging
+  rawEmailContent: text("raw_email_content"), // Оригинальный текст письма
+  
+  // Parsed data
+  parsedAmount: decimal("parsed_amount", { precision: 10, scale: 2 }), // Распарсенная сумма
+  parsedCurrency: text("parsed_currency"), // Распарсенная валюта (IDR, USD, etc)
+  parsedMerchant: text("parsed_merchant"), // Распарсенное название мерчанта
+  parsedDate: timestamp("parsed_date"), // Распарсенная дата транзакции
+  parsedCategory: text("parsed_category"), // AI-предложенная категория
+  
+  // Processing status
+  status: text("status").default("pending").notNull(), // 'pending', 'processed', 'failed', 'skipped'
+  errorMessage: text("error_message"), // Сообщение об ошибке, если не удалось обработать
+  
+  // Link to created transaction
+  transactionId: integer("transaction_id").references(() => dailyTransactions.id, { onDelete: "set null" }),
+  
+  // AI parsing metadata
+  aiModel: text("ai_model"), // Какая модель использовалась для парсинга
+  aiConfidence: decimal("ai_confidence", { precision: 5, scale: 2 }), // Уверенность AI в распознавании (0-100%)
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  processedAt: timestamp("processed_at"),
 });
 
 // ====================== RELATIONS ======================
@@ -1536,6 +1604,23 @@ export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTo
 });
 export const updatePasswordResetTokenSchema = insertPasswordResetTokenSchema.partial();
 
+// Merchant Categories schemas
+export const insertMerchantCategorySchema = createInsertSchema(merchantCategories).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  lastUsedAt: true,
+});
+export const updateMerchantCategorySchema = insertMerchantCategorySchema.partial();
+
+// Gmail Import Log schemas
+export const insertGmailImportLogSchema = createInsertSchema(gmailImportLog).omit({
+  id: true,
+  createdAt: true,
+  processedAt: true,
+});
+export const updateGmailImportLogSchema = insertGmailImportLogSchema.partial();
+
 // Onboarding schema for API validation
 export const updateOnboardingSchema = z.object({
   hasSeenWelcomeTour: z.boolean().optional(),
@@ -1665,6 +1750,16 @@ export type UpdateSubscription = z.infer<typeof updateSubscriptionSchema>;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
 export type UpdatePasswordResetToken = z.infer<typeof updatePasswordResetTokenSchema>;
+
+// Merchant Categories types
+export type MerchantCategory = typeof merchantCategories.$inferSelect;
+export type InsertMerchantCategory = z.infer<typeof insertMerchantCategorySchema>;
+export type UpdateMerchantCategory = z.infer<typeof updateMerchantCategorySchema>;
+
+// Gmail Import Log types
+export type GmailImportLog = typeof gmailImportLog.$inferSelect;
+export type InsertGmailImportLog = z.infer<typeof insertGmailImportLogSchema>;
+export type UpdateGmailImportLog = z.infer<typeof updateGmailImportLogSchema>;
 
 // Extended types with relations
 export type GoalWithItems = Goal & {
