@@ -61,15 +61,55 @@ export interface MaybankEmail {
 }
 
 /**
- * Fetch unread emails from Maybank notification addresses
- * @param maxResults - Maximum number of emails to fetch (default: 50)
+ * Format date for Gmail query (YYYY/MM/DD)
  */
-export async function fetchMaybankEmails(maxResults: number = 50): Promise<MaybankEmail[]> {
+function formatGmailDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}/${month}/${day}`;
+}
+
+/**
+ * Fetch emails from Maybank notification addresses
+ * @param options - Fetch options
+ * @param options.maxResults - Maximum number of emails to fetch (default: 50)
+ * @param options.startDate - Start date for filtering (inclusive)
+ * @param options.endDate - End date for filtering (inclusive)
+ * @param options.unreadOnly - Only fetch unread emails (default: true for backward compatibility)
+ */
+export async function fetchMaybankEmails(options: {
+  maxResults?: number;
+  startDate?: Date;
+  endDate?: Date;
+  unreadOnly?: boolean;
+} = {}): Promise<MaybankEmail[]> {
+  const { maxResults = 50, startDate, endDate, unreadOnly = true } = options;
+  
   try {
     const gmail = await getUncachableGmailClient();
     
-    // Query: unread emails from Maybank notification addresses
-    const query = 'is:unread (from:Maybank_Notification_Trx@maybank.co.id OR from:m2uAdvisor@maybank.co.id)';
+    // Build query with date filters
+    const queryParts: string[] = [];
+    
+    // Base filter: emails from Maybank
+    queryParts.push('(from:Maybank_Notification_Trx@maybank.co.id OR from:m2uAdvisor@maybank.co.id)');
+    
+    // Add unread filter if requested
+    if (unreadOnly) {
+      queryParts.push('is:unread');
+    }
+    
+    // Add date filters
+    if (startDate) {
+      queryParts.push(`after:${formatGmailDate(startDate)}`);
+    }
+    
+    if (endDate) {
+      queryParts.push(`before:${formatGmailDate(endDate)}`);
+    }
+    
+    const query = queryParts.join(' ');
     
     logger.info('📧 Fetching Maybank emails from Gmail', { query, maxResults });
     

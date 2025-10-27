@@ -5,10 +5,12 @@ import { logger } from './logger';
 import { convertIdrToUsd } from './currency-service';
 
 export interface GmailImportResult {
-  totalEmails: number;
-  processed: number;
-  failed: number;
-  skipped: number;
+  totalEmails: number;        // Total emails found in Gmail for the period
+  processed: number;          // Successfully processed and created transactions
+  failed: number;             // Failed to parse or create transaction
+  skipped: number;            // Already in cache (success)
+  cached: number;             // Total from cache (skipped + retried failed)
+  retried: number;            // Failed emails retried
   transactions: Array<{
     id: number;
     merchant: string;
@@ -17,21 +19,47 @@ export interface GmailImportResult {
   }>;
 }
 
+export interface ImportOptions {
+  startDate?: Date;
+  endDate?: Date;
+  maxResults?: number;
+  forceReparse?: boolean;     // Force reparse even for successfully processed emails
+}
+
 /**
- * Main Gmail import orchestration function
- * This is called by the cron job every 15 minutes
+ * Main Gmail import orchestration function with smart caching
+ * @param userId - User ID
+ * @param options - Import options including date range
  */
-export async function importMaybankTransactions(userId: number): Promise<GmailImportResult> {
+export async function importMaybankTransactions(
+  userId: number, 
+  options: ImportOptions = {}
+): Promise<GmailImportResult> {
+  const { 
+    startDate, 
+    endDate, 
+    maxResults = 100, 
+    forceReparse = false 
+  } = options;
+  
   const result: GmailImportResult = {
     totalEmails: 0,
     processed: 0,
     failed: 0,
     skipped: 0,
+    cached: 0,
+    retried: 0,
     transactions: [],
   };
 
   try {
-    logger.info('🚀 Starting Maybank Gmail import', { userId });
+    logger.info('🚀 Starting Maybank Gmail import', { 
+      userId, 
+      startDate: startDate?.toISOString(),
+      endDate: endDate?.toISOString(),
+      maxResults,
+      forceReparse,
+    });
 
     // Check if Gmail is connected
     const connected = await isGmailConnected();
@@ -40,8 +68,15 @@ export async function importMaybankTransactions(userId: number): Promise<GmailIm
       return result;
     }
 
-    // Fetch unread Maybank emails
-    const emails = await fetchMaybankEmails(50);
+    // Fetch Maybank emails with date filters
+    // When using date range, we don't filter by 'unread' to get all emails in period
+    const emails = await fetchMaybankEmails({ 
+      maxResults,
+      startDate,
+      endDate,
+      unreadOnly: !startDate && !endDate, // Only filter unread if no date range specified
+    });
+    
     result.totalEmails = emails.length;
 
     if (emails.length === 0) {
@@ -53,24 +88,58 @@ export async function importMaybankTransactions(userId: number): Promise<GmailIm
 
     for (const email of emails) {
       try {
-        // Check if already imported
+        // Check cache: existing import log for this email
         const existing = await storage.getGmailImportLogByEmailId(email.id);
+        
         if (existing) {
-          logger.debug('⏭️ Email already imported, skipping', { emailId: email.id });
-          result.skipped++;
-          continue;
+          result.cached++;
+          
+          // If successfully processed and not forcing reparse, skip
+          if (existing.status === 'success' && !forceReparse) {
+            logger.debug('✅ Email already successfully processed, skipping', { 
+              emailId: email.id,
+              transactionId: existing.transactionId,
+            });
+            result.skipped++;
+            continue;
+          }
+          
+          // If failed previously, retry
+          if (existing.status === 'failed') {
+            logger.info('🔄 Retrying previously failed email', { 
+              emailId: email.id,
+              previousError: existing.errorMessage,
+            });
+            result.retried++;
+          }
+          
+          // If forcing reparse, reprocess even successful ones
+          if (forceReparse && existing.status === 'success') {
+            logger.info('🔁 Force reparsing successfully processed email', { 
+              emailId: email.id,
+            });
+          }
         }
 
-        // Create import log entry
-        const importLog = await storage.createGmailImportLog({
-          userId,
-          emailId: email.id,
-          emailSubject: email.subject,
-          emailFrom: email.from,
-          emailDate: email.date,
-          rawEmailContent: email.body,
-          status: 'pending',
-        });
+        // Create or update import log entry
+        let importLog = existing;
+        if (!importLog) {
+          importLog = await storage.createGmailImportLog({
+            userId,
+            emailId: email.id,
+            emailSubject: email.subject,
+            emailFrom: email.from,
+            emailDate: email.date,
+            rawEmailContent: email.body,
+            status: 'pending',
+          });
+        } else {
+          // Reset status to pending for retry/reparse
+          await storage.updateGmailImportLog(importLog.id, {
+            status: 'pending',
+            errorMessage: null,
+          });
+        }
 
         // Parse email with AI
         const parsed = await parseMaybankEmail(email.subject, email.body, email.snippet);
