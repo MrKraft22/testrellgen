@@ -4868,6 +4868,250 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }));
 
+  // ====================== BANK STATEMENT UPLOAD ENDPOINTS ======================
+  
+  // Background processing function for statement uploads
+  async function processStatementUpload(uploadId: number, userId: number): Promise<void> {
+    try {
+      const upload = await storage.getStatementUpload(uploadId);
+      if (!upload) {
+        logger.error('Statement upload not found', undefined, { uploadId });
+        return;
+      }
+      
+      // Update status to processing
+      await storage.updateStatementUpload(uploadId, { status: 'processing' });
+      
+      // Parse the statement using AI
+      const { parseBankStatement } = await import('./statement-parser.js');
+      const { isDuplicateTransaction } = await import('./statement-parser.js');
+      
+      const result = await parseBankStatement(
+        upload.filePath,
+        upload.fileType,
+        upload.fileName
+      );
+      
+      // Get existing transactions for duplicate detection
+      const partner = await storage.getPartnerByUserId(userId);
+      if (!partner) {
+        throw new Error('Partner not found');
+      }
+      
+      const existingTransactions = await storage.getDailyTransactionsByUserId(userId);
+      
+      let createdCount = 0;
+      let skippedCount = 0;
+      
+      // Create transactions from parsed data
+      for (const transaction of result.transactions) {
+        // Check for duplicates
+        if (isDuplicateTransaction(transaction, existingTransactions)) {
+          skippedCount++;
+          continue;
+        }
+        
+        // Get currency exchange rate if needed
+        let amountUSD = transaction.amount;
+        if (transaction.currency !== 'USD') {
+          const rate = await currencyService.getExchangeRate(transaction.currency, 'USD');
+          if (rate) {
+            amountUSD = transaction.amount * rate;
+          }
+        }
+        
+        // Determine category
+        let category = transaction.suggestedCategory || 'Неучтённые расходы';
+        
+        // Check if we have learned merchant category
+        const merchantCategory = await storage.getMerchantCategory(userId, transaction.merchantName);
+        if (merchantCategory) {
+          category = merchantCategory.categoryName;
+          await storage.incrementMerchantUsage(merchantCategory.id);
+        }
+        
+        // Create transaction
+        await storage.createDailyTransaction({
+          userId,
+          partnerId: partner.id,
+          coupleId: partner.userId,
+          date: transaction.date.toISOString().split('T')[0],
+          type: transaction.type,
+          category,
+          amount: amountUSD.toFixed(2),
+          currency: 'USD',
+          originalAmount: transaction.amount.toFixed(2),
+          originalCurrency: transaction.currency,
+          description: transaction.description,
+          source: 'statement',
+          needsReview: true,
+        });
+        
+        createdCount++;
+      }
+      
+      // Update upload record with results
+      await storage.updateStatementUpload(uploadId, {
+        status: 'completed',
+        bankName: result.bankName,
+        statementPeriod: result.statementPeriod,
+        parsedTransactionsCount: result.transactions.length,
+        createdTransactionsCount: createdCount,
+        skippedTransactionsCount: skippedCount,
+        aiModel: result.metadata.aiModel,
+        aiProcessingTime: result.metadata.processingTimeMs,
+        processedAt: new Date(),
+      });
+      
+      logger.info('✅ Statement upload processed successfully', {
+        uploadId,
+        parsed: result.transactions.length,
+        created: createdCount,
+        skipped: skippedCount,
+      });
+      
+    } catch (error) {
+      logger.error('❌ Error processing statement upload',
+        error instanceof Error ? error : undefined,
+        { uploadId }
+      );
+      
+      await storage.updateStatementUpload(uploadId, {
+        status: 'failed',
+        errorMessage: error instanceof Error ? error.message : String(error),
+        processedAt: new Date(),
+      });
+    }
+  }
+  
+  // Configure multer for statement uploads
+  const statementUpload = multer({
+    storage: multer.diskStorage({
+      destination: async (req, file, cb) => {
+        const uploadDir = './uploads/statements';
+        await import('fs/promises').then(fs => fs.mkdir(uploadDir, { recursive: true }));
+        cb(null, uploadDir);
+      },
+      filename: (req, file, cb) => {
+        const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1E9)}`;
+        const ext = file.originalname.split('.').pop();
+        cb(null, `statement-${uniqueSuffix}.${ext}`);
+      },
+    }),
+    limits: {
+      fileSize: 10 * 1024 * 1024, // 10MB max file size
+      files: 1,
+    },
+    fileFilter: (req, file, cb) => {
+      const allowedTypes = [
+        'application/pdf',
+        'text/csv',
+        'text/plain',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ];
+      
+      if (allowedTypes.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Invalid file type. Only PDF, CSV, and Excel files are allowed.'));
+      }
+    },
+  });
+  
+  // Upload and process bank statement
+  app.post("/api/statements/upload", requireAuth, apiRateLimit, 
+    statementUpload.single('statement'),
+    asyncHandler(async (req: Request, res: Response) => {
+      const userId = req.session.userId!;
+      const file = req.file;
+      
+      if (!file) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'No file uploaded',
+            code: 'NO_FILE',
+          },
+        });
+      }
+      
+      // Get user's couple
+      const partner = await storage.getPartnerByUserId(userId);
+      if (!partner) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'Partner not found',
+            code: 'PARTNER_NOT_FOUND',
+          },
+        });
+      }
+      
+      const couple = await storage.getCoupleByPartnerId(partner.id);
+      
+      // Create upload record
+      const upload = await storage.createStatementUpload({
+        userId,
+        coupleId: couple?.id,
+        fileName: file.originalname,
+        fileSize: file.size,
+        fileType: file.mimetype,
+        filePath: file.path,
+        status: 'pending',
+      });
+      
+      // Start processing in background
+      processStatementUpload(upload.id, userId).catch(error => {
+        logger.error('Background statement processing failed', 
+          error instanceof Error ? error : undefined,
+          { uploadId: upload.id }
+        );
+      });
+      
+      res.json({
+        success: true,
+        data: upload,
+      });
+    })
+  );
+  
+  // Get list of statement uploads
+  app.get("/api/statements", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const limit = parseInt(req.query.limit as string) || 50;
+    
+    const uploads = await storage.getStatementUploadsByUserId(userId, limit);
+    
+    res.json({
+      success: true,
+      data: uploads,
+    });
+  }));
+  
+  // Get specific statement upload details
+  app.get("/api/statements/:id", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const uploadId = parseInt(req.params.id);
+    
+    const upload = await storage.getStatementUpload(uploadId);
+    
+    if (!upload || upload.userId !== userId) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          message: 'Statement upload not found',
+          code: 'NOT_FOUND',
+        },
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: upload,
+    });
+  }));
+
   // Централизованный error handler (должен быть последним middleware)
   app.use(errorHandler);
 

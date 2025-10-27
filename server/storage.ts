@@ -101,12 +101,16 @@ import {
   type UpdatePasswordResetToken,
   merchantCategories,
   gmailImportLog,
+  statementUploads,
   type MerchantCategory,
   type InsertMerchantCategory,
   type UpdateMerchantCategory,
   type GmailImportLog,
   type InsertGmailImportLog,
   type UpdateGmailImportLog,
+  type StatementUpload,
+  type InsertStatementUpload,
+  type UpdateStatementUpload,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -359,6 +363,12 @@ export interface IStorage {
   updateGmailImportLog(id: number, data: UpdateGmailImportLog): Promise<GmailImportLog>;
   markGmailImportAsProcessed(id: number, transactionId: number): Promise<void>;
   markGmailImportAsFailed(id: number, errorMessage: string): Promise<void>;
+  
+  // Statement Uploads operations - для загрузки банковских выписок
+  getStatementUploadsByUserId(userId: number, limit?: number): Promise<StatementUpload[]>;
+  getStatementUpload(id: number): Promise<StatementUpload | undefined>;
+  createStatementUpload(data: InsertStatementUpload): Promise<StatementUpload>;
+  updateStatementUpload(id: number, data: UpdateStatementUpload): Promise<StatementUpload>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2488,6 +2498,41 @@ export class DatabaseStorage implements IStorage {
         processedAt: new Date(),
       })
       .where(eq(gmailImportLog.id, id));
+  }
+
+  // Statement Uploads operations
+  async getStatementUploadsByUserId(userId: number, limit: number = 50): Promise<StatementUpload[]> {
+    return await db
+      .select()
+      .from(statementUploads)
+      .where(eq(statementUploads.userId, userId))
+      .orderBy(desc(statementUploads.createdAt))
+      .limit(limit);
+  }
+
+  async getStatementUpload(id: number): Promise<StatementUpload | undefined> {
+    const [upload] = await db
+      .select()
+      .from(statementUploads)
+      .where(eq(statementUploads.id, id));
+    return upload || undefined;
+  }
+
+  async createStatementUpload(data: InsertStatementUpload): Promise<StatementUpload> {
+    const [upload] = await db
+      .insert(statementUploads)
+      .values(data)
+      .returning();
+    return upload;
+  }
+
+  async updateStatementUpload(id: number, data: UpdateStatementUpload): Promise<StatementUpload> {
+    const [upload] = await db
+      .update(statementUploads)
+      .set(data)
+      .where(eq(statementUploads.id, id))
+      .returning();
+    return upload;
   }
 }
 
