@@ -11,8 +11,9 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
-import { Mail, RefreshCw, CheckCircle, AlertCircle, Edit, Calendar, Filter } from "lucide-react";
+import { Mail, RefreshCw, CheckCircle, AlertCircle, Edit, Calendar, Filter, Link as LinkIcon } from "lucide-react";
 import type { DailyTransaction, GmailImportLog } from "@shared/schema";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 type Period = "unread" | "week" | "month" | "3months" | "year" | "custom";
 
@@ -23,6 +24,10 @@ export default function EmailImports() {
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
   const [lastImportResult, setLastImportResult] = useState<any>(null);
+
+  const { data: gmailStatus, isLoading: loadingGmailStatus } = useQuery<{ success: boolean; data: { connected: boolean } }>({
+    queryKey: ["/api/gmail/status"],
+  });
 
   const { data: transactions, isLoading: loadingTransactions } = useQuery<DailyTransaction[]>({
     queryKey: ["/api/transactions"],
@@ -113,6 +118,12 @@ export default function EmailImports() {
     reviewed: gmailTransactions.filter(t => !t.needsReview).length,
   };
 
+  const isGmailConnected = gmailStatus?.data?.connected ?? true;
+
+  const handleConnectGmail = () => {
+    window.open('https://replit.com/@' + window.location.hostname.split('.')[0] + '?v=1&showConnections=true', '_blank');
+  };
+
   return (
     <div className="container mx-auto p-4 max-w-6xl">
       <div className="mb-6">
@@ -124,6 +135,28 @@ export default function EmailImports() {
           Автоматический импорт транзакций Maybank из Gmail
         </p>
       </div>
+
+      {!loadingGmailStatus && !isGmailConnected && (
+        <Alert className="mb-6" variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Gmail не подключен</AlertTitle>
+          <AlertDescription className="flex items-center justify-between">
+            <span>
+              Для импорта транзакций необходимо подключить Gmail. 
+              Нажмите кнопку справа для подключения.
+            </span>
+            <Button 
+              onClick={handleConnectGmail}
+              size="sm"
+              className="ml-4"
+              data-testid="button-connect-gmail"
+            >
+              <LinkIcon className="w-4 h-4 mr-2" />
+              Подключить Gmail
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <Card>

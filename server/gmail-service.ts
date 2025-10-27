@@ -186,10 +186,10 @@ export async function fetchMaybankEmails(options: {
         });
         
       } catch (error) {
-        logger.error('❌ Error fetching message details', { 
-          messageId: message.id, 
-          error: error instanceof Error ? error.message : String(error) 
-        });
+        logger.error('❌ Error fetching message details', 
+          error instanceof Error ? error : undefined,
+          { messageId: message.id }
+        );
       }
     }
     
@@ -197,9 +197,9 @@ export async function fetchMaybankEmails(options: {
     return emails;
     
   } catch (error) {
-    logger.error('❌ Error fetching Maybank emails from Gmail', { 
-      error: error instanceof Error ? error.message : String(error) 
-    });
+    logger.error('❌ Error fetching Maybank emails from Gmail', 
+      error instanceof Error ? error : undefined
+    );
     throw error;
   }
 }
@@ -222,10 +222,10 @@ export async function markEmailAsRead(emailId: string): Promise<void> {
     logger.debug('✅ Marked email as read', { emailId });
     
   } catch (error) {
-    logger.error('❌ Error marking email as read', { 
-      emailId, 
-      error: error instanceof Error ? error.message : String(error) 
-    });
+    logger.error('❌ Error marking email as read', 
+      error instanceof Error ? error : undefined,
+      { emailId }
+    );
     throw error;
   }
 }

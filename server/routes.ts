@@ -4762,6 +4762,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }));
   
+  // Alias endpoint for backwards compatibility
+  app.get("/api/gmail/import/status", requireAuth, asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.session.userId!;
+    const limit = parseInt(req.query.limit as string) || 50;
+    
+    const logs = await storage.getGmailImportLogs(userId, limit);
+    
+    res.json(logs);
+  }));
+  
   // Learn merchant category mapping
   app.post("/api/gmail/learn-merchant", requireAuth, apiRateLimit, asyncHandler(async (req: Request, res: Response) => {
     const userId = req.session.userId!;
@@ -4826,10 +4836,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
         updated++;
       } catch (error) {
-        logger.error('Failed to update transaction category', {
-          transactionId: txId,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        logger.error('Failed to update transaction category', 
+          error instanceof Error ? error : undefined,
+          { transactionId: txId }
+        );
       }
     }
     
