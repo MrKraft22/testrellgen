@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { logger } from './logger';
 import fs from 'fs/promises';
 import path from 'path';
+import { parse } from 'csv-parse/sync';
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -10,9 +11,11 @@ const anthropic = new Anthropic({
 export interface ParsedTransaction {
   date: Date;
   description: string;
-  merchantName: string;
+  merchantName?: string;
   amount: number;
   currency: string;
+  originalAmount?: number;
+  originalCurrency?: string;
   type: 'income' | 'expense';
   suggestedCategory?: string;
   confidence: number;
@@ -39,39 +42,160 @@ export interface StatementParsingResult {
 /**
  * Simple CSV parser without AI (fallback)
  */
-async function parseSimpleCSV(content: string, startTime: number): Promise<StatementParsingResult> {
-  const lines = content.trim().split('\n');
-  const headers = lines[0].toLowerCase().split(',').map(h => h.trim());
+function extractMerchantName(description: string): string {
+  // Extract merchant from common patterns in Indonesian bank statements
+  const patterns = [
+    /OBLJ\s*-\s*(.+)$/i,           // OBLJ - MERCHANT NAME
+    /PAY\s*-\s*(\w+)/i,            // PAY - GOPAY
+    /IBS\s*TRX.*?([A-Z\s]+)$/i,   // IBS TRX...PLN AJ
+    /TRF\s*KE\s*\d+\s*(.+)$/i,    // TRF KE 013 NAME
+    /TRF\s*DR\s*(.+)$/i,           // TRF DR NAME
+  ];
   
-  const dateIdx = headers.findIndex(h => h.includes('date'));
-  const descIdx = headers.findIndex(h => h.includes('description') || h.includes('desc'));
-  const amountIdx = headers.findIndex(h => h.includes('amount'));
-  const currencyIdx = headers.findIndex(h => h.includes('currency') || h.includes('curr'));
+  for (const pattern of patterns) {
+    const match = description.match(pattern);
+    if (match && match[1]) {
+      return match[1].trim();
+    }
+  }
+  
+  // Fallback: use first 30 chars
+  return description.substring(0, 30).trim();
+}
+
+async function parseSimpleCSV(content: string, startTime: number): Promise<StatementParsingResult> {
+  // Use proper CSV parser to handle multiline fields and quoted values
+  const records = parse(content, {
+    columns: true,
+    skip_empty_lines: true,
+    relax_column_count: true,
+    trim: true
+  }) as Record<string, string>[];
+  
+  logger.info('CSV parsing started', {
+    totalRecords: records.length,
+    columns: records.length > 0 ? Object.keys(records[0] as object) : []
+  });
+  
+  if (records.length === 0) {
+    logger.warn('No records found in CSV');
+    return {
+      transactions: [],
+      metadata: {
+        totalTransactions: 0,
+        aiModel: 'simple-csv-parser',
+        confidence: 0,
+        processingTimeMs: Date.now() - startTime,
+      },
+    };
+  }
+  
+  // Find column names (case-insensitive)
+  const firstRecord = records[0] as Record<string, string>;
+  const columnNames = Object.keys(firstRecord).map(k => k.toLowerCase());
+  
+  const dateCol = Object.keys(firstRecord).find(k => k.toLowerCase().includes('date'));
+  const descCol = Object.keys(firstRecord).find(k => k.toLowerCase().includes('description') || k.toLowerCase().includes('desc'));
+  const debitCol = Object.keys(firstRecord).find(k => k.toLowerCase().includes('debit'));
+  const creditCol = Object.keys(firstRecord).find(k => k.toLowerCase().includes('credit') && !k.toLowerCase().includes('balance'));
+  
+  logger.info('CSV column mapping', {
+    dateCol,
+    descCol,
+    debitCol,
+    creditCol
+  });
   
   const transactions: ParsedTransaction[] = [];
   
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(',').map(v => v.trim());
-    if (values.length < 2) continue;
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i] as Record<string, string>;
     
-    const dateStr = dateIdx >= 0 ? values[dateIdx] : values[0];
-    const description = descIdx >= 0 ? values[descIdx] : values[1];
-    const amountStr = amountIdx >= 0 ? values[amountIdx] : values[2];
-    const currency = currencyIdx >= 0 ? values[currencyIdx] : 'USD';
+    const dateStr = dateCol ? record[dateCol] : '';
+    const description = descCol ? record[descCol] : '';
     
-    const amount = parseFloat(amountStr);
-    if (isNaN(amount)) continue;
+    if (!dateStr || !description) continue;
     
-    transactions.push({
-      date: new Date(dateStr),
+    // Support both single amount column and debit/credit columns
+    let amount = 0;
+    let type: 'income' | 'expense' = 'expense';
+    
+    if (debitCol && creditCol) {
+      // Maybank-style: debit/credit columns
+      // Format: "12.410.410,00" → remove dots (thousand sep) → replace comma with dot (decimal sep)
+      const debitStr = (record[debitCol] || '0').toString().replace(/\./g, '').replace(',', '.');
+      const creditStr = (record[creditCol] || '0').toString().replace(/\./g, '').replace(',', '.');
+      const debitAmount = parseFloat(debitStr);
+      const creditAmount = parseFloat(creditStr);
+      
+      // Check debit FIRST (expenses are more common in statements)
+      if (!isNaN(debitAmount) && debitAmount !== 0) {
+        amount = Math.abs(debitAmount);
+        type = 'expense';
+      } else if (!isNaN(creditAmount) && creditAmount > 0) {
+        amount = creditAmount;
+        type = 'income';
+      } else {
+        continue; // Skip if no valid amount
+      }
+    } else {
+      // Traditional: single amount column
+      const amountCol = Object.keys(record).find(k => k.toLowerCase().includes('amount'));
+      if (!amountCol) continue;
+      
+      const amountStr = (record[amountCol] || '').toString().replace(/,/g, '');
+      const parsedAmount = parseFloat(amountStr);
+      if (isNaN(parsedAmount)) continue;
+      amount = Math.abs(parsedAmount);
+      type = parsedAmount < 0 ? 'expense' : 'income';
+    }
+    
+    // Auto-detect currency from large amounts (likely IDR)
+    let currency = 'USD';
+    if (amount > 100000) {
+      currency = 'IDR'; // Likely Indonesian Rupiah
+    }
+    
+    // Parse date (support DD/MM/YYYY and other formats)
+    let parsedDate: Date;
+    try {
+      const parts = dateStr.split('/');
+      if (parts.length === 3 && parts[0].length <= 2) {
+        // DD/MM/YYYY format
+        parsedDate = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
+      } else {
+        parsedDate = new Date(dateStr);
+      }
+    } catch {
+      parsedDate = new Date(dateStr);
+    }
+    
+    const transaction = {
+      date: parsedDate,
       description,
-      merchantName: description,
-      amount: Math.abs(amount),
+      merchantName: extractMerchantName(description),
+      amount,
       currency,
-      type: amount < 0 ? 'expense' : 'income',
+      originalAmount: amount,
+      originalCurrency: currency,
+      type,
       confidence: 0.8,
+    };
+    
+    transactions.push(transaction);
+    logger.debug(`Parsed transaction ${i}:`, {
+      description: transaction.description,
+      amount: transaction.amount,
+      type: transaction.type,
+      currency: transaction.currency
     });
   }
+  
+  logger.info('CSV parsing completed', {
+    totalParsed: transactions.length,
+    expenses: transactions.filter(t => t.type === 'expense').length,
+    income: transactions.filter(t => t.type === 'income').length
+  });
   
   return {
     transactions,
@@ -156,7 +280,7 @@ export async function parseBankStatement(
     }
     
     const message = await anthropic.messages.create({
-      model: 'claude-3-5-sonnet-20241022',
+      model: 'claude-sonnet-4-5',
       max_tokens: 4096,
       messages,
     });
@@ -179,7 +303,7 @@ export async function parseBankStatement(
     const transactions: ParsedTransaction[] = parsed.transactions.map((t: any) => ({
       date: new Date(t.date),
       description: t.description || t.merchantName,
-      merchantName: t.merchantName,
+      merchantName: t.merchantName || t.description,
       amount: parseFloat(t.amount),
       currency: t.currency || 'USD',
       type: t.type === 'income' ? 'income' : 'expense',
@@ -201,7 +325,7 @@ export async function parseBankStatement(
       transactions,
       metadata: {
         totalTransactions: transactions.length,
-        aiModel: 'claude-3-5-sonnet-20241022',
+        aiModel: 'claude-sonnet-4-5',
         confidence: parsed.overallConfidence || 70,
         processingTimeMs,
       },
@@ -312,9 +436,10 @@ export function isDuplicateTransaction(
   return existingTransactions.some(existing => {
     const sameDate = existing.date === newTransaction.date.toISOString().split('T')[0];
     const sameAmount = Math.abs(parseFloat(existing.amount) - newTransaction.amount) < 0.01;
+    const merchantName = newTransaction.merchantName || newTransaction.description;
     const similarDescription = 
-      existing.description.toLowerCase().includes(newTransaction.merchantName.toLowerCase()) ||
-      newTransaction.merchantName.toLowerCase().includes(existing.description.toLowerCase());
+      existing.description.toLowerCase().includes(merchantName.toLowerCase()) ||
+      merchantName.toLowerCase().includes(existing.description.toLowerCase());
     
     return sameDate && sameAmount && similarDescription;
   });

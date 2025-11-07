@@ -7,14 +7,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { format } from "date-fns";
-import { Upload, FileText, CheckCircle, AlertCircle, Clock, Loader } from "lucide-react";
+import { Upload, FileText, CheckCircle, AlertCircle, Clock, Loader, Trash2 } from "lucide-react";
 import type { StatementUpload } from "@shared/schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CategorizationModal } from "@/components/CategorizationModal";
 
 export default function StatementUploads() {
   const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showCategorizationModal, setShowCategorizationModal] = useState(false);
+  const [categorizationData, setCategorizationData] = useState<{
+    uploadId: number;
+    transactions: any[];
+  } | null>(null);
 
   const { data: uploads, isLoading } = useQuery<StatementUpload[]>({
     queryKey: ["/api/statements"],
@@ -50,7 +56,7 @@ export default function StatementUploads() {
     onSuccess: () => {
       toast({
         title: "Файл загружен",
-        description: "Анализ начат. Это может занять несколько минут.",
+        description: "Нажмите \"Анализ\" для обработки файла.",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/statements"] });
       if (fileInputRef.current) {
@@ -69,6 +75,44 @@ export default function StatementUploads() {
     },
   });
 
+  const analyzeMutation = useMutation({
+    mutationFn: async (uploadId: number) => {
+      const response = await fetch(`/api/statements/${uploadId}/process`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Analysis failed');
+      }
+      
+      return response.json();
+    },
+    onSuccess: (data, uploadId) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/statements"] });
+      
+      // Open categorization modal with results
+      setCategorizationData({
+        uploadId,
+        transactions: data.transactions || []
+      });
+      setShowCategorizationModal(true);
+      
+      toast({
+        title: "Анализ завершён",
+        description: `Найдено ${data.transactions?.length || 0} транзакций. Проверьте категории.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка анализа",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -83,14 +127,62 @@ export default function StatementUploads() {
     failed: uploads?.filter(u => u.status === 'failed').length || 0,
   };
 
+  const deleteMutation = useMutation({
+    mutationFn: async (uploadId: number) => {
+      const response = await fetch(`/api/statements/${uploadId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Delete failed');
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/statements"] });
+      toast({
+        title: "Удалено",
+        description: "Выписка успешно удалена",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка удаления",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const handleAnalyze = (uploadId: number) => {
+    analyzeMutation.mutate(uploadId);
+  };
+
+  const handleDelete = (uploadId: number, fileName: string) => {
+    if (confirm(`Удалить файл "${fileName}"?`)) {
+      deleteMutation.mutate(uploadId);
+    }
+  };
+
+  const openCategorizationModal = (uploadId: number, transactions: any[]) => {
+    setCategorizationData({ uploadId, transactions });
+    setShowCategorizationModal(true);
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'completed':
-        return <Badge className="bg-green-500"><CheckCircle className="w-3 h-3 mr-1" /> Готово</Badge>;
+      case 'pending':
+      case 'uploaded':
+        return <Badge variant="secondary"><Clock className="w-3 h-3 mr-1" /> Загружен</Badge>;
       case 'processing':
         return <Badge className="bg-blue-500"><Loader className="w-3 h-3 mr-1 animate-spin" /> Обработка</Badge>;
-      case 'pending':
-        return <Badge className="bg-yellow-500"><Clock className="w-3 h-3 mr-1" /> Ожидание</Badge>;
+      case 'analyzed':
+        return <Badge className="bg-blue-500"><CheckCircle className="w-3 h-3 mr-1" /> Проанализирован</Badge>;
+      case 'completed':
+        return <Badge className="bg-green-500"><CheckCircle className="w-3 h-3 mr-1" /> Импортирован</Badge>;
       case 'failed':
         return <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" /> Ошибка</Badge>;
       default:
@@ -129,30 +221,47 @@ export default function StatementUploads() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="border-2 border-dashed rounded-lg p-8 text-center">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.csv,.txt,.xls,.xlsx"
-              onChange={handleFileSelect}
-              className="hidden"
-              id="file-upload"
-              data-testid="input-file-upload"
-              disabled={uploading}
-            />
-            <label
-              htmlFor="file-upload"
-              className={`cursor-pointer ${uploading ? 'opacity-50' : ''}`}
-            >
-              <FileText className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-              <p className="text-lg font-medium mb-2">
-                {uploading ? 'Загрузка...' : 'Нажмите для выбора файла'}
-              </p>
-              <p className="text-sm text-gray-500">
-                PDF, CSV или Excel до 10 МБ
-              </p>
-            </label>
-          </div>
+          {uploading ? (
+            // Upload/Processing Indicator
+            <div className="border-2 border-blue-400 bg-blue-50 rounded-lg p-8 text-center">
+              <div className="flex flex-col items-center space-y-4">
+                <Loader className="h-12 w-12 text-blue-500 animate-spin" />
+                <div className="space-y-2">
+                  <p className="text-lg font-semibold text-blue-900">
+                    Загрузка и обработка файла...
+                  </p>
+                  <p className="text-sm text-blue-700">
+                    Пожалуйста, подождите. Это может занять несколько секунд.
+                  </p>
+                </div>
+                <div className="w-full max-w-md bg-blue-200 rounded-full h-2 overflow-hidden">
+                  <div className="bg-blue-500 h-2 rounded-full animate-pulse" style={{ width: '100%' }}></div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            // Upload Area
+            <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-400 transition-colors">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.csv,.txt,.xls,.xlsx"
+                onChange={handleFileSelect}
+                className="hidden"
+                id="file-upload"
+                disabled={uploading}
+              />
+              <label htmlFor="file-upload" className="cursor-pointer">
+                <Upload className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                <p className="text-sm font-medium text-gray-900 mb-1">
+                  Нажмите для выбора файла
+                </p>
+                <p className="text-sm text-gray-500">
+                  PDF, CSV или Excel до 10 МБ
+                </p>
+              </label>
+            </div>
+          )}
 
           <Alert>
             <AlertCircle className="h-4 w-4" />
@@ -256,7 +365,7 @@ export default function StatementUploads() {
                           <span className="font-medium text-green-600">
                             ✓ Создано транзакций: {upload.createdTransactionsCount}
                           </span>
-                          {upload.skippedTransactionsCount > 0 && (
+                          {upload.skippedTransactionsCount != null && upload.skippedTransactionsCount > 0 && (
                             <span className="ml-4 text-gray-500">
                               (пропущено {upload.skippedTransactionsCount} дубликатов)
                             </span>
@@ -277,6 +386,62 @@ export default function StatementUploads() {
                         </div>
                       )}
                     </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex-shrink-0 ml-4 flex items-center gap-2">
+                      {(upload.status === 'pending' || upload.status === 'uploaded') && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleAnalyze(upload.id)}
+                          disabled={analyzeMutation.isPending}
+                        >
+                          {analyzeMutation.isPending ? (
+                            <>
+                              <Loader className="w-4 h-4 mr-2 animate-spin" />
+                              Анализ...
+                            </>
+                          ) : (
+                            <>
+                              🔍 Анализировать
+                            </>
+                          )}
+                        </Button>
+                      )}
+                      
+                      {upload.status === 'analyzed' && (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="bg-blue-600 hover:bg-blue-700"
+                          onClick={() => {
+                            // Parse stored data or use empty array
+                            const parsedData = (upload as any).parsedData 
+                              ? JSON.parse((upload as any).parsedData)
+                              : [];
+                            openCategorizationModal(upload.id, parsedData);
+                          }}
+                        >
+                          📝 Категоризовать
+                        </Button>
+                      )}
+                      
+                      {upload.status === 'completed' && (
+                        <span className="text-green-600 text-sm font-medium">
+                          ✓ Готово
+                        </span>
+                      )}
+                      
+                      {/* Delete button - always visible */}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        onClick={() => handleDelete(upload.id, upload.fileName)}
+                        disabled={deleteMutation.isPending}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -290,6 +455,23 @@ export default function StatementUploads() {
           )}
         </CardContent>
       </Card>
+
+      {/* Categorization Modal */}
+      {showCategorizationModal && categorizationData && (
+        <CategorizationModal
+          open={showCategorizationModal}
+          onClose={() => {
+            setShowCategorizationModal(false);
+            setCategorizationData(null);
+          }}
+          uploadId={categorizationData.uploadId}
+          transactions={categorizationData.transactions}
+          onImportComplete={() => {
+            queryClient.invalidateQueries({ queryKey: ["/api/statements"] });
+            queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -16,13 +16,8 @@ import { eq } from 'drizzle-orm';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
-if (!token) {
-  logger.error('TELEGRAM_BOT_TOKEN not found in environment variables');
-  process.exit(1);
-}
-
-// Создаем бота с улучшенными настройками для стабильности
-export const bot = new TelegramBot(token, { 
+// Создаем бота только если токен указан
+export const bot = token ? new TelegramBot(token, { 
   polling: {
     interval: 1000, // Проверяем сообщения каждую секунду
     autoStart: false, // Запустим вручную после настройки обработчиков ошибок
@@ -30,7 +25,14 @@ export const bot = new TelegramBot(token, {
       timeout: 30 // Таймаут для long polling в секундах
     }
   }
-});
+}) : null;
+
+function ensureBotInitialized(): TelegramBot {
+  if (!bot) {
+    throw new Error('Telegram bot is not initialized. TELEGRAM_BOT_TOKEN is not set.');
+  }
+  return bot;
+}
 
 // Карта Telegram пользователей к нашим пользователям
 const telegramUserMap = new Map<number, number>();
@@ -215,6 +217,12 @@ async function checkBudgetLimitsAndNotify(
 
 // Инициализация бота
 export function initializeTelegramBot() {
+  // Проверка что бот инициализирован
+  if (!bot) {
+    logger.warn('Telegram bot not initialized - TELEGRAM_BOT_TOKEN is not set');
+    return;
+  }
+  
   logger.info('Telegram bot initialized');
   
   // Инициализируем OCR сервис
@@ -223,10 +231,10 @@ export function initializeTelegramBot() {
   // Инициализируем Analytics сервис
   const analyticsService = new AnalyticsService(storage);
   
-  // Инициализируем OpenAI клиент для распознавания голоса
-  const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY
-  });
+  // Инициализируем OpenAI клиент для распознавания голоса (опционально)
+  const openai = process.env.OPENAI_API_KEY 
+    ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+    : null;
   
   // Загружаем существующие связи пользователей с Telegram
   loadExistingTelegramUsers();
@@ -1528,6 +1536,12 @@ ${resetLink}
     const userId = msg.from?.id;
     
     if (!userId) return;
+    
+    // Проверяем наличие OpenAI
+    if (!openai) {
+      bot.sendMessage(chatId, '❌ Голосовые сообщения недоступны. OpenAI API ключ не настроен.');
+      return;
+    }
 
     try {
       // Проверяем авторизацию

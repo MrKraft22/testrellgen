@@ -1,3 +1,5 @@
+import { Encryption } from './utils/encryption.js';
+import { logger } from './logger.js';
 import {
   users,
   partners,
@@ -111,6 +113,14 @@ import {
   type StatementUpload,
   type InsertStatementUpload,
   type UpdateStatementUpload,
+  userApiKeys,
+  serviceApiKeys,
+  type UserApiKey,
+  type InsertUserApiKey,
+  type UpdateUserApiKey,
+  type ServiceApiKey,
+  type InsertServiceApiKey,
+  type UpdateServiceApiKey,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, or, gte, lte, desc, asc, inArray, isNull, sum } from "drizzle-orm";
@@ -369,6 +379,19 @@ export interface IStorage {
   getStatementUpload(id: number): Promise<StatementUpload | undefined>;
   createStatementUpload(data: InsertStatementUpload): Promise<StatementUpload>;
   updateStatementUpload(id: number, data: UpdateStatementUpload): Promise<StatementUpload>;
+  
+  // API Keys operations - BYOK (Bring Your Own Key)
+  getUserApiKey(userId: number, service: string): Promise<UserApiKey | undefined>;
+  getUserApiKeys(userId: number): Promise<UserApiKey[]>;
+  createUserApiKey(data: InsertUserApiKey): Promise<UserApiKey>;
+  updateUserApiKey(id: number, data: UpdateUserApiKey): Promise<UserApiKey>;
+  deleteUserApiKey(id: number): Promise<void>;
+  
+  getServiceApiKey(service: string): Promise<ServiceApiKey | undefined>;
+  getServiceApiKeys(): Promise<ServiceApiKey[]>;
+  createServiceApiKey(data: InsertServiceApiKey): Promise<ServiceApiKey>;
+  updateServiceApiKey(id: number, data: UpdateServiceApiKey): Promise<ServiceApiKey>;
+  deleteServiceApiKey(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2534,6 +2557,153 @@ export class DatabaseStorage implements IStorage {
       .returning();
     return upload;
   }
+
+  // API Keys operations - BYOK (Bring Your Own Key)
+  async getUserApiKey(userId: number, service: string): Promise<UserApiKey | undefined> {
+    const [key] = await db
+      .select()
+      .from(userApiKeys)
+      .where(
+        and(eq(userApiKeys.userId, userId), eq(userApiKeys.service, service))
+      )
+      .limit(1);
+
+    if (!key) return undefined;
+    
+    // Decrypt API key before returning
+    if (key.encryptionIv && key.encryptionTag) {
+      try {
+        const decryptedApiKey = Encryption.decrypt(
+          key.apiKey,
+          key.encryptionIv,
+          key.encryptionTag
+        );
+        return {
+          ...key,
+          apiKey: decryptedApiKey,
+        };
+      } catch (error) {
+        logger.error('Failed to decrypt API key', error as Error, { userId, service });
+        return undefined;
+      }
+    }
+    
+    // Legacy: unencrypted key (should not happen after migration)
+    logger.warn('Found unencrypted API key', { userId, service });
+    return key;
+  }
+
+  async getUserApiKeys(userId: number): Promise<UserApiKey[]> {
+    const keys = await db
+      .select()
+      .from(userApiKeys)
+      .where(eq(userApiKeys.userId, userId));
+    
+    // Decrypt all keys
+    return keys.map(key => {
+      if (key.encryptionIv && key.encryptionTag) {
+        try {
+          const decryptedApiKey = Encryption.decrypt(
+            key.apiKey,
+            key.encryptionIv,
+            key.encryptionTag
+          );
+          return {
+            ...key,
+            apiKey: decryptedApiKey,
+          };
+        } catch (error) {
+          logger.error('Failed to decrypt API key', error as Error, { 
+            userId, 
+            keyId: key.id 
+          });
+          return key; // Return encrypted version if decryption fails
+        }
+      }
+      
+      // Legacy: unencrypted key
+      return key;
+    });
+  }
+
+  async createUserApiKey(data: InsertUserApiKey): Promise<UserApiKey> {
+    // Encrypt API key before storing
+    const { encrypted, iv, tag } = Encryption.encrypt(data.apiKey);
+    
+    const [key] = await db
+      .insert(userApiKeys)
+      .values({
+        ...data,
+        apiKey: encrypted,
+        encryptionIv: iv,
+        encryptionTag: tag,
+      })
+      .returning();
+    
+    // Return decrypted key to caller
+    return {
+      ...key,
+      apiKey: data.apiKey, // Return original unencrypted key
+    };
+  }
+
+  async updateUserApiKey(id: number, data: UpdateUserApiKey): Promise<UserApiKey> {
+    const [key] = await db
+      .update(userApiKeys)
+      .set(data)
+      .where(eq(userApiKeys.id, id))
+      .returning();
+    return key;
+  }
+
+  async deleteUserApiKey(id: number): Promise<void> {
+    await db
+      .delete(userApiKeys)
+      .where(eq(userApiKeys.id, id));
+  }
+
+  async getServiceApiKey(service: string): Promise<ServiceApiKey | undefined> {
+    const [key] = await db
+      .select()
+      .from(serviceApiKeys)
+      .where(and(
+        eq(serviceApiKeys.service, service),
+        eq(serviceApiKeys.isActive, true)
+      ));
+    return key || undefined;
+  }
+
+  async getServiceApiKeys(): Promise<ServiceApiKey[]> {
+    return await db
+      .select()
+      .from(serviceApiKeys);
+  }
+
+  async createServiceApiKey(data: InsertServiceApiKey): Promise<ServiceApiKey> {
+    const [key] = await db
+      .insert(serviceApiKeys)
+      .values(data)
+      .returning();
+    return key;
+  }
+
+  async updateServiceApiKey(id: number, data: UpdateServiceApiKey): Promise<ServiceApiKey> {
+    const [key] = await db
+      .update(serviceApiKeys)
+      .set(data)
+      .where(eq(serviceApiKeys.id, id))
+      .returning();
+    return key;
+  }
+
+  async deleteServiceApiKey(id: number): Promise<void> {
+    await db
+      .delete(serviceApiKeys)
+      .where(eq(serviceApiKeys.id, id));
+  }
 }
 
 export const storage = new DatabaseStorage();
+
+// Re-export resolveApiKey from utils for backward compatibility
+export { resolveApiKey, hasApiKey, getApiKeySource } from './utils/api-key-resolver.js';

@@ -3,6 +3,7 @@ import session from "express-session";
 import crypto from "crypto";
 import { doubleCsrf } from "csrf-csrf";
 import { registerRoutes } from "./routes";
+import apiRoutes from "./routes/index.js"; // NEW: Модульные routes
 import { setupVite, serveStatic, log } from "./vite";
 import { initializeTelegramBot } from "./telegram-bot";
 import { recurringScheduler } from "./recurring-scheduler";
@@ -80,6 +81,15 @@ app.use((req, res, next) => {
     req.session.csrfSecret = crypto.randomBytes(32).toString('hex');
   }
   next();
+});
+
+// Security: CSRF Token endpoint - provides token for frontend
+// This sets the CSRF cookie so frontend can use it
+app.get('/api/csrf-token', doubleCsrfProtection, (req, res) => {
+  res.json({ 
+    success: true,
+    message: 'CSRF token set in cookie' 
+  });
 });
 
 // Security: Selective CSRF protection for state-changing operations
@@ -184,6 +194,11 @@ app.use((req, res, next) => {
 
 
 (async () => {
+  // NEW: Модульные routes (auth уже работает, остальное постепенно)
+  // Эти routes будут обрабатываться первыми
+  app.use('/api', apiRoutes);
+  
+  // OLD: Старые routes (для всего что ещё не мигрировано)
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
@@ -203,15 +218,10 @@ app.use((req, res, next) => {
     serveStatic(app);
   }
 
-  // ALWAYS serve the app on port 5000
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = 5000;
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, async () => {
+  // Serve the app on configurable port (default: 3000)
+  // this serves both the API and the client
+  const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  server.listen(port, "0.0.0.0", async () => {
     log(`serving on port ${port}`);
     
     // Инициализируем системные категории

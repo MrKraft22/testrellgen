@@ -7,7 +7,8 @@
 // Supported currencies
 export enum Currency {
   USD = 'USD',
-  RUB = 'RUB'
+  RUB = 'RUB',
+  IDR = 'IDR'
 }
 
 // Expense categories
@@ -140,6 +141,38 @@ export const CURRENCY_PATTERNS: CurrencyPattern[] = [
     description: 'Number followed by "usd"' 
   },
   
+  // IDR patterns (Indonesian Rupiah - supports large numbers)
+  { 
+    regex: /(\d+(?:[.,]\d{1,2})?)\s*IDR/gi, 
+    currency: Currency.IDR,
+    description: 'Number followed by IDR' 
+  },
+  { 
+    regex: /IDR\s*(\d+(?:[.,]\d{1,2})?)/gi, 
+    currency: Currency.IDR,
+    description: 'IDR followed by number' 
+  },
+  { 
+    regex: /(\d+(?:[.,]\d{1,2})?)\s*Rp/gi, 
+    currency: Currency.IDR,
+    description: 'Number followed by Rp' 
+  },
+  { 
+    regex: /Rp\s*(\d+(?:[.,]\d{1,2})?)/gi, 
+    currency: Currency.IDR,
+    description: 'Rp followed by number' 
+  },
+  { 
+    regex: /(\d+(?:[.,]\d{1,2})?)\s*рупий/gi, 
+    currency: Currency.IDR,
+    description: 'Number followed by "рупий"' 
+  },
+  { 
+    regex: /(\d+(?:[.,]\d{1,2})?)\s*индонезийских?\s+рупий/gi, 
+    currency: Currency.IDR,
+    description: 'Number followed by "индонезийских рупий"' 
+  },
+  
   // RUB patterns
   { 
     regex: /(\d+(?:[.,]\d{1,2})?)₽/gi, 
@@ -216,13 +249,17 @@ export const CURRENCY_SYMBOLS_TO_REMOVE = [
   /\bр\.?\b/gi,
   /\bдолларов?\b/gi,
   /\bдолл\.?\b/gi,
-  /\busd\b/gi
+  /\busd\b/gi,
+  /\bIDR\b/gi,
+  /\bRp\b/gi,
+  /\bрупий\b/gi,
+  /\bиндонезийских?\s+рупий\b/gi
 ];
 
 // Parsing limits for security
 export const PARSING_LIMITS = {
   MAX_MESSAGE_LENGTH: 1000,
-  MAX_AMOUNT: 1000000,
+  MAX_AMOUNT: 100000000, // Increased to support IDR (Indonesian Rupiah uses large numbers)
   MIN_AMOUNT: 0,
   MIN_DESCRIPTION_LENGTH: 2,
   PARSING_TIMEOUT: 5000 // milliseconds

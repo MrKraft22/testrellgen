@@ -1,6 +1,47 @@
+# Dependencies
 node_modules
+*.log
+
+# Build output
 dist
+
+# Environment variables (СЕКРЕТЫ!)
+.env
+.env.local
+.env.*.local
+
+# Database
+local.db
+local.db-shm
+local.db-wal
+*.db
+*.db-journal
+
+# Uploads
+uploads/
+.local/
+
+# System files
 .DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
 server/public
 vite.config.ts.*
 *.tar.gz
+*.log
+
+# Documentation (optional - раскомментируй если не нужны в GitHub)
+# *.md
+# !README.md
+
+# Scripts (temporary)
+scripts/
+check-user-login.js
+cleanup-old-imports.ts

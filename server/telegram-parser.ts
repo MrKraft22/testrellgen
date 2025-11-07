@@ -146,7 +146,7 @@ export function parseExpenseMessage(text: string): ParsedExpense | null {
 function cleanDescription(text: string, matchedPattern: string): string {
   return text
     .replace(matchedPattern, '') // Remove matched amount
-    .replace(/₽|\\\$|руб\.?|рублей?|р\.|долларов?|долл\.?|usd/gi, '') // Remove currency symbols
+    .replace(/₽|\\\$|руб\.?|рублей?|р\.|долларов?|долл\.?|usd|IDR|Rp|рупий|индонезийских?\s+рупий/gi, '') // Remove currency symbols
     .replace(/^(потратил[а]?|заплатил[а]?|купил[а]?|за|на)\s+/gi, '') // Remove action words at start
     .replace(/\s+(потратил[а]?|заплатил[а]?|купил[а]?|потрачено)$/gi, '') // Remove action words at end
     .replace(/\b(вчера|позавчера|сегодня)\b/gi, '') // Remove relative dates

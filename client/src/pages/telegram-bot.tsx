@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,19 @@ export default function TelegramBotPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
+  
+  // Fetch authToken from API
+  const { data: tokenData, isLoading } = useQuery({
+    queryKey: ['/api/auth/telegram-token'],
+    queryFn: async () => {
+      const res = await apiRequest('GET', '/api/auth/telegram-token');
+      return res.json();
+    },
+    enabled: !!user,
+    retry: false
+  });
+  
+  const authToken = tokenData?.authToken;
 
   const copyToClipboard = async (text: string) => {
     try {
@@ -58,7 +72,7 @@ export default function TelegramBotPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {user?.authToken ? (
+            {authToken ? (
               <>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">
@@ -66,13 +80,13 @@ export default function TelegramBotPage() {
                   </label>
                   <div className="flex space-x-2">
                     <Input
-                      value={user.authToken}
+                      value={authToken}
                       readOnly
                       className="font-mono text-sm"
                       data-testid="auth-token-input"
                     />
                     <Button
-                      onClick={() => copyToClipboard(user.authToken!)}
+                      onClick={() => copyToClipboard(authToken!)}
                       variant="outline"
                       size="icon"
                       data-testid="copy-token-button"
@@ -147,7 +161,7 @@ export default function TelegramBotPage() {
                 <div>
                   <p className="font-medium text-gray-900">Авторизуйтесь</p>
                   <p className="text-sm text-gray-600">
-                    Используйте команду: <code className="px-1 py-0.5 bg-gray-100 rounded text-xs">/auth {user?.authToken || 'YOUR_TOKEN'}</code>
+                    Используйте команду: <code className="px-1 py-0.5 bg-gray-100 rounded text-xs">/auth {authToken || 'YOUR_TOKEN'}</code>
                   </p>
                 </div>
               </div>

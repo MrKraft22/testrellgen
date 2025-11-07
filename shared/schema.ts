@@ -785,6 +785,7 @@ export const statementUploads = pgTable("statement_uploads", {
   parsedTransactionsCount: integer("parsed_transactions_count").default(0), // Сколько транзакций распарсено
   createdTransactionsCount: integer("created_transactions_count").default(0), // Сколько транзакций создано
   skippedTransactionsCount: integer("skipped_transactions_count").default(0), // Сколько пропущено (дубликаты)
+  parsedData: text("parsed_data"), // JSON с результатами анализа (транзакции с категориями)
   
   // AI parsing metadata
   aiModel: text("ai_model"), // Модель AI для парсинга
@@ -792,6 +793,37 @@ export const statementUploads = pgTable("statement_uploads", {
   
   createdAt: timestamp("created_at").defaultNow(),
   processedAt: timestamp("processed_at"),
+});
+
+// ====================== API KEYS (BYOK) SECTION ======================
+// Bring Your Own Key - пользователи могут использовать свои API ключи
+
+// User API Keys - пользовательские ключи для AI сервисов
+export const userApiKeys = pgTable("user_api_keys", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  service: varchar("service", { length: 50 }).notNull(), // 'anthropic', 'openai', 'gmail'
+  apiKey: text("api_key").notNull(), // Encrypted API key
+  encryptionIv: text("encryption_iv"), // Initialization Vector for AES-256-GCM
+  encryptionTag: text("encryption_tag"), // Authentication Tag for AES-256-GCM
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  // Уникальная комбинация userId + service
+  uniqueUserService: sql`UNIQUE(${table.userId}, ${table.service})`,
+}));
+
+// Service API Keys - системные ключи (fallback для всех пользователей)
+export const serviceApiKeys = pgTable("service_api_keys", {
+  id: serial("id").primaryKey(),
+  service: varchar("service", { length: 50 }).notNull().unique(), // 'anthropic', 'openai'
+  apiKey: text("api_key").notNull(), // Зашифрован на уровне приложения
+  isActive: boolean("is_active").default(true).notNull(),
+  usageLimit: integer("usage_limit"), // Опционально: лимит использования
+  description: text("description"), // Описание (например: "Общий ключ для всех пользователей")
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // ====================== RELATIONS ======================
@@ -1827,3 +1859,29 @@ export type CategoryWithRules = Category & {
 export type BudgetLimitWithCategory = BudgetLimit & {
   category: Category;
 };
+
+// API Keys insert schemas
+export const insertUserApiKeySchema = createInsertSchema(userApiKeys).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateUserApiKeySchema = insertUserApiKeySchema.partial();
+
+export const insertServiceApiKeySchema = createInsertSchema(serviceApiKeys).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateServiceApiKeySchema = insertServiceApiKeySchema.partial();
+
+// API Keys types
+export type UserApiKey = typeof userApiKeys.$inferSelect;
+export type InsertUserApiKey = z.infer<typeof insertUserApiKeySchema>;
+export type UpdateUserApiKey = z.infer<typeof updateUserApiKeySchema>;
+
+export type ServiceApiKey = typeof serviceApiKeys.$inferSelect;
+export type InsertServiceApiKey = z.infer<typeof insertServiceApiKeySchema>;
+export type UpdateServiceApiKey = z.infer<typeof updateServiceApiKeySchema>;

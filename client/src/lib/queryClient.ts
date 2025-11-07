@@ -72,12 +72,25 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const csrfToken = getCsrfTokenFromCookie();
   const headers: HeadersInit = data ? { "Content-Type": "application/json" } : {};
   
-  // Add CSRF token to header for state-changing requests
-  if (csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
-    headers['x-csrf-token'] = csrfToken;
+  // CSRF exempt paths (matching server configuration)
+  const csrfExemptPaths = [
+    '/api/auth/register',
+    '/api/auth/login',
+    '/api/auth/telegram',
+    '/api/invites/'
+  ];
+  
+  // Add CSRF token to header for state-changing requests (except exempt paths)
+  const needsCsrf = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) &&
+                    !csrfExemptPaths.some(path => url.startsWith(path));
+  
+  if (needsCsrf) {
+    const csrfToken = getCsrfTokenFromCookie();
+    if (csrfToken) {
+      headers['x-csrf-token'] = csrfToken;
+    }
   }
   
   const res = await fetch(url, {

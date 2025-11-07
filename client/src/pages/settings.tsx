@@ -31,10 +31,49 @@ export default function SettingsPage() {
   const [hasChanges, setHasChanges] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
+  // API Keys state
+  const [apiKeys, setApiKeys] = useState({
+    anthropic: '',
+    openai: '',
+    telegram: ''
+  });
+  const [apiKeysLoading, setApiKeysLoading] = useState({
+    anthropic: false,
+    openai: false,
+    telegram: false
+  });
+
   // Получаем текущие настройки пользователя
   const { data: settings, isLoading } = useQuery<UserSettings>({
     queryKey: ["/api/settings"],
   });
+
+  // Получаем существующие API ключи
+  const { data: existingApiKeys } = useQuery<Array<{
+    id: number;
+    service: string;
+    apiKey: string;
+    isActive: boolean;
+    createdAt: string;
+  }>>({
+    queryKey: ["/api/settings/api-keys"],
+  });
+
+  // Helper: Get masked key for display
+  const getMaskedKey = (service: string) => {
+    const key = existingApiKeys?.find(k => k.service === service);
+    return key?.apiKey || null;
+  };
+
+  // Helper: Check if key exists
+  const hasKey = (service: string) => {
+    return existingApiKeys?.some(k => k.service === service) || false;
+  };
+
+  // Helper: Get key ID for deletion
+  const getKeyId = (service: string) => {
+    return existingApiKeys?.find(k => k.service === service)?.id;
+  };
 
   // Локальное состояние для редактирования
   const [localSettings, setLocalSettings] = useState<Partial<UpdateUserSettings>>({});
@@ -101,6 +140,94 @@ export default function SettingsPage() {
     updateSettingsMutation.mutate(localSettings as UpdateUserSettings);
   };
 
+  // Мутация для сохранения API ключа
+  const saveApiKeyMutation = useMutation({
+    mutationFn: async ({ service, apiKey }: { service: string; apiKey: string }) => {
+      const res = await apiRequest("POST", "/api/settings/api-keys", { service, apiKey });
+      return await res.json();
+    },
+    onSuccess: (data, variables) => {
+      toast({
+        title: "✅ API ключ сохранён",
+        description: `Ключ ${variables.service} успешно добавлен`,
+      });
+      setApiKeys(prev => ({ ...prev, [variables.service]: '' }));
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/api-keys"] });
+    },
+    onError: (error: any, variables) => {
+      toast({
+        title: "❌ Ошибка сохранения",
+        description: error.message || "Не удалось сохранить ключ",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Мутация для проверки API ключа
+  const validateApiKeyMutation = useMutation({
+    mutationFn: async ({ service, apiKey }: { service: string; apiKey: string }) => {
+      const res = await apiRequest("POST", "/api/settings/api-keys/validate", { service, apiKey });
+      return await res.json() as { valid: boolean; error?: string };
+    },
+    onSuccess: (data) => {
+      if (data.valid) {
+        toast({
+          title: "✅ Ключ валидный",
+          description: "API ключ работает корректно",
+        });
+      } else {
+        // Parse error to provide better feedback
+        const errorMsg = data.error || "API ключ не прошёл проверку";
+        let title = "❌ Неверный ключ";
+        let description = errorMsg;
+        
+        // Check for model-related errors
+        if (errorMsg.includes('model') || errorMsg.includes('not_found_error')) {
+          title = "⚠️ Ошибка модели";
+          description = "Проблема с конфигурацией модели на сервере. Обратитесь к администратору.";
+        } else if (errorMsg.includes('authentication') || errorMsg.includes('401')) {
+          title = "❌ Неверный ключ";
+          description = "API ключ недействителен или истёк";
+        }
+        
+        toast({
+          title,
+          description,
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка проверки",
+        description: error.message || "Не удалось проверить API ключ",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Мутация для удаления API ключа
+  const deleteApiKeyMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await apiRequest("DELETE", `/api/settings/api-keys/${id}`, {});
+      return await res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "API ключ удалён",
+        description: "Ключ успешно удалён из системы",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/api-keys"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Ошибка удаления",
+        description: error.message || "Не удалось удалить ключ",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Мутация для удаления аккаунта
   const deleteAccountMutation = useMutation({
     mutationFn: async () => {
@@ -123,6 +250,59 @@ export default function SettingsPage() {
       });
     },
   });
+
+  // Handlers for API keys
+  const handleSaveApiKey = (service: 'anthropic' | 'openai' | 'telegram') => {
+    const key = apiKeys[service];
+    if (!key || key.trim().length === 0) {
+      toast({
+        title: "Ошибка",
+        description: "Введите API ключ",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate format
+    if (service === 'anthropic' && !key.startsWith('sk-ant-')) {
+      toast({
+        title: "Неверный формат",
+        description: "Anthropic ключ должен начинаться с 'sk-ant-'",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (service === 'openai' && !key.startsWith('sk-')) {
+      toast({
+        title: "Неверный формат",
+        description: "OpenAI ключ должен начинаться с 'sk-'",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    saveApiKeyMutation.mutate({ service, apiKey: key });
+  };
+
+  const handleTestApiKey = (service: 'anthropic' | 'openai' | 'telegram') => {
+    const key = apiKeys[service];
+    if (!key || key.trim().length === 0) {
+      toast({
+        title: "Ошибка",
+        description: "Введите API ключ для проверки",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setApiKeysLoading(prev => ({ ...prev, [service]: true }));
+    validateApiKeyMutation.mutate({ service, apiKey: key }, {
+      onSettled: () => {
+        setApiKeysLoading(prev => ({ ...prev, [service]: false }));
+      }
+    });
+  };
 
   const handleDeleteAccount = () => {
     deleteAccountMutation.mutate();
@@ -453,6 +633,319 @@ export default function SettingsPage() {
                   onCheckedChange={(checked) => handleSettingChange('enableEmailNotifications', checked)}
                   data-testid="switch-email-notifications"
                 />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* API Ключи (BYOK) */}
+          <Card data-testid="card-api-keys">
+            <CardHeader className="p-3 sm:p-4 lg:p-6">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-green-600" />
+                <span>🔑 API Ключи</span>
+              </CardTitle>
+              <CardDescription className="text-xs sm:text-sm">
+                Добавьте свои ключи для использования AI функций (категоризация, анализ транзакций)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-3 sm:p-4 lg:p-6 space-y-4">
+              {/* Anthropic Card */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-semibold text-sm">Anthropic (Claude AI)</h4>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Используется для AI анализа и автоматической категоризации транзакций
+                    </p>
+                  </div>
+                  <Badge 
+                    variant={hasKey('anthropic') ? "default" : "secondary"} 
+                    className={`text-xs ${hasKey('anthropic') ? 'bg-green-600' : ''}`}
+                  >
+                    {hasKey('anthropic') ? '✓ Подключен' : 'Не настроен'}
+                  </Badge>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="anthropic-key" className="text-xs">API Key</Label>
+                  {getMaskedKey('anthropic') ? (
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="text"
+                        value={getMaskedKey('anthropic')!}
+                        disabled
+                        className="flex-1 px-3 py-2 text-sm border rounded-md bg-gray-50 text-gray-600"
+                      />
+                      <Button 
+                        size="sm" 
+                        variant="destructive"
+                        className="text-xs"
+                        onClick={() => {
+                          const keyId = getKeyId('anthropic');
+                          if (keyId) deleteApiKeyMutation.mutate(keyId);
+                        }}
+                        disabled={deleteApiKeyMutation.isPending}
+                      >
+                        {deleteApiKeyMutation.isPending ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3 h-3" />
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <input
+                      id="anthropic-key"
+                      type="password"
+                      placeholder="sk-ant-api03-..."
+                      value={apiKeys.anthropic}
+                      onChange={(e) => setApiKeys(prev => ({ ...prev, anthropic: e.target.value }))}
+                      className="w-full px-3 py-2 text-sm border rounded-md"
+                    />
+                  )}
+                  <p className="text-xs text-gray-500">
+                    <a 
+                      href="https://console.anthropic.com/" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-blue-600 hover:underline"
+                    >
+                      Получить ключ →
+                    </a>
+                  </p>
+                </div>
+
+                {!getMaskedKey('anthropic') && (
+                  <div className="flex gap-2">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      className="text-xs"
+                      onClick={() => handleTestApiKey('anthropic')}
+                      disabled={apiKeysLoading.anthropic || validateApiKeyMutation.isPending}
+                    >
+                      {apiKeysLoading.anthropic ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Проверка...</>
+                      ) : (
+                        'Проверить'
+                      )}
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      className="text-xs bg-blue-600 hover:bg-blue-700"
+                      onClick={() => handleSaveApiKey('anthropic')}
+                      disabled={saveApiKeyMutation.isPending}
+                    >
+                      {saveApiKeyMutation.isPending ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Сохранение...</>
+                      ) : (
+                        'Сохранить'
+                      )}
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* OpenAI Card */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-semibold text-sm">OpenAI</h4>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Используется для распознавания голоса и обработки чеков
+                    </p>
+                  </div>
+                  <Badge 
+                    variant={hasKey('openai') ? "default" : "secondary"} 
+                    className={`text-xs ${hasKey('openai') ? 'bg-green-600' : ''}`}
+                  >
+                    {hasKey('openai') ? '✓ Подключен' : 'Не настроен'}
+                  </Badge>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="openai-key" className="text-xs">API Key</Label>
+                  {getMaskedKey('openai') ? (
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="text"
+                        value={getMaskedKey('openai')!}
+                        disabled
+                        className="flex-1 px-3 py-2 text-sm border rounded-md bg-gray-50 text-gray-600"
+                      />
+                      <Button 
+                        size="sm" 
+                        variant="destructive"
+                        className="text-xs"
+                        onClick={() => {
+                          const keyId = getKeyId('openai');
+                          if (keyId) deleteApiKeyMutation.mutate(keyId);
+                        }}
+                        disabled={deleteApiKeyMutation.isPending}
+                      >
+                        {deleteApiKeyMutation.isPending ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3 h-3" />
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <input
+                      id="openai-key"
+                      type="password"
+                      placeholder="sk-proj-..."
+                      value={apiKeys.openai}
+                      onChange={(e) => setApiKeys(prev => ({ ...prev, openai: e.target.value }))}
+                      className="w-full px-3 py-2 text-sm border rounded-md"
+                    />
+                  )}
+                  <p className="text-xs text-gray-500">
+                    <a 
+                      href="https://platform.openai.com/api-keys" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-blue-600 hover:underline"
+                    >
+                      Получить ключ →
+                    </a>
+                  </p>
+                </div>
+
+                {!getMaskedKey('openai') && (
+                  <div className="flex gap-2">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      className="text-xs"
+                      onClick={() => handleTestApiKey('openai')}
+                      disabled={apiKeysLoading.openai || validateApiKeyMutation.isPending}
+                    >
+                      {apiKeysLoading.openai ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Проверка...</>
+                      ) : (
+                        'Проверить'
+                      )}
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      className="text-xs bg-blue-600 hover:bg-blue-700"
+                      onClick={() => handleSaveApiKey('openai')}
+                      disabled={saveApiKeyMutation.isPending}
+                    >
+                      {saveApiKeyMutation.isPending ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Сохранение...</>
+                      ) : (
+                        'Сохранить'
+                      )}
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Telegram Bot Card */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-semibold text-sm">Telegram Bot (опционально)</h4>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Для персонального бота. Необязательно - можно использовать общий.
+                    </p>
+                  </div>
+                  <Badge 
+                    variant={hasKey('telegram') ? "default" : "secondary"} 
+                    className={`text-xs ${hasKey('telegram') ? 'bg-green-600' : ''}`}
+                  >
+                    {hasKey('telegram') ? '✓ Подключен' : 'Не настроен'}
+                  </Badge>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="telegram-key" className="text-xs">Bot Token</Label>
+                  {getMaskedKey('telegram') ? (
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="text"
+                        value={getMaskedKey('telegram')!}
+                        disabled
+                        className="flex-1 px-3 py-2 text-sm border rounded-md bg-gray-50 text-gray-600"
+                      />
+                      <Button 
+                        size="sm" 
+                        variant="destructive"
+                        className="text-xs"
+                        onClick={() => {
+                          const keyId = getKeyId('telegram');
+                          if (keyId) deleteApiKeyMutation.mutate(keyId);
+                        }}
+                        disabled={deleteApiKeyMutation.isPending}
+                      >
+                        {deleteApiKeyMutation.isPending ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3 h-3" />
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <input
+                      id="telegram-key"
+                      type="password"
+                      placeholder="1234567890:ABCdefGHI..."
+                      value={apiKeys.telegram}
+                      onChange={(e) => setApiKeys(prev => ({ ...prev, telegram: e.target.value }))}
+                      className="w-full px-3 py-2 text-sm border rounded-md"
+                    />
+                  )}
+                  <p className="text-xs text-gray-500">
+                    <a 
+                      href="https://t.me/botfather" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-blue-600 hover:underline"
+                    >
+                      Создать бота →
+                    </a>
+                  </p>
+                </div>
+
+                {!getMaskedKey('telegram') && (
+                  <div className="flex gap-2">
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      className="text-xs"
+                      onClick={() => handleTestApiKey('telegram')}
+                      disabled={apiKeysLoading.telegram || validateApiKeyMutation.isPending}
+                    >
+                      {apiKeysLoading.telegram ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Проверка...</>
+                      ) : (
+                        'Проверить'
+                      )}
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      className="text-xs bg-blue-600 hover:bg-blue-700"
+                      onClick={() => handleSaveApiKey('telegram')}
+                      disabled={saveApiKeyMutation.isPending}
+                    >
+                      {saveApiKeyMutation.isPending ? (
+                        <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Сохранение...</>
+                      ) : (
+                        'Сохранить'
+                      )}
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Info note */}
+              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                <p className="text-xs text-green-800">
+                  🔐 <strong>Безопасность:</strong> Все API ключи шифруются с использованием AES-256-GCM перед сохранением в базу данных. 
+                  Ваши ключи никогда не хранятся в открытом виде.
+                </p>
               </div>
             </CardContent>
           </Card>

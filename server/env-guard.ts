@@ -14,6 +14,7 @@ const envConfigs: Record<string, EnvConfig> = {
     required: [
       'DATABASE_URL',
       'SESSION_SECRET',
+      'ENCRYPTION_KEY', // Required for API key encryption
       'NODE_ENV',
       'ANTHROPIC_API_KEY',
       'TELEGRAM_BOT_TOKEN',
@@ -78,6 +79,20 @@ export function validateEnv(): void {
     if (process.env.SESSION_SECRET.length < 32) {
       logger.error('❌ SESSION_SECRET must be at least 32 characters in production');
       missing.push('SESSION_SECRET (min 32 chars)');
+    }
+  }
+
+  // Validate ENCRYPTION_KEY length (must be 64 hex characters = 32 bytes)
+  if (process.env.ENCRYPTION_KEY) {
+    const encryptionKey = process.env.ENCRYPTION_KEY;
+    if (encryptionKey.length !== 64) {
+      logger.error('❌ ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes)');
+      logger.error('   Generate with: openssl rand -hex 32');
+      missing.push('ENCRYPTION_KEY (invalid length)');
+    } else if (!/^[0-9a-f]+$/i.test(encryptionKey)) {
+      logger.error('❌ ENCRYPTION_KEY must be a valid hex string');
+      logger.error('   Generate with: openssl rand -hex 32');
+      missing.push('ENCRYPTION_KEY (invalid format)');
     }
   }
 
